@@ -33,7 +33,7 @@ La plataforma utiliza desacoplamiento por API REST y estándares geoespaciales a
 1. **Actualización de línea base (Mensual / Trimestral):** Catastro (`MiCiudad`, paginando por cuadrantes/códigos vía `ArcGIS REST` + `shapely`), SISBÉN y POT se ingieren mediante pipeline ETL idempotente con auditoría automática de calidad (duplicados, coordenadas invertidas, normalización toponímica y valores faltantes).
 2. **Actualización operativa diaria / horaria y modelado del Río Magdalena:**
    * Lecturas pluviométricas (`lluvia_horaria` / estaciones locales o `Open-Meteo` multi-coordenada para **Barranquilla** y puntos aguas arriba en **Calamar/Suán** y **El Banco/Magangué**) evaluadas cada hora contra `umbral_lluvia_mm_h` y estacionalidad/marea en Bocas de Ceniza para estimar efecto remanso.
-   * Visitas técnicas desde dispositivos móviles (`/vigia`) actualizando `fecha_ultima_visita` y estado estructural en campo (con módulo opcional de visión en borde `YOLOv8n` e incentivos en USD₮ vía Tether WDK).
+   * Visitas técnicas desde dispositivos móviles (`/campo`) actualizando `fecha_ultima_visita` y estado estructural en campo (con módulo opcional de visión en borde `YOLOv8n` e incentivos en USD₮ vía Tether WDK).
 3. **Crecimiento hacia imágenes satelitales o drones (Roadmap post-hackatón):** El esquema ya identifica construcciones recientes (`anio_construccion_aprox = 2026`, `30` de `41` sin visita técnica). En una segunda fase institucional, un servicio externo de detección de cambios sobre ortofotos de drones o imágenes satelitales emitirá polígonos candidatos vía `POST /api/candidates/new-constructions` para programar visitas de control de ocupación (`Vigilar`).
 
 ---
@@ -50,6 +50,6 @@ La plataforma utiliza desacoplamiento por API REST y estándares geoespaciales a
 
 1. **Minimización de datos:** El sistema no almacena ni requiere nombres completos, cédulas ni teléfonos sin enmascarar para calcular el riesgo ni priorizar zonas.
 2. **Separación estricta de roles:**
-   * **Consulta Pública (`/consulta`):** Expone exclusivamente estadísticas agregadas por zona o barrio. Bloquea a nivel de API cualquier dato de `hogares.csv` o coordenadas individuales de familias.
-   * **Funcionario (`/alcaldia` y `/vigia`):** Acceso autenticado (RBAC) para gestión del plan, visitas técnicas y fichas familiares.
+   * **Consulta Pública (`/` y `/consulta`):** Expone exclusivamente estadísticas agregadas por zona o barrio. Bloquea a nivel de API cualquier dato de `hogares.csv` o coordenadas individuales de familias.
+   * **Funcionarios (`/gestion` y `/campo`):** Acceso autenticado (`better-auth`, RBAC) para gestión del plan, visitas técnicas y fichas familiares.
 3. **Consentimiento informado (Habeas Data):** Los envíos de mensajes dirigidos a un hogar específico verifican obligatoriamente `acepta_notificaciones === true` antes de encolar cualquier notificación.
