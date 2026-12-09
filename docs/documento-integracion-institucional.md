@@ -28,13 +28,13 @@ La plataforma utiliza desacoplamiento por API REST y estándares geoespaciales a
 
 ---
 
-## 3. Ciclo de Actualización y Escalamiento Futuro (Satélite / Drones / Campo)
+## 3. Ciclo de Actualización y Escalamiento Futuro (Satélite / Drones / Río / Campo)
 
-1. **Actualización de línea base (Mensual / Trimestral):** Catastro, SISBÉN y POT se ingieren mediante pipeline ETL idempotente con auditoría automática de calidad (duplicados, coordenadas invertidas, normalización toponímica y valores faltantes).
-2. **Actualización operativa diaria / horaria:**
-   * Lecturas pluviométricas (`lluvia_horaria` / estaciones locales o `Open-Meteo`) evaluadas cada hora contra `umbral_lluvia_mm_h`.
-   * Visitas técnicas desde dispositivos móviles (`/vigia`) actualizando `fecha_ultima_visita` y estado estructural en campo.
-3. **Crecimiento hacia imágenes satelitales o drones (Roadmap post-hackatón):** El esquema ya identifica construcciones recientes (`anio_construccion_aprox = 2026` sin visita técnica). En una segunda fase institucional, un servicio externo de detección de cambios sobre ortofotos de drones o imágenes satelitales emitirá polígonos candidatos vía `POST /api/candidates/new-constructions` para programar visitas de control de ocupación (`Vigilar`).
+1. **Actualización de línea base (Mensual / Trimestral):** Catastro (`MiCiudad`, paginando por cuadrantes/códigos vía `ArcGIS REST` + `shapely`), SISBÉN y POT se ingieren mediante pipeline ETL idempotente con auditoría automática de calidad (duplicados, coordenadas invertidas, normalización toponímica y valores faltantes).
+2. **Actualización operativa diaria / horaria y modelado del Río Magdalena:**
+   * Lecturas pluviométricas (`lluvia_horaria` / estaciones locales o `Open-Meteo` multi-coordenada para **Barranquilla** y puntos aguas arriba en **Calamar/Suán** y **El Banco/Magangué**) evaluadas cada hora contra `umbral_lluvia_mm_h` y estacionalidad/marea en Bocas de Ceniza para estimar efecto remanso.
+   * Visitas técnicas desde dispositivos móviles (`/vigia`) actualizando `fecha_ultima_visita` y estado estructural en campo (con módulo opcional de visión en borde `YOLOv8n` e incentivos en USD₮ vía Tether WDK).
+3. **Crecimiento hacia imágenes satelitales o drones (Roadmap post-hackatón):** El esquema ya identifica construcciones recientes (`anio_construccion_aprox = 2026`, `30` de `41` sin visita técnica). En una segunda fase institucional, un servicio externo de detección de cambios sobre ortofotos de drones o imágenes satelitales emitirá polígonos candidatos vía `POST /api/candidates/new-constructions` para programar visitas de control de ocupación (`Vigilar`).
 
 ---
 
