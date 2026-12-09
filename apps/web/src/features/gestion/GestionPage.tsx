@@ -27,6 +27,7 @@ import type {
 } from "./planTypes";
 import {
   downloadOfficialPrioritizationCsv,
+  fetchAllMapInmuebles,
   fetchInmuebleDetail,
   fetchPrioritizedInmuebles,
   fetchQualityAuditReport,
@@ -98,6 +99,7 @@ export function GestionPage() {
 
   // --- Estado HU-09 (Mapa + Lista + Explicabilidad + Auditoría ETL) ---
   const [filters, setFilters] = useState<GestionFiltersState>(INITIAL_FILTERS);
+  const [allMapItems, setAllMapItems] = useState<InmueblePriorizadoDto[]>([]);
   const [items, setItems] = useState<InmueblePriorizadoDto[]>([]);
   const [total, setTotal] = useState<number>(0);
   const [loading, setLoading] = useState<boolean>(true);
@@ -174,9 +176,14 @@ export function GestionPage() {
     filters.pageSize,
   ]);
 
-  // Carga de auditoría ETL, plan de 14 zonas y alertas de lluvia
+  // Carga de los 910 inmuebles para extrusión 2.5D en MapLibre, auditoría ETL, plan 14 zonas y lluvia
   useEffect(() => {
     let cancelled = false;
+
+    fetchAllMapInmuebles().then(({ items: fullItems }) => {
+      if (cancelled) return;
+      setAllMapItems(fullItems);
+    });
 
     fetchQualityAuditReport().then(({ report, isFallback }) => {
       if (cancelled) return;
@@ -255,7 +262,13 @@ export function GestionPage() {
     return new Set(zonePlans.map((z) => z.id_zona));
   }, [simulationMode, selectedSimZones, zonePlans]);
 
-  // Aplica dinámicamente los factores de simulación sobre los inmuebles visibles en Mapa y Lista
+  // Aplica dinámicamente los factores de simulación sobre los 910 inmuebles del Mapa 2.5D y la lista
+  const mapBaseItems = allMapItems.length > 0 ? allMapItems : items;
+  const simulatedMapItems = useMemo(
+    () =>
+      applySimulationToInmuebles(mapBaseItems, simulationMode, activeSimZonesSet),
+    [mapBaseItems, simulationMode, activeSimZonesSet],
+  );
   const simulatedItems = useMemo(
     () =>
       applySimulationToInmuebles(items, simulationMode, activeSimZonesSet),
@@ -608,10 +621,19 @@ export function GestionPage() {
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
               <div className="space-y-4 lg:col-span-8">
                 <Map25D
-                  items={visibleItems}
+                  baseItems={mapBaseItems}
+                  simulatedItems={simulatedMapItems}
+                  filters={filters}
                   selectedId={selectedInmueble?.id_inmueble ?? null}
+                  selectedZonaId={filters.id_zona || focusedZone?.id_zona || null}
                   onSelectInmueble={handleSelectInmueble}
-                  activeThreatFilter={filters.tipo_amenaza}
+                  onSelectZonaId={(idZona) =>
+                    setFilters((f) => ({
+                      ...f,
+                      id_zona: f.id_zona === idZona ? "" : idZona,
+                      page: 1,
+                    }))
+                  }
                   openDataEnabled={openDataEnabled}
                   openDataLayers={openDataLayers}
                 />
