@@ -1,0 +1,22 @@
+{
+  "name": "pulso-baq",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pulso Barranquilla Previene — Plataforma open-source de gestion preventiva del riesgo territorial (Ley 1523 / Ley 1581 / QVAC by Tether)",
+  "license": "MIT",
+  "scripts": {
+    "dev": "pnpm --parallel --filter @pulsobq/api --filter @pulsobq/web dev",
+    "dev:api": "pnpm --filter @pulsobq/api dev",
+    "dev:web": "pnpm --filter @pulsobq/web dev",
+    "build": "pnpm --filter @pulsobq/web build && pnpm --filter @pulsobq/api build",
+    "start": "pnpm --filter @pulsobq/api start",
+    "typecheck": "pnpm --filter @pulsobq/api typecheck && pnpm --filter @pulsobq/web typecheck",
+    "test": "pnpm --filter @pulsobq/api test",
+    "db:push": "pnpm --filter @pulsobq/api db:push",
+    "db:seed-users": "pnpm --filter @pulsobq/api db:seed-users"
+  },
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=10.0.0"
+  }
+}

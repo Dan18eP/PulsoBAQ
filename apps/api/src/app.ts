@@ -1,0 +1,59 @@
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
+import { serveStatic } from "@hono/node-server/serve-static";
+import { Hono } from "hono";
+import { cors } from "hono/cors";
+import { auth } from "./infrastructure/auth/auth.js";
+import { requireRole, type AppVariables } from "./infrastructure/auth/middleware.js";
+import { env } from "./infrastructure/config/env.js";
+import { checkDatabaseConnection } from "./infrastructure/db/index.js";
+
+export function createApp() {
+  const app = new Hono<{ Variables: AppVariables }>();
+
+  app.use(
+    "/api/*",
+    cors({
+      origin: env.trustedOrigins,
+      allowHeaders: ["Content-Type", "Authorization"],
+      allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+      credentials: true,
+    }),
+  );
+
+  app.get("/api/health", async (c) => {
+    const dbConnected = await checkDatabaseConnection();
+    return c.json({
+      ok: true,
+      service: "pulsobq-api",
+      db: dbConnected ? "connected" : "disconnected",
+      env: env.nodeEnv,
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  // Endpoints reales de autenticación (better-auth)
+  app.on(["POST", "GET"], "/api/auth/*", (c) => auth.handler(c.req.raw));
+
+  // Endpoints base protegidos por RBAC (verificación de roles)
+  app.get("/api/gestion/me", requireRole("gestor_riesgo"), (c) => {
+    return c.json({ user: c.get("user") });
+  });
+
+  app.get(
+    "/api/campo/me",
+    requireRole("funcionario_campo", "gestor_riesgo"),
+    (c) => {
+      return c.json({ user: c.get("user") });
+    },
+  );
+
+  // En producción (Railway), sirve el frontend compilado desde apps/web/dist
+  const webDist = resolve(process.cwd(), "../web/dist");
+  if (env.nodeEnv === "production" && existsSync(webDist)) {
+    app.use("/*", serveStatic({ root: webDist }));
+    app.get("*", serveStatic({ path: resolve(webDist, "index.html") }));
+  }
+
+  return app;
+}
