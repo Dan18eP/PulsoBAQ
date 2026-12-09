@@ -1,45 +1,41 @@
-# Arquitectura y Plan Maestro (v2.0): Red de Inteligencia Preventiva Descentralizada — "Pulso Barranquilla Previene"
-**Evento:** Tether Caribe Hack 2026  
-**Reto Oficial:** Barranquilla Previene — *Una ciudad inteligente se anticipa al riesgo*  
+# Arquitectura y Plan Maestro (v3.0): "Pulso Barranquilla Previene" (Territorio Previene)
+**Evento:** Tether Caribe Hack 2026 — Hackatón Territorios Inteligentes  
+**Reto Oficial:** *"Territorio Previene"* (Barranquilla Previene)  
 **Fechas:** 09 y 10 de diciembre de 2026  
 **Sede:** Universidad Americana (Edificio Cosmos - Principal, Cl. 72 #41C-64, Barranquilla, Colombia)  
-**Actores Clave:** Gerencia TIC / Oficina de Gestión del Riesgo de Barranquilla & Equipo Técnico de Tether  
+**Actores Clave:** Equipo de Gestión del Riesgo / Gerencia TIC & Equipo Técnico de Tether  
 
 ---
 
 ## 1. Resumen Ejecutivo y Visión Estratégica
 
-### 1.1 El Problema Central: Reactividad Tardía y Altos Costos de Monitoreo
-En Barranquilla, tres amenazas críticas ponen en riesgo directo viviendas y hogares:
-1. **Inundación por desbordamiento:** En temporada de lluvias, los cauces y arroyos se desbordan en cuestión de minutos en el **suroccidente, suroriente y la ribera del río**.
-2. **Deslizamientos en laderas:** Viviendas ubicadas en laderas del **suroccidente** sobre terrenos inestables, muchas veces con ocupación informal.
-3. **Incendios de cobertura vegetal:** En temporada seca, lotes con vegetación acumulada se incendian y amenazan rápidamente a las viviendas vecinas.
+### 1.1 El Problema Central y Marco Ley 1523 de 2012
+En el territorio urbano, tres amenazas críticas ponen en riesgo directo viviendas y hogares:
+1. **Inundación por desbordamiento:** En temporada de lluvias, los cauces y cuerpos de agua se desbordan en minutos en el **suroccidente, suroriente y la ribera del río**.
+2. **Deslizamientos (remoción en masa):** Viviendas construidas sobre laderas del **suroccidente** con pendientes altas y, en muchos casos, ocupación informal.
+3. **Incendios de cobertura vegetal:** En temporada seca, lotes con vegetación y zonas verdes cercanas a viviendas se incendian y amenazan construcciones vecinas.
 
-Las soluciones tradicionales de *Smart Cities* fracasan al intentar resolver esto por tres barreras estructurales:
-* **Altísimo costo de capital (CAPEX):** Instalar estaciones hidrometeorológicas, sensores geotécnicos y cámaras industriales en cada ladera, lote y canal requiere presupuestos millonarios y meses de obra civil.
-* **Costos operativos en la nube (OPEX) y latencia:** Transmitir video continuo 24/7 a servidores centrales cuesta millones al mes y falla justo cuando las tormentas o incendios saturan las redes.
-* **Datos desconectados sin priorización accionable:** Las autoridades tienen capas estáticas de amenaza, pero carecen de telemetría hiperlocal en tiempo real para responder la pregunta clave: **¿Dónde intervenir primero, con qué medida y en qué orden?**
+Siguiendo la **Ley 1523 de 2012**, el riesgo combina **amenaza**, **exposición** y **vulnerabilidad** (física y social). Hoy la información está dispersa y no responde de forma explicable: **¿Qué zonas atiendo primero, con qué medida (`mitigar`, `reubicar`, `vigilar` o `comunicar`) y por qué?** y **¿Cuántos inmuebles críticos bajarían de nivel si se ejecuta el plan?**
 
-### 1.2 La Propuesta de Valor: "Pulso Barranquilla Previene" (Infraestructura CAPEX Cero)
-Transformamos a Barranquilla en una **Ciudad Inteligente que se anticipa al riesgo** sin instalar un solo sensor nuevo en postes ni obras civiles invasivas.
+### 1.2 Arquitectura en Dos Capas: Núcleo Institucional Liviano + Módulo de Campo Modular
+Para maximizar tanto la **viabilidad de implementación por una entidad pública (15% de la rúbrica)** como la innovación del evento:
+* **Capa 1 — Núcleo Institucional Web (100% autónomo sobre el dataset oficial):** Opera directamente sobre el paquete de datos del reto (`910` inmuebles limpios, `1.220` hogares, `4.560` personas, `14` zonas `ZI/ZD/ZF`, eventos históricos, estaciones de lluvia y costos de referencia) con tecnologías abiertas y sin hardware obligatorio. Incluye **limpieza auditada**, **roles Ley 1581 de 2012** (*Funcionario* vs. *Consulta Pública*), **mapa 2.5D**, **modelo explicable 0–100**, **plan por zona + costeo COP**, **alertas por umbral de lluvia** y **exportable oficial CSV**.
+* **Capa 2 — Extensión Modular de Campo e Incentivos (`/vigia` + Edge + Tether WDK):** Módulo desacoplado para **visitas técnicas desde el celular** (priorizando las construcciones nuevas sin visita técnica), notificaciones geolocalizadas con consentimiento (`acepta_notificaciones = True`) y liquidación opcional por lotes en **USD₮** (`@tetherto/wdk`) por `device_uuid` para vigías comunitarios. El núcleo web nunca depende de esta capa para operar.
 
-Conectamos la capacidad de cómputo y las cámaras que **ya existen** en los smartphones de conductores/vigías comunitarios y en los sistemas CCTV/IP de comercios, tiendas de barrio y colegios cercanos a zonas de amenaza, combinándolos con los datos abiertos de **amenaza, inmuebles y hogares**:
-
-* **Procesamiento en el borde (*Edge AI* con QVAC SDK v0.26.0):** Todo el análisis de video y audio (crecida de arroyos, humo/fuego en lotes, deslizamientos en laderas y conteo de exposición humana/vehicular) ocurre localmente en el dispositivo. **El video y audio crudos nunca se graban ni se suben a la nube.**
-* **Distribución P2P sin servidores centrales (Pear Runtime / Bare):** Los metadatos estructurados, firmados y atestiguados por `device_uuid` viajan en milisegundos hacia el **Gemelo Digital 2.5D Satelital** mediante redes *Peer-to-Peer* resilientes.
-* **Liquidación Programada por Lotes en USD₮ (Tether WDK):** Para evitar spam de transacciones, picos de comisiones o pagos por falsos positivos, los eventos válidos se acumulan por `device_uuid` y se liquidan automáticamente en **USD₮** dentro de una ventana horaria definida por la empresa/entidad.
+*(Nota de alcance: El procesamiento en tiempo real de imágenes satelitales o drones está fuera del alcance obligatorio del prototipo y se documenta en [documento-integracion-institucional.md](./documento-integracion-institucional.md) como ruta de crecimiento futuro).*
 
 ---
 
-## 2. Stack Tecnológico Real e Integración (`github.com/tetherto` + Stack Base)
+## 2. Stack Tecnológico e Integración por Capas
 
 | Capa / Componente | Tecnología Implementada | Rol y Justificación Técnica |
 | :--- | :--- | :--- |
-| **Gemelo Digital 2.5D Satelital** | **MapLibre GL JS (`maplibre-gl` v6.19)** + Vector Tiles **OpenFreeMap (`liberty`)** + **Esri World Imagery** | Combina terreno satelital real (para apreciar laderas, cauces y lotes baldíos) con extrusiones 2.5D (`building-3d` / `viaquilla-buildings-3d`) coloreadas dinámicamente vía `feature-state` según el índice de riesgo `0–100`. |
-| **Worker de Visión y Exposición (*Edge*)** | **FastAPI + OpenCV + YOLOv8n + ByteTrack** (`vision_worker.py`) + **`tetherto/qvac` (`sdk-v0.26.0`)** | Reutiliza el pipeline existente en `http://127.0.0.1:8090` (`/stream/{camera_id}` y `/api/alerts`), eliminando FastALPR/placas para enfocarse 100% en: (1) **Exposición humana y vehicular** (`pedestrian`, `car`, `motorcycle`, `bus`, `bicycle`) y (2) **Detección visual ligera** de agua/desbordamiento, humo/fuego y movimiento en laderas. |
-| **Motor de Explicabilidad Local** | **`tetherto/qvac` (`packages/rag` + GGUF)** | Indexa localmente los datos de **amenaza, inmuebles y hogares** junto con protocolos de Gestión del Riesgo para generar explicaciones auditables sobre **por qué priorizar una zona** y simular la reducción de riesgo sin APIs externas. |
-| **Red P2P y Aislamiento Criptográfico** | **Pear Runtime + `tetherto/pear-wrk-wdk`** | Sincroniza telemetría P2P entre nodos y aísla la lógica de billeteras WDK dentro de un **Bare Worklet** en segundo plano, protegiendo llaves privadas y evitando bloqueos de interfaz. |
-| **Acumulación por UUID y Pagos en Lote** | **`@tetherto/wdk` + `@tetherto/wdk-policies` + `@tetherto/wdk-pricing-provider`** | Acumula créditos verificados por `device_uuid` con deduplicación espacio-temporal y ejecuta transferencias en lote en **USD₮** al cumplirse la ventana horaria configurada, aplicando topes por nodo y conversión COP ↔ USD₮. |
+| **Pipeline ETL & Calidad de Datos** | **Python (`csv` / `json` / `shapely`)** | Limpia y audita el sample oficial (`inmuebles.csv`, `hogares.csv`, `zonas_amenaza.geojson`): elimina `5` duplicados, corrige `3` lat/lon invertidas, normaliza `6` barrios en mayúsculas, documenta/imputa `37` vacíos y marca las `41` obras `2026` sin visita. |
+| **Gemelo Digital 2.5D Satelital** | **MapLibre GL JS (`maplibre-gl` v6.19)** + **OpenFreeMap (`liberty`)** + **Esri World Imagery** | Renderiza los `35` elementos de `zonas_amenaza.geojson` (polígonos alta/media + cauces) y extruye en 2.5D los `910` inmuebles (a partir de `latitud`, `longitud`, `area_construida_m2` y `num_pisos`) coloreados vía `feature-state` (`0–100`). |
+| **Motor de Riesgo, Plan y Costeo** | **TypeScript (`apps/api` / compartido)** | Calcula el puntaje explicable `0–100`, genera el ranking de las `14` zonas (`ZI-01..07`, `ZD-01..05`, `ZF-01..02`), simula el efecto **Antes vs. Después** por componente, costea **Mitigar vs. Reubicar** con `costos_referencia.csv` y exporta el CSV oficial. |
+| **Privacidad y Control de Roles** | **Vista Funcionario (`/alcaldia`) vs. Consulta Pública (`/consulta`)** | Cumple la **Ley 1581 de 2012**: `/consulta` muestra solo agregados por zona/barrio (nunca hogares); las notificaciones individuales filtran estrictamente `acepta_notificaciones = True`. |
+| **Módulo de Campo y Visión (*Opcional / Bonus*)** | **PWA `/vigia`** + **FastAPI + YOLOv8n (`vision_worker.py`)** + **QVAC (`sdk-v0.26.0`)** | Registra visitas técnicas desde el celular (sobre todo las `41` construcciones `2026` sin visita) y analiza eventos en campo sin grabar video crudo en nube. |
+| **Incentivos de Campo (*Opcional / Track Tether*)** | **Pear Runtime + `@tetherto/wdk` (`@tetherto/wdk-wallet-evm`, `@tetherto/wdk-policies`)** | Acumula reportes válidos por `device_uuid` con deduplicación espacio-temporal y ejecuta liquidaciones por lote en **USD₮** en ventana horaria. |
 
 ---
 
@@ -79,43 +75,47 @@ En lugar de ejecutar micro-transacciones inmediatas evento por evento (lo cual e
 
 ---
 
-## 5. Herramienta Web: Gemelo Digital 2.5D Satelital ("Barranquilla Previene")
+## 5. Herramienta Web: Gemelo Digital 2.5D ("Pulso Barranquilla Previene")
 
-### 5.1 Módulo 1: Mapa Interactivo Satelital + Extrusión 2.5D por Riesgo
-Sobre la base existente en **MapLibre GL JS v6.19**:
-* **Capa Base Satelital (`Esri World Imagery`):** Insertada debajo de `building-3d` / `viaquilla-buildings-3d`, ocultando los rellenos planos del estilo `liberty` para visualizar la topografía real de laderas del suroccidente, cauces de arroyos, ribera del río y lotes con vegetación seca.
-* **Selector de Amenazas:** Permite conmutar entre **Inundación**, **Deslizamiento** e **Incendio de cobertura vegetal**.
-* **Intensidad de Color en Viviendas 2.5D (`feature-state.risk_score`):**
+### 5.1 Módulo 1: Mapa Interactivo, Roles Ley 1581 y Filtros
+Sobre **MapLibre GL JS v6.19** con capa satelital (`Esri World Imagery`) y polígonos/cauces de `zonas_amenaza.geojson`:
+* **Separación de Roles (Ley 1581 de 2012):**
+  * **Rol Funcionario (`/alcaldia`):** Acceso completo al detalle por `id_inmueble`, desglose de hogares/SISBÉN, lista priorizada, simulación del plan, costeo y consola de alertas/visitas.
+  * **Rol Consulta Pública (`/consulta`):** Muestra **exclusivamente datos agregados por zona o barrio** (nivel de riesgo de la zona, recomendaciones generales y puntos de alerta), sin exponer jamás predios individuales con datos de hogares ni teléfonos.
+* **Filtros obligatorios:** `localidad`, `barrio`, `zona` (`id_zona`: `ZI-01..07`, `ZD-01..05`, `ZF-01..02`), `tipo_amenaza` y construcciones nuevas (`anio_construccion_aprox = 2026`).
+* **Extrusión 2.5D y Escala de Riesgo (`0–100`):** Cada inmueble limpio (`910`) se extruye desde su punto `(latitud, longitud)` con huella proporcional a `area_construida_m2` y altura `num_pisos * 3.2 m`:
   * `0 – 39` (**Bajo**): Verde (`#22c55e`)
-  * `40 – 69` (**Moderado**): Ámbar (`#eab308`)
+  * `40 – 69` (**Moderado / Medio**): Ámbar (`#eab308`)
   * `70 – 84` (**Alto**): Naranja intenso (`#f97316`)
   * `85 – 100` (**Crítico**): Rojo brillante (`#ef4444`)
 
-### 5.2 Módulo 2: Motor de Riesgo Explicable (Puntaje 0 a 100)
-Cada inmueble en zona de amenaza calcula su puntaje $R \in [0, 100]$ combinando datos catastrales con telemetría en vivo:
+### 5.2 Módulo 2: Motor de Riesgo Explicable (0–100), Población Vulnerable y Exportable
+Calculado directamente sobre las variables reales del sample (`inmuebles.csv` + `hogares.csv` + `eventos_historicos.csv`), siguiendo el marco de la **Ley 1523 de 2012**:
+* **Amenaza ($A$):** `nivel_amenaza` del sitio, `distancia_cauce_m` (inundación), `distancia_vegetacion_m` (incendio), `pendiente_terreno_pct` (deslizamiento) y densidad de `eventos_historicos.csv` en el `id_zona`.
+* **Vulnerabilidad Física ($V_F$):** `material_predominante`, `estado_estructural`, `tipo_ocupacion` (`Informal` vs. `Formal`), `tiene_alcantarillado`, `tiene_muro_contencion` y `eventos_previos`.
+* **Vulnerabilidad Social y Exposición ($V_S$):** `num_personas`, `menores_5`, `adultos_mayores`, `personas_discapacidad`, `grupo_sisben` (`A/B/C/D`) y `tenencia` (`Posesión sin título`, `Arriendo`, etc.).
+* **Indicadores Obligatorios y Exportable CSV:** El tablero reporta en vivo inmuebles y personas por nivel de riesgo, además del conteo específico de **menores de 5 años**, **adultos mayores** y **personas con discapacidad en riesgo crítico**, e incluye descarga directa del CSV obligatorio (`id_inmueble, puntaje, nivel, posicion_priorizacion`).
 
-$$R = w_A \cdot A_{	ext{dinámica}} + w_F \cdot V_{	ext{física}} + w_S \cdot V_{	ext{social}}$$
-
-* **$A_{	ext{dinámica}}$ (Amenaza):** Nivel base del polígono de inundación, deslizamiento o incendio, incrementado en tiempo real cuando los nodos **QVAC** detectan humo, agua desbordada o lluvia intensa en esa geocerca.
-* **$V_{	ext{física}}$ (Vulnerabilidad Física):** Tipo de construcción, materialidad del techo/muros y proximidad directa al cauce, talud o lote vegetal.
-* **$V_{	ext{social}}$ (Vulnerabilidad Social + Exposición):** Densidad de hogares vulnerables más el **Índice de Exposición Humana y Vehicular** (`pedestrian`, `car`, `motorcycle`, `bus`) medido en vivo por `YOLOv8n + ByteTrack` en vías adyacentes.
-* **Explicabilidad con QVAC RAG:** Al seleccionar un predio o zona, explica el desglose exacto del puntaje en lenguaje natural.
-
-### 5.3 Módulo 3: Plan por Zona, Reglas de Decisión y Simulador de Impacto
-Agrupa los predios por **Subzona / Barrio + Amenaza dominante** (cruzando `Barrios POT` `qui6-qeux` con los polígonos de amenaza de MiCiudad) y responde directamente en pantalla a las dos preguntas clave del reto:
+### 5.3 Módulo 3: Plan por Zona (`14` Zonas), Costeo y Simulador Antes vs. Después
+Agrupa los `910` inmuebles por su **`id_zona` oficial (`ZI-01..07`, `ZD-01..05`, `ZF-01..02`)** y responde en pantalla a las dos preguntas clave del reto:
 
 1. **¿Qué zonas atiendo primero, con qué medida y por qué?**
-   * **Orden de intervención (`#1, #2, #3...`):** Calculado por concentración de inmuebles críticos (`score >= 85`), hogares/personas expuestas y ganancia neta de mitigación.
-   * **Reglas transparentes de asignación (`Mitigar`, `Reubicar`, `Vigilar`, `Comunicar`):**
-     * **Reubicar:** Predios en amenaza crítica (`A >= 80`) sobre ronda directa de arroyo o talud inestable con alta informalidad, donde la obra física no garantiza seguridad habitable.
-     * **Mitigar:** Zonas con amenaza y vulnerabilidad física altas pero intervenibles mediante obra/acción directa (limpieza o canalización de cauce, estabilización de talud, línea cortafuego y despacho de bomberos).
-     * **Vigilar:** Zonas con riesgo intermitente o alto flujo expuesto (cruces de arroyos, caños, bordes de ribera) que requieren monitoreo continuo vía CCTV/`/vigia` y cierre preventivo.
-     * **Comunicar:** Capa preventiva y de preparación comunitaria (alertas geolocalizadas hacia `/vigia` con puntos de encuentro y rutas de evacuación reales de `9hmq-wa9y`).
-   * **Porqué explicable:** Cada zona muestra los factores exactos que dispararon su prioridad (ej. *"42 predios críticos, 118 hogares expuestos, arroyo no canalizado a < 20 m y lluvia acumulada 72h"*).
+   * **Orden de intervención (`#1` a `#14`):** Priorizado por cantidad de inmuebles críticos, población vulnerable (`menores_5`, `adultos_mayores`, `personas_discapacidad`), historial de emergencias y reducción neta estimada.
+   * **Reglas transparentes para las 4 medidas oficiales:**
+     * **Reubicar:** Predios en amenaza crítica (`nivel_amenaza = alta`, alta pendiente o cercanía extrema al cauce) con ocupación informal y mal estado estructural donde la obra no garantiza habitabilidad segura.
+     * **Mitigar:** Zonas con riesgo alto/crítico intervenibles con obra física (muro de contención, drenaje en ladera, canalización/limpieza de cauce, mejoramiento estructural o franja cortafuego).
+     * **Vigilar y controlar ocupación:** Zonas con construcciones nuevas (`anio_construccion_aprox = 2026`, especialmente las `30` sin visita técnica), expansión informal reciente o exposición vial/pluvial activa.
+     * **Comunicar a las familias:** Capa transversal en zonas moderadas y priorizadas, respetando estrictamente **`acepta_notificaciones = True`** (`992` de `1.220` hogares) para mensajes directos por `canal_contacto_preferido`, y alertas zonales abiertas para toda la comunidad.
+   * **Porqué explicable:** Cada zona muestra sus variables determinantes (ej. *"ZI-04: 28 predios críticos, 14 menores de 5 años en crítico, distancia media al cauce 18 m y umbral de lluvia 20 mm/h"*).
 2. **¿Cuántos inmuebles críticos bajarían de nivel si se ejecuta el plan?**
-   * **Simulador Antes vs. Después por componente:** En lugar de restar un número fijo, cada medida reduce de forma auditada los componentes de la fórmula ($A$, $V_{\text{física}}$, $V_{\text{social}}$): **Mitigar** reduce $A$ y $V_{\text{física}}$; **Reubicar** retira la exposición crítica del hogar; **Vigilar** reduce exposición humana/vehicular en vivo; y **Comunicar** reduce $V_{\text{social}}$.
-   * **Modos de simulación:** Permite activar **zonas individuales (`#1, #2, #3...`)**, alternar entre **Fase 1 (Respuesta 48h: `Vigilar` + `Comunicar`)** vs. **Fase 2 (Estructural: `Mitigar` + `Reubicar`)**, o ejecutar el **Plan Completo**, mostrando en vivo la transición de edificios 2.5D en el mapa y el conteo exacto de **inmuebles críticos que bajan de nivel** y **hogares protegidos**.
-   * **Ejecución en campo:** Al aprobar medidas de **Vigilar** o **Comunicar**, `/alcaldia` despacha las alertas geolocalizadas a `/vigia` y prioriza las recompensas en **USD₮ (Tether WDK)** dentro de esa geocerca.
+   * **Simulador Antes vs. Después por componente:** Recalcula el puntaje `0–100` aplicando el efecto real de cada medida (ej. muro/canalización reduce $A$; mejoramiento reduce $V_F$; reubicación lleva exposición a nivel seguro; vigilar/comunicar reducen exposición y vulnerabilidad social), soportando simulación **por zona**, **Fase 48h (`Vigilar` + `Comunicar`)**, **Fase Estructural (`Mitigar` + `Reubicar`)** o **Plan Completo**.
+   * **Metas cuantitativas:** Reporta cuántos inmuebles críticos (`85–100`) y cuántas personas —incluyendo **menores de 5, adultos mayores y personas con discapacidad**— bajan de nivel al ejecutar el plan.
+   * **Bonus de Costeo (`costos_referencia.csv`):** Estima la inversión en **COP** por zona y compara el costo/beneficio entre **Mitigar** (mejoramiento + obra) vs. **Reubicar** (VIP/VIS `$135M COP/vivienda`).
+
+### 5.4 Módulos Bonus Integrados (Todos con Datos del Sample)
+* **Alerta Temprana de Lluvia por Umbral:** Reproduce la serie real `lluvia_horaria_sep2026.csv` (`2.880` registros) sobre las `4` estaciones (`estaciones_lluvia.csv`) y dispara alertas automáticas cuando la lluvia horaria supera el `umbral_lluvia_mm_h` de la zona (`20–40 mm/h`).
+* **Ficha Imprimible para la Familia:** Vista limpia lista para imprimir (`window.print()`) con el nivel de riesgo del inmueble, acciones concretas de preparación y qué hacer ante la amenaza de su zona.
+* **Visitas de Campo desde el Celular (`/vigia`):** Permite al funcionario de campo registrar visitas técnicas (atacando las `41` construcciones `2026` sin inspección), con opción modular de liquidación de incentivos comunitarios en **USD₮** (`@tetherto/wdk`).
 
 ---
 
@@ -134,12 +134,12 @@ El servicio existente en FastAPI (`http://127.0.0.1:8090`) se optimiza eliminand
 
 ## 7. Viabilidad Financiera y Flujo de Demo en Vivo (48 Horas)
 
-### 7.1 Comparativa CAPEX / OPEX
-* **Hardware nuevo:** **$0 COP** (usa cámaras CCTV existentes de comercios y smartphones de vigías/conductores).
-* **Inferencia en nube:** **$0 COP** (ejecución local en QVAC v0.26.0 + `vision_worker.py` y transporte P2P en Pear).
-* **Tesorería controlada:** Pagos consolidados por `device_uuid` en ventana horaria mediante **Tether WDK**, evitando fugas por eventos duplicados o no validados.
+### 7.1 Viabilidad para Entidad Pública (CAPEX / OPEX)
+* **Núcleo municipal sin licencias propietarias:** Opera con stack web abierto (`MapLibre`, `React`, `Python`/`Node`) sobre los archivos oficiales (`CSV`/`GeoJSON`), operable por un equipo técnico pequeño sin capacitación extensa.
+* **Extensión de campo CAPEX cero (opcional):** Reutiliza smartphones de funcionarios/vigías (`/vigia`) y cámaras existentes sin instalar sensores en postes; los incentivos en **USD₮** con **Tether WDK** son configurables por ventana horaria y topes de política.
 
-### 7.2 Guion de Demo en 3 Minutos
-1. **Mapa 2.5D Satelital + Riesgo Explicable (0:00 – 0:50):** Mostrar Barranquilla con capa satelital real y edificios 2.5D coloreados por riesgo (`0–100`), alternando entre **Inundación**, **Deslizamiento** e **Incendio**, y haciendo clic en un predio crítico para ver el desglose ($A$, $V_{\text{física}}$, $V_{\text{social}}$).
-2. **Plan por Zona y Simulador Antes vs. Después (0:50 – 1:50):** Responder en vivo las dos preguntas del reto: mostrar el ranking `#1, #2, #3` con su medida (**Mitigar / Reubicar / Vigilar / Comunicar**) y su *porqué*, activar el simulador (por zona, Fase 48h o Plan Completo) y mostrar cuántos inmuebles críticos bajan de **Rojo** a **Naranja/Amarillo/Verde** en el mapa 2.5D.
-3. **Ejecución en Campo: Visión/Vigía + Retorno + Corte USD₮ WDK (1:50 – 3:00):** Mostrar `/stream/{camera_id}` y `/vigia` detectando humo o crecida de arroyo, enviar la alerta con punto de encuentro y ruta de evacuación real (`9hmq-wa9y`) hacia `/vigia`, y ejecutar **"Simular Corte Horario USD₮"** para liquidar en lote los créditos por `device_uuid` con **Tether WDK**.
+### 7.2 Guion de Pitch y Demo en Vivo (5 Minutos + 5 Minutos de Preguntas)
+1. **Calidad de Datos y Ley 1581 (0:00 – 1:00):** Mostrar el reporte automático de limpieza del sample (`5` duplicados, `3` lat/lon invertidas, `6` barrios en mayúsculas, `37` vacíos y `41` obras `2026` sin visita) y la separación entre **Consulta Pública (`/consulta`, solo agregados)** y **Funcionario (`/alcaldia`)**.
+2. **Mapa 2.5D y Riesgo Explicable (1:00 – 2:10):** Navegar las `14` zonas (`ZI`, `ZD`, `ZF`) y los `910` inmuebles 2.5D en MapLibre con filtros por localidad/barrio/amenaza; abrir un predio crítico para mostrar su puntaje `0–100`, variables exactas, ficha familiar imprimible y el tablero de **menores de 5 años, adultos mayores y discapacidad en riesgo crítico**.
+3. **Plan por Zona, Simulador y Costeo Mitigar vs. Reubicar (2:10 – 3:45):** Responder en vivo las dos preguntas del reto: mostrar el ranking `#1..#14`, la regla que asigna **Mitigar / Reubicar / Vigilar / Comunicar**, la comparación de costos COP (`costos_referencia.csv`), activar el simulador **Antes vs. Después** y mostrar cuántos inmuebles críticos y personas vulnerables bajan de nivel (más la descarga del CSV oficial).
+4. **Bonus Integrados: Alerta de Lluvia + Visitas `/vigia` + Tether WDK (3:45 – 5:00):** Reproducir un pico real de `lluvia_horaria_sep2026.csv` superando `umbral_lluvia_mm_h`, mostrar notificaciones respetando `acepta_notificaciones = True`, registrar una visita en `/vigia` sobre una construcción `2026` y cerrar con el corte horario **USD₮** en Tether WDK.
