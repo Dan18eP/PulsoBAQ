@@ -578,6 +578,20 @@ function buildInmueblesQuery(filters: Partial<GestionFiltersState>): string {
   return params.toString();
 }
 
+export async function fetchAllMapInmuebles(): Promise<{
+  items: InmueblePriorizadoDto[];
+  isFallback: boolean;
+}> {
+  try {
+    const data = await apiFetch<ListInmueblesResult>(
+      "/api/gestion/inmuebles?page=1&pageSize=1000",
+    );
+    return { items: data.items, isFallback: false };
+  } catch {
+    return { items: FALLBACK_INMUEBLES_SAMPLE, isFallback: true };
+  }
+}
+
 export async function fetchPrioritizedInmuebles(
   filters: Partial<GestionFiltersState>,
 ): Promise<{ data: ListInmueblesResult; isFallback: boolean; reason?: string }> {
