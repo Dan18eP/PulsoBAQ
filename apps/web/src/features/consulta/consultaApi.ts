@@ -27,7 +27,7 @@ export async function fetchPublicSummary(): Promise<{
   }
 }
 
-export async function fetchActivePublicAlerts(): Promise<PublicOpenRainAlert[]> {
+export async function fetchActivePublicAlerts(): Promise<PublicOpenRainAlert[] | null> {
   try {
     const data = await apiFetch<{ alertas_activas?: PublicOpenRainAlert[] }>(
       "/api/public/alerts",
@@ -35,9 +35,9 @@ export async function fetchActivePublicAlerts(): Promise<PublicOpenRainAlert[]> 
     if (data && Array.isArray(data.alertas_activas) && !hasForbiddenPiiKeys(data)) {
       return data.alertas_activas;
     }
-    return [];
+    return null;
   } catch {
-    return [];
+    return null;
   }
 }
 

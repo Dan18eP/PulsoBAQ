@@ -1,7 +1,7 @@
 import type { PublicOpenRainAlert } from "../types";
 
 interface ActiveAlertsBannerProps {
-  alerts: readonly PublicOpenRainAlert[];
+  alerts: readonly PublicOpenRainAlert[] | null;
   onSelectZone: (idZona: string) => void;
 }
 
@@ -9,6 +9,10 @@ export function ActiveAlertsBanner({
   alerts,
   onSelectZone,
 }: ActiveAlertsBannerProps) {
+  if (alerts === null) {
+    return <p role="status">No hay datos recientes para confirmar el estado de las alertas.</p>;
+  }
+
   if (alerts.length === 0) {
     return (
       <section

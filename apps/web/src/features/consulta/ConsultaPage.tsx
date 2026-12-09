@@ -24,7 +24,7 @@ export function ConsultaPage({ initialFichaCode = "" }: ConsultaPageProps) {
   const [summary, setSummary] = useState<PublicSummaryResponse>(
     VERIFIED_PUBLIC_SUMMARY,
   );
-  const [activeAlerts, setActiveAlerts] = useState<PublicOpenRainAlert[]>([]);
+  const [activeAlerts, setActiveAlerts] = useState<PublicOpenRainAlert[] | null>(null);
   const [isLiveApi, setIsLiveApi] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedThreat, setSelectedThreat] = useState<string>("todas");
