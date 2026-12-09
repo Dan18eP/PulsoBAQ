@@ -1,0 +1,203 @@
+import type { ExpressionSpecification, FilterSpecification, StyleSpecification } from "maplibre-gl";
+import type { Map25DFilters, Map25DMode, RiskLevel, TipoAmenaza } from "./types";
+
+export const BARRANQUILLA_CENTER: [number, number] = [-74.8274, 10.9671];
+
+export const DEFAULT_CAMERA = {
+  center: BARRANQUILLA_CENTER,
+  zoom: 12.6,
+  pitch: 45,
+  bearing: -15,
+} as const;
+
+export const OPENFREEMAP_LIBERTY_STYLE = "https://tiles.openfreemap.org/styles/liberty";
+
+export const ESRI_SATELLITE_STYLE: StyleSpecification = {
+  version: 8,
+  name: "Esri World Imagery",
+  sources: {
+    "esri-world-imagery": {
+      type: "raster",
+      tiles: [
+        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+      ],
+      tileSize: 256,
+      attribution: "Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics",
+    },
+  },
+  layers: [
+    {
+      id: "esri-satellite-base",
+      type: "raster",
+      source: "esri-world-imagery",
+      minzoom: 0,
+      maxzoom: 19,
+    },
+  ],
+};
+
+/**
+ * Estilo offline mínimo para Barranquilla (adaptado de VíaQuilla sin capas de tráfico/semáforos),
+ * garantizando que las zonas y los inmuebles 2.5D siempre sean legibles sin conexión.
+ */
+export function createOfflineBarranquillaStyle(isDark: boolean): StyleSpecification {
+  return {
+    version: 8,
+    name: "PulsoBQ Offline Barranquilla",
+    sources: {
+      "offline-magdalena": {
+        type: "geojson",
+        data: {
+          type: "FeatureCollection",
+          features: [
+            {
+              type: "Feature",
+              geometry: {
+                type: "Polygon",
+                coordinates: [
+                  [
+                    [-74.768, 10.915],
+                    [-74.73, 10.915],
+                    [-74.73, 11.06],
+                    [-74.768, 11.06],
+                    [-74.775, 11.0],
+                    [-74.768, 10.915],
+                  ],
+                ],
+              },
+              properties: {},
+            },
+          ],
+        },
+      },
+    },
+    layers: [
+      {
+        id: "offline-background",
+        type: "background",
+        paint: {
+          "background-color": isDark ? "#0b1220" : "#eef2f6",
+        },
+      },
+      {
+        id: "offline-water-fill",
+        type: "fill",
+        source: "offline-magdalena",
+        paint: {
+          "fill-color": isDark ? "#0f172a" : "#bae6fd",
+        },
+      },
+    ],
+  };
+}
+
+export const RISK_COLORS: Record<RiskLevel, string> = {
+  BAJO: "#22c55e",
+  MODERADO: "#eab308",
+  ALTO: "#f97316",
+  CRITICO: "#ef4444",
+};
+
+export const RISK_LABELS: Record<RiskLevel, { label: string; range: string; color: string }> = {
+  BAJO: { label: "Bajo", range: "0–39", color: RISK_COLORS.BAJO },
+  MODERADO: { label: "Moderado", range: "40–69", color: RISK_COLORS.MODERADO },
+  ALTO: { label: "Alto", range: "70–84", color: RISK_COLORS.ALTO },
+  CRITICO: { label: "Crítico", range: "85–100", color: RISK_COLORS.CRITICO },
+};
+
+export const THREAT_COLORS: Record<TipoAmenaza, string> = {
+  inundacion: "#0284c7",
+  deslizamiento: "#d97706",
+  incendio_forestal: "#dc2626",
+};
+
+export function getRiskLevelFromScore(score: number): RiskLevel {
+  if (score >= 85) return "CRITICO";
+  if (score >= 70) return "ALTO";
+  if (score >= 40) return "MODERADO";
+  return "BAJO";
+}
+
+export function getRiskColorFromScore(score: number): string {
+  return RISK_COLORS[getRiskLevelFromScore(score)];
+}
+
+export const EFFECTIVE_SCORE_EXPR: ExpressionSpecification = [
+  "coalesce",
+  ["feature-state", "puntaje_simulado"],
+  ["get", "puntaje_riesgo"],
+  0,
+];
+
+export const RISK_COLOR_EXPR: ExpressionSpecification = [
+  "step",
+  EFFECTIVE_SCORE_EXPR,
+  RISK_COLORS.BAJO,
+  40,
+  RISK_COLORS.MODERADO,
+  70,
+  RISK_COLORS.ALTO,
+  85,
+  RISK_COLORS.CRITICO,
+];
+
+export const EXTRUSION_HEIGHT_EXPR: ExpressionSpecification = [
+  "coalesce",
+  ["get", "altura"],
+  ["*", ["coalesce", ["get", "num_pisos"], 1], 3.2],
+];
+
+export function buildZonasFilter(
+  filters: Map25DFilters | undefined,
+  elemento: "zona" | "cauce",
+): FilterSpecification {
+  const conditions: FilterSpecification[] = [["==", ["get", "elemento"], elemento]];
+
+  if (filters?.localidad) {
+    conditions.push(["==", ["get", "localidad"], filters.localidad]);
+  }
+  if (filters?.idZona) {
+    conditions.push(["==", ["get", "id_zona"], filters.idZona]);
+  }
+  if (filters?.tipoAmenaza) {
+    conditions.push(["==", ["get", "tipo_amenaza"], filters.tipoAmenaza]);
+  }
+  if (filters?.barrio) {
+    conditions.push(["in", filters.barrio, ["coalesce", ["get", "barrios"], ""]]);
+  }
+
+  return conditions.length === 1
+    ? conditions[0]
+    : (["all", ...conditions] as FilterSpecification);
+}
+
+export function buildInmueblesFilter(
+  filters: Map25DFilters | undefined,
+  mode: Map25DMode,
+): FilterSpecification | undefined {
+  const conditions: FilterSpecification[] = [];
+
+  if (filters?.localidad) {
+    conditions.push(["==", ["get", "localidad"], filters.localidad]);
+  }
+  if (filters?.barrio) {
+    conditions.push(["==", ["get", "barrio"], filters.barrio]);
+  }
+  if (filters?.idZona) {
+    conditions.push(["==", ["get", "id_zona"], filters.idZona]);
+  }
+  if (filters?.tipoAmenaza) {
+    conditions.push(["==", ["get", "tipo_amenaza"], filters.tipoAmenaza]);
+  }
+  if (filters?.soloObras2026SinVisita || mode === "campo") {
+    if (filters?.soloObras2026SinVisita) {
+      conditions.push(["==", ["get", "construccion_nueva_2026"], true]);
+      conditions.push(["==", ["get", "sin_visita_tecnica"], true]);
+    }
+  }
+
+  if (conditions.length === 0) return undefined;
+  return conditions.length === 1
+    ? conditions[0]
+    : (["all", ...conditions] as FilterSpecification);
+}
