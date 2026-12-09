@@ -1,0 +1,12 @@
+# PulsoBQ Edge Vision Worker (HU-19) — FastAPI :8090 + YOLOv8n (CPU-only, zero cloud video)
+--extra-index-url https://download.pytorch.org/whl/cpu
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+python-multipart>=0.0.18
+numpy>=2.0.0
+opencv-python-headless>=4.10.0
+torch>=2.5.0
+torchvision>=0.20.0
+ultralytics>=8.3.0
+httpx>=0.28.0
+pytest>=8.3.0
