@@ -53,8 +53,9 @@ pnpm dev
 * Salud API: `http://localhost:3001/api/health`
 
 ### Usuarios semilla de evaluación (`better-auth`)
-* **Gestor del Riesgo (`gestor_riesgo`):** `gestor@pulsobq.gov.co` / `PulsoGestion2026!`
-* **Funcionario de Campo (`funcionario_campo`):** `campo@pulsobq.gov.co` / `PulsoCampo2026!`
+Antes de ejecutar `pnpm db:seed-users`, configura `SEED_GESTOR_PASSWORD` y `SEED_CAMPO_PASSWORD` en tu `.env` privado. Usa contraseñas distintas y de al menos 20 caracteres. Los correos pueden configurarse con `SEED_GESTOR_EMAIL` y `SEED_CAMPO_EMAIL`.
+
+El seed no cambia contraseñas de cuentas existentes. Si un entorno se sembró anteriormente con credenciales públicas, rótalas antes de exponerlo.
 
 ---
 
@@ -67,6 +68,7 @@ El repositorio incluye [railway.toml](railway.toml) y [Dockerfile](Dockerfile) l
    * `DATABASE_URL` (referencia al PostgreSQL de Railway)
    * `BETTER_AUTH_SECRET` (secreto aleatorio >= 32 caracteres)
    * `BETTER_AUTH_URL` y `TRUSTED_ORIGINS` con la URL pública asignada por Railway (`https://<tu-app>.up.railway.app`)
+   * `SEED_GESTOR_PASSWORD` y `SEED_CAMPO_PASSWORD` como secretos del servicio, sin prefijo `VITE_`.
    * Opcionales: `QVAC_API_URL`, `QVAC_API_TOKEN`, `TELEGRAM_BOT_TOKEN`, `TWILIO_*`
 3. Ejecutar `pnpm db:push` y `pnpm db:seed-users` tras el primer despliegue.
 

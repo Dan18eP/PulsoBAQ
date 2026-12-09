@@ -10,20 +10,30 @@ interface SeedAccount {
   role: AppRole;
 }
 
-const SEED_ACCOUNTS: SeedAccount[] = [
-  {
-    email: process.env.SEED_GESTOR_EMAIL ?? "gestor@pulsobq.gov.co",
-    password: process.env.SEED_GESTOR_PASSWORD ?? "PulsoGestion2026!",
-    name: "Coordinación Gestión del Riesgo",
-    role: "gestor_riesgo",
-  },
-  {
-    email: process.env.SEED_CAMPO_EMAIL ?? "campo@pulsobq.gov.co",
-    password: process.env.SEED_CAMPO_PASSWORD ?? "PulsoCampo2026!",
-    name: "Inspección Técnica en Terreno",
-    role: "funcionario_campo",
-  },
-];
+function requireSeedPassword(key: "SEED_GESTOR_PASSWORD" | "SEED_CAMPO_PASSWORD") {
+  const password = process.env[key];
+  if (!password || password.trim().length < 20) {
+    throw new Error(`Configura ${key} con una contraseña privada de al menos 20 caracteres.`);
+  }
+  return password;
+}
+
+function getSeedAccounts(): SeedAccount[] {
+  return [
+    {
+      email: process.env.SEED_GESTOR_EMAIL ?? "gestor@pulsobq.gov.co",
+      password: requireSeedPassword("SEED_GESTOR_PASSWORD"),
+      name: "Coordinación Gestión del Riesgo",
+      role: "gestor_riesgo",
+    },
+    {
+      email: process.env.SEED_CAMPO_EMAIL ?? "campo@pulsobq.gov.co",
+      password: requireSeedPassword("SEED_CAMPO_PASSWORD"),
+      name: "Inspección Técnica en Terreno",
+      role: "funcionario_campo",
+    },
+  ];
+}
 
 async function upsertSeedUser(entry: SeedAccount): Promise<void> {
   const existing = await db
@@ -51,7 +61,7 @@ async function upsertSeedUser(entry: SeedAccount): Promise<void> {
 }
 
 async function main() {
-  for (const account of SEED_ACCOUNTS) {
+  for (const account of getSeedAccounts()) {
     await upsertSeedUser(account);
   }
   await pool.end();
