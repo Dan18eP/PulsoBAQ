@@ -94,6 +94,9 @@ Para cumplir con los criterios de **Implementación de Pears (10 %)** y **Arquit
    * En lugar de depender de servicios externos como ngrok para abrir la app desde celulares en campo, **Holesail** expone el puerto local de `apps/web` (con su proxy hacia `/api`) mediante un canal punto a punto cifrado (`holesail://...`) directo hacia el dispositivo móvil en `/campo` o hacia el equipo del jurado.
 2. **Módulo P2P con Pear (`apps/api/src/infrastructure/p2p/`):**
    * Un *worker* desacoplado publica y replica en un canal P2P local las **alertas zonales críticas** y confirmaciones de **visitas en terreno**, demostrando continuidad operativa descentralizada incluso ante caída de conectividad central, sin interferir con la persistencia transaccional de PostgreSQL.
+3. **Evaluación sobre Keet (Tether / Holepunch):**
+   * **Por qué no se usa Keet como canal automatizado:** Aunque **Keet** es la app insignia sobre Holepunch/Pear, actualmente **no expone una Bot API pública, webhooks ni un SDK oficial** para inyectar mensajes o bots con `tool_calls` en salas `pear://keet/...` desde `apps/api`. Por ello, la interacción automatizada con ciudadanos y adultos mayores se mantiene sobre **Telegram (`grammY`) + QVAC** y **SMS**, mientras que la capa programable P2P se construye directamente sobre **Pear / Hyperswarm / Holesail**.
+   * **Uso opcional de contingencia humana:** Keet puede usarse de forma manual como sala de coordinación P2P directa entre `gestor_riesgo` y `funcionario_campo` ante caídas de red central, sin acoplamiento en código.
 
 ---
 
