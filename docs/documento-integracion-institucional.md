@@ -38,10 +38,11 @@ La plataforma utiliza desacoplamiento por API REST y estándares geoespaciales a
 
 ---
 
-## 4. Canales de Notificación a Familias y Alertas Zonales
+## 4. Canales de Notificación a Familias, SMS y Asistente Conversacional
 
-* **Regla de canal preferido (`hogares.csv`):** El motor enruta el mensaje según `canal_contacto_preferido` (`WhatsApp`, `SMS`, `Llamada` o `Visita presencial`) mediante adaptadores intercambiables (ej. Twilio / Meta Cloud API / pasarela SMS municipal).
-* **Alertas generales por zona:** Ante superación de `umbral_lluvia_mm_h` (ej. *"Lluvia sobre el umbral de 20 mm/h en la zona ZI-04"*), se emiten alertas comunitarias abiertas por zona sin requerir datos personales.
+* **Regla de canal preferido (`hogares.csv`):** El motor enruta el mensaje según `canal_contacto_preferido` (`WhatsApp`, `SMS`, `Llamada` o `Visita presencial`) mediante adaptadores intercambiables (pasarela SMS en tiempo real con números de prueba en el piloto, **Bot Asistente en Telegram** para la demo por rapidez de despliegue y **WhatsApp Business Cloud API** como adaptador institucional de producción).
+* **Inclusión de adultos mayores:** El asistente conversacional permite preguntar en lenguaje natural por el estado agregado del barrio/zona, recibir recomendaciones claras de *"qué hacer"* y consultar su ficha controlada sin navegar mapas complejos.
+* **Alertas generales por zona:** Ante superación de `umbral_lluvia_mm_h` (ej. *"Lluvia sobre el umbral de 20 mm/h en la zona ZI-04"*), se emiten alertas comunitarias abiertas por zona (web, SMS de prueba y Telegram) sin requerir datos personales.
 * **Ficha familiar imprimible:** Generación directa desde el navegador para entrega puerta a puerta en zonas con baja conectividad o preferencia de visita presencial.
 
 ---
