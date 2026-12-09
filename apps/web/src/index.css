@@ -1,1 +1,62 @@
 @import "tailwindcss";
+
+@layer base {
+  html {
+    min-width: 360px;
+    scroll-behavior: smooth;
+    color-scheme: dark;
+    background-color: #020617;
+    color: #f1f5f9;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    min-width: 360px;
+    min-height: 100dvh;
+    background-color: #020617;
+    color: #f1f5f9;
+    overflow-x: hidden;
+  }
+
+  :focus-visible {
+    outline: 2px solid #34d399;
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.pb-safe-nav {
+  padding-bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
+}
+
+.bottom-safe-area {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Ajustes oscuros accesibles para atribuciones y popups de MapLibre GL JS */
+.maplibregl-ctrl-attrib {
+  background-color: rgba(15, 23, 42, 0.82) !important;
+  color: #cbd5e1 !important;
+  font-size: 10px !important;
+  border-radius: 6px !important;
+}
+
+.maplibregl-ctrl-attrib a {
+  color: #38bdf8 !important;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}
