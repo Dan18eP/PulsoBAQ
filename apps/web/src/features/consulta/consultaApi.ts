@@ -1,0 +1,100 @@
+import { apiFetch } from "../../lib/api.ts";
+import type {
+  FichaPreferenceUpdate,
+  PreferredContactChannel,
+  PublicFichaResponse,
+  PublicOpenRainAlert,
+  PublicSummaryResponse,
+} from "./types.ts";
+import {
+  DEMO_PUBLIC_FICHAS,
+  hasForbiddenPiiKeys,
+  VERIFIED_PUBLIC_SUMMARY,
+} from "./verifiedPublicData.ts";
+
+export async function fetchPublicSummary(): Promise<{
+  summary: PublicSummaryResponse;
+  isLiveApi: boolean;
+}> {
+  try {
+    const data = await apiFetch<PublicSummaryResponse>("/api/public/summary");
+    if (data && Array.isArray(data.zonas) && !hasForbiddenPiiKeys(data)) {
+      return { summary: data, isLiveApi: true };
+    }
+    return { summary: VERIFIED_PUBLIC_SUMMARY, isLiveApi: false };
+  } catch {
+    return { summary: VERIFIED_PUBLIC_SUMMARY, isLiveApi: false };
+  }
+}
+
+export async function fetchActivePublicAlerts(): Promise<PublicOpenRainAlert[] | null> {
+  try {
+    const data = await apiFetch<{ alertas_activas?: PublicOpenRainAlert[] }>(
+      "/api/public/alerts",
+    );
+    if (data && Array.isArray(data.alertas_activas) && !hasForbiddenPiiKeys(data)) {
+      return data.alertas_activas;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchPublicFicha(codigoRaw: string): Promise<{
+  ficha: PublicFichaResponse;
+  source: "api" | "demo";
+}> {
+  // Conservamos mayúsculas y minúsculas exactas: la API de HU-06 distingue el caso.
+  const trimmed = codigoRaw.trim();
+  if (!trimmed) {
+    throw new Error("Ingresa un código de ficha válido.");
+  }
+
+  try {
+    const apiFicha = await apiFetch<PublicFichaResponse>(
+      `/api/public/ficha/${encodeURIComponent(trimmed)}`,
+    );
+    if (hasForbiddenPiiKeys(apiFicha)) {
+      throw new Error(
+        "Respuesta bloqueada por control preventivo Ley 1581 (contiene PII).",
+      );
+    }
+    return {
+      ficha: {
+        ...apiFicha,
+        ficha_codigo: apiFicha.ficha_codigo ?? trimmed,
+      },
+      source: "api",
+    };
+  } catch (err) {
+    const demoFicha = DEMO_PUBLIC_FICHAS[trimmed];
+    if (demoFicha) {
+      return { ficha: demoFicha, source: "demo" };
+    }
+    throw err instanceof Error
+      ? err
+      : new Error("Código de ficha no encontrado.");
+  }
+}
+
+export async function updateFichaPreferences(
+  codigoRaw: string,
+  update: FichaPreferenceUpdate,
+): Promise<{
+  acepta_notificaciones: boolean;
+  canal_contacto_preferido: PreferredContactChannel;
+}> {
+  const trimmed = codigoRaw.trim();
+  if (!trimmed) {
+    throw new Error("Código de ficha inválido para guardar preferencias.");
+  }
+
+  return apiFetch<{
+    acepta_notificaciones: boolean;
+    canal_contacto_preferido: PreferredContactChannel;
+  }>(`/api/public/ficha/${encodeURIComponent(trimmed)}/preferences`, {
+    method: "PATCH",
+    body: JSON.stringify(update),
+  });
+}

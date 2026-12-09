@@ -144,6 +144,7 @@ export function GestionPage() {
   const [rainAlerts, setRainAlerts] = useState<RainThresholdEvent[]>(
     VERIFIED_RAIN_THRESHOLD_ALERTS,
   );
+  const [isRainFallback, setIsRainFallback] = useState<boolean>(true);
 
   // Carga del listado priorizado desde `/api/gestion/inmuebles` (HU-05)
   useEffect(() => {
@@ -196,9 +197,10 @@ export function GestionPage() {
       setZonePlans(zones);
     });
 
-    fetchRainThresholdAlerts().then(({ alerts }) => {
+    fetchRainThresholdAlerts().then(({ alerts, isFallback }) => {
       if (cancelled) return;
       setRainAlerts(alerts);
+      setIsRainFallback(isFallback);
     });
 
     return () => {
@@ -266,13 +268,23 @@ export function GestionPage() {
   const mapBaseItems = allMapItems.length > 0 ? allMapItems : items;
   const simulatedMapItems = useMemo(
     () =>
-      applySimulationToInmuebles(mapBaseItems, simulationMode, activeSimZonesSet),
-    [mapBaseItems, simulationMode, activeSimZonesSet],
+      applySimulationToInmuebles(
+        mapBaseItems,
+        simulationMode,
+        activeSimZonesSet,
+        zonePlans,
+      ),
+    [mapBaseItems, simulationMode, activeSimZonesSet, zonePlans],
   );
   const simulatedItems = useMemo(
     () =>
-      applySimulationToInmuebles(items, simulationMode, activeSimZonesSet),
-    [items, simulationMode, activeSimZonesSet],
+      applySimulationToInmuebles(
+        items,
+        simulationMode,
+        activeSimZonesSet,
+        zonePlans,
+      ),
+    [items, simulationMode, activeSimZonesSet, zonePlans],
   );
 
   const visibleItems = useMemo(() => {
@@ -721,7 +733,11 @@ export function GestionPage() {
         )}
 
         {activeTab === "lluvia_alertas" && (
-          <RainAlertsConsole alerts={rainAlerts} zones={zonePlans} />
+          <RainAlertsConsole
+            alerts={rainAlerts}
+            zones={zonePlans}
+            isHistoricalReplayFallback={isRainFallback}
+          />
         )}
       </main>
 
