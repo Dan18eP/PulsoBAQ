@@ -1,0 +1,80 @@
+{
+  "version": "1.0",
+  "idioma": "es-CO",
+  "datos_sinteticos": true,
+  "alcance": "Orientación general; no sustituye indicaciones locales ni confirma alertas actuales.",
+  "fuentes": {
+    "cdc_inundacion": "https://www.cdc.gov/floods/safety/floodwater-after-a-disaster-or-emergency-safety.html",
+    "cdc_preparacion": "https://www.cdc.gov/floods/safety/",
+    "usgs_deslizamiento": "https://www.usgs.gov/programs/landslide-hazards/landslide-basics",
+    "cruz_roja_deslizamiento": "https://www.redcross.org/get-help/how-to-prepare-for-emergencies/types-of-emergencies/landslide.html",
+    "cruz_roja_incendio": "https://www.redcross.org/get-help/how-to-prepare-for-emergencies/types-of-emergencies/wildfire.html"
+  },
+  "amenazas": {
+    "inundacion": {
+      "nombre": "Inundación por desbordamiento",
+      "antes": [
+        "Acuerda con tu familia cómo salir y quién te ayudará si necesitas apoyo.",
+        "Prepara documentos, medicamentos y agua para llevar contigo.",
+        "Consulta las alertas y las rutas que indiquen las autoridades locales."
+      ],
+      "durante": [
+        "No cruces calles inundadas, ni caminando ni en vehículo.",
+        "Sigue la evacuación indicada por las autoridades y busca un lugar seguro.",
+        "Aléjate de cables caídos y equipos eléctricos mojados."
+      ],
+      "despues": [
+        "Regresa solo cuando las autoridades indiquen que es seguro.",
+        "Evita el agua de la inundación y lávate con agua limpia si la tocaste.",
+        "Pide revisión de la instalación eléctrica antes de usar equipos mojados."
+      ],
+      "fuentes": [
+        "cdc_inundacion",
+        "cdc_preparacion"
+      ]
+    },
+    "deslizamiento": {
+      "nombre": "Deslizamiento de tierra",
+      "antes": [
+        "Consulta con las autoridades si tu vivienda está cerca de una ladera inestable.",
+        "Acuerda una salida segura y apoyo para quienes lo necesiten.",
+        "Informa si aparecen grietas nuevas o movimientos del terreno."
+      ],
+      "durante": [
+        "Aléjate del camino de tierra, piedras o lodo que se mueve.",
+        "Sigue las indicaciones de evacuación de las autoridades.",
+        "No te acerques al derrumbe para mirar ni para tomar fotos."
+      ],
+      "despues": [
+        "Permanece lejos de la zona afectada: puede volver a deslizarse.",
+        "Informa sobre personas que necesiten rescate sin entrar al derrumbe.",
+        "Regresa solo con autorización y solicita una revisión técnica de la vivienda."
+      ],
+      "fuentes": [
+        "usgs_deslizamiento",
+        "cruz_roja_deslizamiento"
+      ]
+    },
+    "incendio_forestal": {
+      "nombre": "Incendio de cobertura vegetal",
+      "antes": [
+        "Acuerda con tu familia cómo salir y quién te ayudará.",
+        "Prepara medicamentos y documentos para llevar contigo.",
+        "Consulta las alertas y conoce las rutas indicadas por las autoridades."
+      ],
+      "durante": [
+        "Si las autoridades ordenan evacuar, sal por una ruta segura sin esperar.",
+        "Mantente lejos del humo y las llamas.",
+        "No intentes apagar un incendio de vegetación por tu cuenta."
+      ],
+      "despues": [
+        "Regresa solo cuando las autoridades lo permitan.",
+        "Mantente lejos de cenizas calientes, árboles dañados y cables caídos.",
+        "Pide ayuda si tienes dificultad para respirar."
+      ],
+      "fuentes": [
+        "cruz_roja_incendio"
+      ]
+    }
+  }
+}
