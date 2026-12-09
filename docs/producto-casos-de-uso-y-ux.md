@@ -17,7 +17,8 @@
    * El rol público jamás puede consultar registros individuales de `hogares.csv`, teléfonos ni coordenadas exactas de predios.
 3. **Cero demo irreal (persistencia real de punta a punta):**
    * Cuando un funcionario registra una visita en `/campo`, los cambios (`fecha_ultima_visita`, `estado_estructural`, notas) **persisten en base de datos** y **recalculan en tiempo real** el puntaje multiplicativo Ley 1523 y la prioridad visible en `/gestion`.
-   * Las notificaciones que el reto permite simular (SMS/WhatsApp) se registran en una **bandeja/bitácora auditable de envíos autorizados**, filtrando estrictamente `acepta_notificaciones = True`.
+   * Las notificaciones que el reto permite enviar o simular incluyen **envío SMS en tiempo real a números de prueba del equipo** (cumpliendo la prohibición de usar teléfonos reales de terceros) y **bitácora auditable**, filtrando estrictamente `acepta_notificaciones = True`.
+   * **Accesibilidad e Inclusión (Bot Asistente en Telegram → puente hacia WhatsApp):** Para adultos mayores o personas menos familiarizadas con mapas web, un bot conversacional en **Telegram** responde en lenguaje sencillo dudas sobre el riesgo de su barrio/zona, qué hacer ante emergencias y alertas en vivo (arquitectura pensada para desplegarse sobre WhatsApp Business en producción).
 4. **Separación estricta del Sample Oficial vs. Datos Abiertos Reales (`MiCiudad` / `datos.gov.co`):**
    * El **Dataset Oficial del Reto** (`sample_datos_reto_prevencion (1).zip`: `910` inmuebles limpios, `1.220` hogares, `14` zonas) gobierna el 100 % de los KPIs, el mapa obligatorio, la lista priorizada, el CSV entregable y el Plan por Zona.
    * Los **Datos Abiertos Reales** (`MiCiudad` y `datos.gov.co`, ej. arroyos, estaciones de bomberos, planes comunitarios `9hmq-wa9y`, historial UNGRD `2343-nuqp`) se mantienen **completamente separados** como espacio/contexto de referencia externo debidamente citado, **nunca mezclados** con los cálculos sintéticos del reto.
@@ -41,10 +42,11 @@ flowchart LR
         UC_G5["UC-G5: Revisar Plan por Zona (ranking #1..#14, medida y por que)"]
         UC_G6["UC-G6: Simular Antes vs. Despues y meta de reduccion"]
         UC_G7["UC-G7: Programar visitas de campo (prioridad obras 2026)"]
-        UC_G8["UC-G8: Gestionar alertas zonales y mensajes (acepta_notificaciones=True)"]
+        UC_G8["UC-G8: Disparar alertas zonales y SMS en vivo a prueba (acepta_notificaciones=True)"]
         UC_G9["UC-G9: Exportar CSV oficial (id_inmueble, puntaje, nivel, posicion_priorizacion)"]
         UC_B1["UC-B1 Bonus: Comparar costos COP (Mitigar vs. Reubicar)"]
         UC_B2["UC-B2 Bonus: Generar ficha familiar imprimible"]
+        UC_B3["UC-B3 Bonus: Emitir alertas en vivo al Bot de Telegram"]
     end
 
     Gestor --> Auth
@@ -59,6 +61,7 @@ flowchart LR
     Auth --> UC_G9
     UC_G4 -.-> UC_B2
     UC_G5 -.-> UC_B1
+    UC_G8 -.-> UC_B3
 ```
 
 ### 2.2 Rol 2: Funcionario de Campo (`/campo`)
@@ -84,16 +87,21 @@ flowchart LR
     AuthC --> UC_C5
 ```
 
-### 2.3 Rol 3: Familia / Consulta Ciudadana (`/` y `/consulta`)
+### 2.3 Rol 3: Familia / Consulta Ciudadana (`/` , `/consulta` y Bot Asistente en Telegram)
 
 ```mermaid
 flowchart LR
-    Familia["Familia / Ciudadano"]
+    Familia["Familia / Ciudadano / Adulto Mayor"]
 
     subgraph Consulta["Portal Publico (/ y /consulta) - Sin login obligatorio"]
         UC_F1["UC-F1: Consultar riesgo agregado por zona o barrio (sin datos de hogares)"]
         UC_F2["UC-F2: Ver alertas abiertas de la zona (ej. lluvia sobre umbral)"]
         UC_F3["UC-F3: Consultar guia practica de que hacer segun la amenaza"]
+    end
+
+    subgraph Telegram["Bot Asistente Telegram (Puente accesible hacia WhatsApp)"]
+        UC_F6["UC-F6: Preguntar en lenguaje simple por riesgo del barrio y que hacer"]
+        UC_F7["UC-F7: Recibir alertas zonales y consultar ficha por codigo controlado"]
     end
 
     subgraph FichaPrivada["Acceso Controlado a Situacion Familiar (Ley 1581)"]
@@ -104,6 +112,8 @@ flowchart LR
     Familia --> UC_F1
     Familia --> UC_F2
     Familia --> UC_F3
+    Familia --> UC_F6
+    Familia --> UC_F7
     Familia --> UC_F4
     UC_F4 --> UC_F5
 ```
