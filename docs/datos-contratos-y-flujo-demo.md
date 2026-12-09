@@ -16,8 +16,8 @@ La plataforma web opera con **tres vistas separadas por rol** sobre el mismo nú
 
 ### 1.2 Rol Funcionario / Gestión del Riesgo (`/alcaldia` — Desktop Centro de Comando)
 * **Auditoría de Calidad de Datos:** Muestra el reporte automático de limpieza del sample (`5` duplicados eliminados, `3` lat/lon corregidas, `6` barrios normalizados, `37` vacíos tratados y `41` construcciones `2026`).
-* **Gemelo Digital 2.5D:** MapLibre GL JS con `zonas_amenaza.geojson` (`14` zonas, `35` features) y `910` inmuebles extruidos desde `(latitud, longitud, area_construida_m2, num_pisos)` con filtros por `localidad`, `barrio`, `id_zona`, `tipo_amenaza` y construcciones `2026`.
-* **Motor Explicable (0–100) + Indicadores Vulnerables + Exportable:** Desglose de variables reales del sample por inmueble, ficha familiar imprimible, conteo crítico de **`menores_5`, `adultos_mayores` y `personas_discapacidad`**, y descarga CSV (`id_inmueble, puntaje, nivel, posicion_priorizacion`).
+* **Gemelo Digital 2.5D + Lista Priorizada:** MapLibre GL JS con `zonas_amenaza.geojson` (`14` zonas, `35` features) y `910` inmuebles extruidos desde `(latitud, longitud, area_construida_m2, num_pisos)` junto con **lista priorizada de inmuebles** y filtros por `localidad`, `barrio`, `id_zona`, `tipo_amenaza` y construcciones `2026`.
+* **Motor Multiplicativo Explicable (0–100) + Indicadores Vulnerables + Exportable:** Desglose de variables reales del sample que elevaron el puntaje al abrir un inmueble, ficha familiar imprimible, conteo crítico de **`menores_5`, `adultos_mayores` y `personas_discapacidad`**, y descarga CSV (`id_inmueble, puntaje, nivel, posicion_priorizacion`).
 * **Plan por Zona (`14` zonas) + Simulador Antes vs. Después + Costeo:** Ranking `#1..#14`, medida (**Mitigar**, **Reubicar**, **Vigilar y controlar ocupación**, **Comunicar**), reglas justificables, comparación de costos COP (`costos_referencia.csv`) y simulador por zona, **Fase 48h**, **Fase Estructural** o **Plan Completo**.
 * **Motor de Alertas de Lluvia y Notificaciones:** Reproducción de `lluvia_horaria_sep2026.csv` sobre `estaciones_lluvia.csv` vs. `umbral_lluvia_mm_h`, y envío simulado de mensajes directos solo a hogares con **`acepta_notificaciones = True`** (`992` de `1.220` hogares).
 
@@ -55,9 +55,9 @@ PulsoBQ/
 ### 3.1 Variables Reales del Sample por Amenaza
 | Amenaza (`tipo_amenaza`) | Zonas en Sample (`14`) | Variables de Amenaza y Vulnerabilidad Física | Variables Sociales / Exposición |
 | :--- | :--- | :--- | :--- |
-| **`inundacion`** (`484` inmuebles) | `ZI-01` a `ZI-07` (`umbral_lluvia_mm_h`: `20–40`) | `nivel_amenaza`, `distancia_cauce_m`, `tiene_alcantarillado`, `material_predominante`, `estado_estructural`, `eventos_previos`, `lluvia_mm_24h` | `num_personas`, `menores_5`, `adultos_mayores`, `personas_discapacidad`, `grupo_sisben`, `tenencia` |
-| **`deslizamiento`** (`341` inmuebles) | `ZD-01` a `ZD-05` (`umbral_lluvia_mm_h`: `30–35`) | `nivel_amenaza`, `pendiente_terreno_pct`, `tiene_muro_contencion`, `tipo_ocupacion` (`Informal`/`Formal`), `estado_estructural`, `eventos_previos` | `num_personas`, `menores_5`, `adultos_mayores`, `personas_discapacidad`, `grupo_sisben`, `tenencia` |
-| **`incendio_forestal`** (`90` inmuebles) | `ZF-01`, `ZF-02` | `nivel_amenaza`, `distancia_vegetacion_m`, `material_predominante` (`Madera`, `Bahareque`, `Materiales recuperados`), `estado_estructural`, `eventos_previos` | `num_personas`, `menores_5`, `adultos_mayores`, `personas_discapacidad`, `grupo_sisben`, `tenencia` |
+| **`inundacion`** (`480` limpios / `484` crudos) | `ZI-01` a `ZI-07` (`umbral_lluvia_mm_h`: `20–40`) | `nivel_amenaza`, `distancia_cauce_m`, `tiene_alcantarillado`, `material_predominante`, `estado_estructural`, `eventos_previos`, `lluvia_mm_24h` | `num_personas`, `menores_5`, `adultos_mayores`, `personas_discapacidad`, `grupo_sisben`, `tenencia` |
+| **`deslizamiento`** (`340` limpios / `341` crudos) | `ZD-01` a `ZD-05` (`umbral_lluvia_mm_h`: `30–35`) | `nivel_amenaza`, `pendiente_terreno_pct`, `tiene_muro_contencion`, `tipo_ocupacion` (`Informal`/`Formal`), `estado_estructural`, `eventos_previos` | `num_personas`, `menores_5`, `adultos_mayores`, `personas_discapacidad`, `grupo_sisben`, `tenencia` |
+| **`incendio_forestal`** (`90` limpios) | `ZF-01`, `ZF-02` | `nivel_amenaza`, `distancia_vegetacion_m`, `material_predominante` (`Madera`, `Bahareque`, `Materiales recuperados`), `estado_estructural`, `eventos_previos` | `num_personas`, `menores_5`, `adultos_mayores`, `personas_discapacidad`, `grupo_sisben`, `tenencia` |
 
 ### 3.2 Qué significa cada Medida Oficial por Amenaza (con Costeo COP)
 | Medida | Inundación (`ZI-01..07`) | Deslizamiento (`ZD-01..05`) | Incendio Vegetal (`ZF-01..02`) |
@@ -163,10 +163,15 @@ Como `inmuebles.csv` entrega puntos `(latitud, longitud)` con `area_construida_m
     "menores_5": 2,
     "adultos_mayores": 0,
     "personas_discapacidad": 0,
-    "score_amenaza": 58,
-    "vuln_fisica": 52,
-    "vuln_social": 64,
-    "exposicion_factor": 1.05,
+    "score_amenaza": 0.72,
+    "vuln_fisica": 0.65,
+    "vuln_social": 0.78,
+    "exposicion_factor": 1.15,
+    "factores_explicativos": [
+      { "factor": "distancia_cauce_m <= 25 m", "componente": "amenaza", "impacto": "+18 pts" },
+      { "factor": "sin_alcantarillado", "componente": "vuln_fisica", "impacto": "+12 pts" },
+      { "factor": "2 menores_5 en el hogar", "componente": "vuln_social", "impacto": "+15 pts" }
+    ],
     "puntaje_riesgo": 61,
     "nivel_riesgo": "MODERADO",
     "medida_recomendada": "COMUNICAR",
@@ -177,18 +182,21 @@ Como `inmuebles.csv` entrega puntos `(latitud, longitud)` con `area_construida_m
 }
 ```
 
-* **Fórmula Explicable (Ley 1523 de 2012, `0–100`):**
+* **Fórmula Multiplicativa Explicable (Ley 1523 de 2012, `0–100`):**
+  $$\text{Riesgo} = \text{Amenaza} \times (w_1 \cdot \text{Vulnerabilidad Física} + w_2 \cdot \text{Vulnerabilidad Social}) \times \text{Exposición}$$
   ```ts
-  // Sub-scores normalizados [0, 100] sobre columnas reales de inmuebles.csv + hogares.csv
-  // score_amenaza = f(nivel_amenaza, distancia_cauce_m | distancia_vegetacion_m | pendiente_terreno_pct, eventos_zona)
-  // vuln_fisica   = f(material_predominante, estado_estructural, tipo_ocupacion, tiene_alcantarillado, tiene_muro_contencion, eventos_previos)
-  // vuln_social   = f(grupo_sisben, tenencia, menores_5, adultos_mayores, personas_discapacidad, num_personas)
-  const puntajeBase = Math.round(
-    0.45 * inmueble.score_amenaza +
-    0.30 * inmueble.vuln_fisica +
-    0.25 * inmueble.vuln_social
-  );
-  const puntajeFinal = Math.min(100, Math.round(puntajeBase * inmueble.exposicion_factor));
+  // Sub-índices normalizados [0, 1] sobre columnas reales de inmuebles.csv + hogares.csv + eventos_historicos.csv
+  // amenaza     = f(nivel_amenaza, distancia_cauce_m | distancia_vegetacion_m | pendiente_terreno_pct, eventos_zona)
+  // vuln_fisica = f(material_predominante, estado_estructural, tipo_ocupacion, tiene_alcantarillado, tiene_muro_contencion, eventos_previos)
+  // vuln_social = f(grupo_sisben, tenencia, menores_5, adultos_mayores, personas_discapacidad)
+  // exposicion  = f(num_personas, num_hogares, anio_construccion_aprox) en [0.60, 1.35] (0.0 si reubicado)
+  const W1_FISICA = 0.55;
+  const W2_SOCIAL = 0.45;
+  const riesgoBruto =
+    inmueble.score_amenaza *
+    (W1_FISICA * inmueble.vuln_fisica + W2_SOCIAL * inmueble.vuln_social) *
+    inmueble.exposicion_factor;
+  const puntajeFinal = Math.min(100, Math.max(0, Math.round(riesgoBruto * 100)));
   ```
 
 ### 5.3 Contratos de Auditoría, Plan por Zona, Costeo, Simulador y Exportable
@@ -210,12 +218,12 @@ export interface DataQualityReport {
 
 export const MEASURE_RESIDUAL_FACTORS: Record<
   OfficialMeasure,
-  { horizon: '48h' | 'estructural'; factorA: number; factorVF: number; factorVS: number }
+  { horizon: '48h' | 'estructural'; factorA: number; factorVF: number; factorVS: number; factorE: number }
 > = {
-  MITIGAR:   { horizon: 'estructural', factorA: 0.50, factorVF: 0.65, factorVS: 0.90 },
-  REUBICAR:  { horizon: 'estructural', factorA: 0.25, factorVF: 0.15, factorVS: 0.15 },
-  VIGILAR:   { horizon: '48h',         factorA: 0.85, factorVF: 1.00, factorVS: 0.65 },
-  COMUNICAR: { horizon: '48h',         factorA: 0.95, factorVF: 1.00, factorVS: 0.72 },
+  MITIGAR:   { horizon: 'estructural', factorA: 0.55, factorVF: 0.65, factorVS: 0.90, factorE: 1.00 },
+  REUBICAR:  { horizon: 'estructural', factorA: 1.00, factorVF: 1.00, factorVS: 1.00, factorE: 0.00 }, // La reubicación lleva la exposición a 0
+  VIGILAR:   { horizon: '48h',         factorA: 0.90, factorVF: 1.00, factorVS: 0.78, factorE: 0.80 },
+  COMUNICAR: { horizon: '48h',         factorA: 1.00, factorVF: 1.00, factorVS: 0.75, factorE: 0.88 },
 };
 
 export interface ZonePreventionPlan {
@@ -289,32 +297,13 @@ Verificaciones realizadas en la máquina de desarrollo (`08/12/2026`):
 
 ---
 
-## 7. Arquitectura de IA en 3 Capas, Clima en Vivo y Modelado del Río Magdalena
+## 7. Extensión Opcional / Escalamiento Futuro (Fuera del Núcleo Obligatorio)
 
-### 7.1 Las 3 Capas de IA (Preventiva, Perceptiva y Explicable)
-1. **IA Predictiva (Antes del evento — Clima + Historial):**
-   * Modelo de scoring físico-estadístico calibrado con registros históricos de **UNGRD** (`2343-nuqp` / `rgre-6ak4`), capas oficiales de **MiCiudad** y variables meteorológicas en vivo de **Open-Meteo**.
-   * Calcula `climate.deltas[activeThreat]` por amenaza y permite activar alertas tempranas de **Vigilar** (y aumentar multiplicadores de recompensa USD₮ en zonas de alta probabilidad antes del incidente).
-2. **IA Perceptiva en el Borde (Durante el evento — `YOLOv8n + OpenCV` / QVAC):**
-   * Corre localmente en cámaras de comercios/vigías (`vision_worker.py` y `/vigia`) para confirmar humo, espejo de agua o crecida de ribera y cuantificar `exposure_count` (`pedestrians` + `vehicles`) en tiempo real (`liveCameraDelta`).
-3. **IA Explicable Local (Toma de decisiones — QVAC RAG):**
-   * Indexa los **Planes Comunitarios de Gestión del Riesgo de Barranquilla** (`9hmq-wa9y`) y el desglose numérico del predio (`0–100`) para explicar en lenguaje natural por qué una manzana subió a nivel crítico, cuál medida oficial aplicar (**Mitigar / Reubicar / Vigilar / Comunicar**) y qué **punto de encuentro y ruta de evacuación real** del barrio activar en `/vigia`.
+> *(Nota de alcance: Ninguno de los módulos de esta sección sustituye el dataset oficial `sample_datos_reto_prevencion (1).zip` ni es obligatorio para el 100 % de la calificación base del jurado. El escalamiento institucional de MiCiudad y el Río Magdalena se detalla en [documento-integracion-institucional.md](./documento-integracion-institucional.md)).*
 
-### 7.2 Clima en Vivo (Open-Meteo) y Simulador Climático en `/alcaldia`
-Verificación en vivo del `08/12/2026` en Barranquilla (`10.9685, -74.7813`): temporada seca con `0.0–0.9 mm` de lluvia reciente, `31.0–32.9 °C`, viento de `13.7–21.1 km/h` y `soil_moisture` en `0.2`.
+### 7.1 Capa Perceptiva de Campo y Visión (`YOLOv8n` + `/vigia`) — *Opcional / Bonus*
+* **Visitas Técnicas (`/vigia`):** Registro móvil para inspeccionar las `30` construcciones `2026` sin `fecha_ultima_visita`.
+* **Visión en Borde (`vision_worker.py`):** Conteo de exposición (`YOLOv8n + ByteTrack`) y detección ligera de humo, espejo de agua o cota de ribera.
 
-* **Por qué es obligatorio el Simulador Climático:** En **"Hoy Real (Open-Meteo)"**, el motor eleva de forma natural el riesgo de **Incendio de cobertura vegetal** (calor + brisa + baja lluvia), mientras arroyos y laderas parten de su nivel basal.
-* **Selector en el panel superior de `/alcaldia`:** Permite alternar entre **"Hoy Real (Open-Meteo)"**, **"Tormenta Tropical (Lluvia 72h)"** y **"Sequía + Alisios Fuertes"** (o ajustar deslizadores de lluvia/viento), recalculando al instante `finalRiskScore` en todo el mapa 2.5D y reordenando el Plan por Zona.
-
-### 7.3 Estrategia para el Río Magdalena, Ribera y Caños (Sin APIs externas inestables)
-Como no existe una API pública abierta con telemetría en vivo por cada caño o sector de la ribera, la plataforma resuelve el comportamiento del río mediante **tres fuentes deterministas + red ciudadana**:
-
-1. **Proxy Hidrológico Regional en Open-Meteo (Lluvia aguas arriba):**
-   * En una sola petición HTTP multi-coordenada a Open-Meteo, se consulta la lluvia acumulada de las últimas 72 horas para **Barranquilla (`10.9685, -74.7813`)** junto con puntos aguas arriba del Magdalena como **Calamar/Suán (`10.25, -74.91`)** y **El Banco/Magangué (`9.24, -74.75`)**.
-   * Si hay precipitación fuerte aguas arriba + pronóstico local, el modelo calcula **efecto remanso** (dificultad de desagüe de caños y arroyos en suroriente y ribera).
-2. **Estacionalidad del Magdalena + Marea Astronómica Offline:**
-   * Peso estacional histórico para diciembre (fin de la segunda temporada de lluvias y niveles altos del río antes del descenso en enero).
-   * Cálculo matemático local del ciclo semidiurno de marea lunar (~12.4 horas en Bocas de Ceniza), completamente offline, para ajustar el riesgo de desbordamiento en caños conectados a la ribera.
-3. **Nodos Vigía en Malecón / Caños (`CRECIDA_RIBERA`):**
-   * Cámaras existentes en el Malecón, clubes náuticos o comercios frente a caños (ej. Caño de la Ahuyama) monitorean una **cota visual de referencia** sobre el muro de contención o borde en `vision_worker.py`.
-   * Cuando la línea de agua/espuma supera esa cota virtual, el nodo emite `CRECIDA_RIBERA` hacia `/alcaldia` y acumula recompensa USD₮ para liquidación horaria en WDK.
+### 7.2 Escalamiento Climático e Hidrológico (`Open-Meteo` + Río Magdalena) — *Roadmap Institucional*
+* En producción sobre Barranquilla, el modelo puede enriquecerse con pronóstico en vivo de **Open-Meteo** (`10.9685, -74.7813`), lluvia aguas arriba en Calamar/Suán (`10.25, -74.91`) y El Banco/Magangué (`9.24, -74.75`) para estimar **efecto remanso**, además de ciclo semidiurno de marea en Bocas de Ceniza y RAG local sobre Planes Comunitarios (`9hmq-wa9y`).
