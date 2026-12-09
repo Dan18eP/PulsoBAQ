@@ -1,83 +1,264 @@
+import { useMemo } from "react";
+import {
+  Map25D as SharedMapLibre25D,
+  type Inmueble25DCollection,
+  type Inmueble25DFeature,
+  type Inmueble25DProperties,
+  type InmuebleSimulationMap,
+  type Map25DFilters,
+  type NivelAmenaza,
+  type OfficialMeasure,
+  type TipoAmenaza,
+  type ZonaAmenazaCollection,
+} from "../../../components/map";
 import {
   formatThreatLabel,
+  type GestionFiltersState,
   type InmueblePriorizadoDto,
   type OpenDataLayerOption,
-  type RiskLevel,
 } from "../types";
+import rawZonasClean from "../zonasAmenazaClean.json";
 
-/**
- * Interfaz de props lista para conectar `<Map25D />` de `apps/web/src/components/map/` (HU-18 · #19)
- * sin colisiones entre ramas. Mientras HU-18 aterriza en `develop`, provee un visor espacial
- * interactivo WGS84 de los inmuebles filtrados y las 14 zonas de amenaza.
- */
 export interface GestionMap25DProps {
-  items: InmueblePriorizadoDto[];
+  /** Todos los inmuebles cargados desde PostgreSQL (`GET /api/gestion/inmuebles`) en estado basal */
+  baseItems: InmueblePriorizadoDto[];
+  /** Inmuebles recalculados tras aplicar el simulador Antes vs. Después (o iguales a baseItems en línea base) */
+  simulatedItems: InmueblePriorizadoDto[];
+  /** Estado actual de filtros territoriales de `/gestion` */
+  filters: GestionFiltersState;
+  /** ID del inmueble seleccionado */
   selectedId: string | null;
+  /** ID de la zona enfocada */
+  selectedZonaId: string | null;
+  /** Callback al hacer clic sobre un edificio 2.5D en MapLibre */
   onSelectInmueble: (inmueble: InmueblePriorizadoDto) => void;
-  activeThreatFilter: string;
+  /** Callback al hacer clic sobre un polígono de zona en MapLibre */
+  onSelectZonaId?: (idZona: string) => void;
   openDataEnabled: boolean;
   openDataLayers: OpenDataLayerOption[];
 }
 
-const RISK_DOT_COLOR: Record<RiskLevel, string> = {
-  CRITICO: "#ef4444",
-  ALTO: "#f97316",
-  MODERADO: "#eab308",
-  BAJO: "#22c55e",
-};
+interface RawPolygonGeometry {
+  type: "Polygon" | "MultiPolygon";
+  coordinates: number[][][] | number[][][][];
+}
+
+function isValidPolygonGeometry(geom: unknown): geom is RawPolygonGeometry {
+  if (!geom || typeof geom !== "object") return false;
+  const g = geom as { type?: unknown; coordinates?: unknown };
+  return (
+    (g.type === "Polygon" || g.type === "MultiPolygon") &&
+    Array.isArray(g.coordinates)
+  );
+}
+
+/**
+ * Construye una huella rectangular WGS84 proporcional a `area_construida_m2 / num_pisos`
+ * si el registro en BD aún no trae `geometry_geojson` precalculado.
+ */
+function buildFootprintPolygon(
+  lat: number,
+  lng: number,
+  areaConstruidaM2: number,
+  numPisos: number,
+): { type: "Polygon"; coordinates: number[][][] } {
+  const footprintM2 = Math.max(24, areaConstruidaM2 / Math.max(1, numPisos));
+  const halfSideM = Math.sqrt(footprintM2) / 2;
+  const dLat = halfSideM / 110_574;
+  const dLng = halfSideM / (111_320 * Math.cos((lat * Math.PI) / 180));
+
+  return {
+    type: "Polygon",
+    coordinates: [
+      [
+        [lng - dLng, lat - dLat],
+        [lng + dLng, lat - dLat],
+        [lng + dLng, lat + dLat],
+        [lng - dLng, lat + dLat],
+        [lng - dLng, lat - dLat],
+      ],
+    ],
+  };
+}
+
+function normalizeThreat(tipo: string): TipoAmenaza {
+  if (
+    tipo === "inundacion" ||
+    tipo === "deslizamiento" ||
+    tipo === "incendio_forestal"
+  ) {
+    return tipo;
+  }
+  return "inundacion";
+}
+
+function normalizeNivelAmenaza(nivel: string): NivelAmenaza {
+  const clean = nivel.trim().toLowerCase();
+  if (clean === "alta" || clean === "media" || clean === "baja") {
+    return clean;
+  }
+  return "media";
+}
 
 export function Map25D({
-  items,
+  baseItems,
+  simulatedItems,
+  filters,
   selectedId,
+  selectedZonaId,
   onSelectInmueble,
-  activeThreatFilter,
+  onSelectZonaId,
   openDataEnabled,
   openDataLayers,
 }: GestionMap25DProps) {
-  // Bounding box seguro para Barranquilla / sample oficial WGS84
-  const lats = items.map((i) => i.latitud);
-  const lngs = items.map((i) => i.longitud);
-  const minLat = lats.length > 0 ? Math.min(...lats) - 0.004 : 10.935;
-  const maxLat = lats.length > 0 ? Math.max(...lats) + 0.004 : 11.01;
-  const minLng = lngs.length > 0 ? Math.min(...lngs) - 0.004 : -74.84;
-  const maxLng = lngs.length > 0 ? Math.max(...lngs) + 0.004 : -74.76;
+  const zonasGeoJson = useMemo(
+    () => rawZonasClean as unknown as ZonaAmenazaCollection,
+    [],
+  );
 
-  const latSpan = Math.max(0.005, maxLat - minLat);
-  const lngSpan = Math.max(0.005, maxLng - minLng);
+  const byIdMap = useMemo(() => {
+    const map = new Map<string, InmueblePriorizadoDto>();
+    for (const item of simulatedItems) {
+      map.set(item.id_inmueble, item);
+    }
+    return map;
+  }, [simulatedItems]);
 
-  const counts = {
-    CRITICO: items.filter((i) => i.nivel_riesgo === "CRITICO").length,
-    ALTO: items.filter((i) => i.nivel_riesgo === "ALTO").length,
-    MODERADO: items.filter((i) => i.nivel_riesgo === "MODERADO").length,
-    BAJO: items.filter((i) => i.nivel_riesgo === "BAJO").length,
-  };
+  const inmueblesGeoJson = useMemo<Inmueble25DCollection>(() => {
+    const features: Inmueble25DFeature[] = baseItems.map((item) => {
+      const geometry = isValidPolygonGeometry(item.geometry_geojson)
+        ? (item.geometry_geojson as Inmueble25DFeature["geometry"])
+        : buildFootprintPolygon(
+            item.latitud,
+            item.longitud,
+            item.area_construida_m2,
+            item.num_pisos,
+          );
 
-  const activeZones = Array.from(new Set(items.map((i) => i.id_zona))).sort();
+      const altura = Math.max(3.2, Number((item.num_pisos * 3.2).toFixed(1)));
+
+      return {
+        type: "Feature",
+        id: item.id_inmueble,
+        properties: {
+          id_inmueble: item.id_inmueble,
+          id_zona: item.id_zona,
+          barrio: item.barrio,
+          localidad: item.localidad,
+          tipo_amenaza: normalizeThreat(item.tipo_amenaza),
+          nivel_amenaza: normalizeNivelAmenaza(item.nivel_amenaza),
+          altura,
+          num_pisos: item.num_pisos,
+          anio_construccion_aprox: item.anio_construccion_aprox ?? undefined,
+          construccion_nueva_2026: item.construccion_nueva_2026,
+          sin_visita_tecnica: item.sin_visita_tecnica,
+          tipo_ocupacion: item.tipo_ocupacion,
+          estado_estructural: item.estado_estructural,
+          material_predominante: item.material_predominante,
+          num_hogares: item.num_hogares,
+          num_personas: item.num_personas,
+          menores_5: item.menores_5,
+          adultos_mayores: item.adultos_mayores,
+          personas_discapacidad: item.personas_discapacidad,
+          score_amenaza: item.score_amenaza,
+          vuln_fisica: item.vuln_fisica,
+          vuln_social: item.vuln_social,
+          exposicion_factor: item.exposicion_factor,
+          puntaje_riesgo: item.puntaje_riesgo,
+          nivel_riesgo: item.nivel_riesgo,
+          medida_recomendada: item.medida_recomendada as OfficialMeasure,
+          posicion_priorizacion: item.posicion_priorizacion,
+        },
+        geometry,
+      };
+    });
+
+    return {
+      type: "FeatureCollection",
+      features,
+    };
+  }, [baseItems]);
+
+  // Mapa `feature-state` en vivo para recolorear las extrusiones 3D de MapLibre al simular Antes vs. Después
+  const simulationState = useMemo<InmuebleSimulationMap | undefined>(() => {
+    const overrides: InmuebleSimulationMap = {};
+    let hasChanges = false;
+
+    for (const sim of simulatedItems) {
+      overrides[sim.id_inmueble] = {
+        puntaje_simulado: sim.puntaje_riesgo,
+        nivel_simulado: sim.nivel_riesgo,
+      };
+      hasChanges = true;
+    }
+
+    return hasChanges ? overrides : undefined;
+  }, [simulatedItems]);
+
+  const mapFilters = useMemo<Map25DFilters>(
+    () => ({
+      localidad: filters.localidad || undefined,
+      barrio: filters.barrio || undefined,
+      idZona: filters.id_zona || undefined,
+      tipoAmenaza: filters.tipo_amenaza
+        ? normalizeThreat(filters.tipo_amenaza)
+        : undefined,
+      soloObras2026SinVisita: filters.solo_2026_sin_visita || undefined,
+    }),
+    [
+      filters.localidad,
+      filters.barrio,
+      filters.id_zona,
+      filters.tipo_amenaza,
+      filters.solo_2026_sin_visita,
+    ],
+  );
+
+  const counts = useMemo(
+    () => ({
+      CRITICO: simulatedItems.filter((i) => i.nivel_riesgo === "CRITICO")
+        .length,
+      ALTO: simulatedItems.filter((i) => i.nivel_riesgo === "ALTO").length,
+      MODERADO: simulatedItems.filter((i) => i.nivel_riesgo === "MODERADO")
+        .length,
+      BAJO: simulatedItems.filter((i) => i.nivel_riesgo === "BAJO").length,
+    }),
+    [simulatedItems],
+  );
+
   const activeOpenLayers = openDataLayers.filter((l) => l.enabled);
+
+  const handleMapSelectInmueble = (props: Inmueble25DProperties) => {
+    const found = byIdMap.get(props.id_inmueble);
+    if (found) {
+      onSelectInmueble(found);
+    }
+  };
 
   return (
     <section
-      aria-label="Visor territorial 2.5D de zonas de amenaza e inmuebles"
-      className="relative overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-lg"
+      aria-label="Gemelo Digital 2.5D MapLibre GL JS de zonas de amenaza e inmuebles"
+      className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-lg"
     >
-      {/* Cabecera del Slot Map25D */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-950/70 px-4 py-2.5">
         <div className="flex flex-wrap items-center gap-2">
           <span className="inline-block h-2.5 w-2.5 rounded-full bg-emerald-400" />
           <h2 className="text-xs font-bold uppercase tracking-wider text-slate-200">
-            Gemelo Territorial 2.5D · Zonas de Amenaza e Inmuebles
+            Gemelo Digital 2.5D (MapLibre GL JS) · 14 Zonas + {baseItems.length}{" "}
+            Inmuebles
           </h2>
-          <span className="rounded-md border border-slate-700 bg-slate-800 px-2 py-0.5 text-[10px] text-slate-300">
-            WGS84 · {activeZones.length} zona(s) visibles
-          </span>
-          {activeThreatFilter && (
+          {filters.tipo_amenaza && (
             <span className="rounded-md border border-sky-500/40 bg-sky-500/15 px-2 py-0.5 text-[10px] font-semibold text-sky-200">
-              Filtro: {formatThreatLabel(activeThreatFilter)}
+              Amenaza: {formatThreatLabel(filters.tipo_amenaza)}
+            </span>
+          )}
+          {openDataEnabled && activeOpenLayers.length > 0 && (
+            <span className="rounded-md border border-sky-500/40 bg-sky-950 px-2 py-0.5 text-[10px] text-sky-200">
+              Contexto abierto: {activeOpenLayers.map((l) => l.label).join(" · ")}
             </span>
           )}
         </div>
 
-        {/* Leyenda oficial 0–100 */}
         <div className="flex flex-wrap items-center gap-2.5 text-[11px]">
           <span className="inline-flex items-center gap-1 text-red-300">
             <span className="h-2.5 w-2.5 rounded-sm bg-red-500" />
@@ -98,118 +279,19 @@ export function Map25D({
         </div>
       </div>
 
-      {/* Lienzo espacial interactivo (Slot directo para `<SharedMap25D />` de HU-18) */}
-      <div
-        data-map-slot="hu-18-maplibre-25d"
-        className="relative h-[320px] w-full bg-[radial-gradient(circle_at_30%_20%,rgba(16,185,129,0.08),transparent_55%),radial-gradient(circle_at_80%_75%,rgba(239,68,68,0.10),transparent_55%)] bg-slate-950 sm:h-[400px]"
-      >
-        <svg
-          viewBox="0 0 800 420"
-          className="h-full w-full"
-          role="img"
-          aria-label="Distribución georreferenciada de inmuebles por nivel de riesgo"
-        >
-          {/* Retícula cartográfica */}
-          {[1, 2, 3, 4, 5, 6, 7].map((col) => (
-            <line
-              key={`v-${col}`}
-              x1={col * 100}
-              y1={0}
-              x2={col * 100}
-              y2={420}
-              stroke="rgba(148,163,184,0.08)"
-              strokeDasharray="4 4"
-            />
-          ))}
-          {[1, 2, 3, 4].map((row) => (
-            <line
-              key={`h-${row}`}
-              x1={0}
-              y1={row * 84}
-              x2={800}
-              y2={row * 84}
-              stroke="rgba(148,163,184,0.08)"
-              strokeDasharray="4 4"
-            />
-          ))}
-
-          {/* Trazo esquemático de cauces / ribera cuando la capa abierta o zonas ZI están activas */}
-          <path
-            d="M 90 360 Q 260 280, 430 220 T 740 70"
-            fill="none"
-            stroke={
-              openDataEnabled
-                ? "rgba(56,189,248,0.45)"
-                : "rgba(56,189,248,0.18)"
-            }
-            strokeWidth={openDataEnabled ? 3 : 1.5}
-            strokeDasharray="8 5"
-          />
-
-          {/* Inmuebles extruidos/proyectados desde coordenadas reales WGS84 */}
-          {items.map((item) => {
-            const x =
-              48 + ((item.longitud - minLng) / lngSpan) * (800 - 96);
-            const y =
-              372 - ((item.latitud - minLat) / latSpan) * (420 - 96);
-            const isSelected = item.id_inmueble === selectedId;
-            const color = RISK_DOT_COLOR[item.nivel_riesgo] ?? "#22c55e";
-            const extrusionHeight = Math.min(
-              22,
-              6 + item.num_pisos * 4 + Math.round(item.puntaje_riesgo / 18),
-            );
-
-            return (
-              <g
-                key={item.id_inmueble}
-                onClick={() => onSelectInmueble(item)}
-                className="cursor-pointer"
-              >
-                <title>
-                  {`${item.id_inmueble} · ${item.barrio} (${item.id_zona}) · Riesgo ${item.puntaje_riesgo}/100 (${item.nivel_riesgo})`}
-                </title>
-                {isSelected && (
-                  <circle
-                    cx={x}
-                    cy={y}
-                    r={14}
-                    fill="none"
-                    stroke="#34d399"
-                    strokeWidth={2}
-                  />
-                )}
-                {/* Barra vertical 2.5D proporcional a pisos/riesgo */}
-                <rect
-                  x={x - 3.5}
-                  y={y - extrusionHeight}
-                  width={7}
-                  height={extrusionHeight}
-                  rx={1.5}
-                  fill={color}
-                  fillOpacity={isSelected ? 1 : 0.85}
-                  stroke={isSelected ? "#ffffff" : "rgba(15,23,42,0.8)"}
-                  strokeWidth={isSelected ? 1.5 : 0.8}
-                />
-              </g>
-            );
-          })}
-        </svg>
-
-        {/* Overlay inferior con estado del slot MapLibre 2.5D y capas abiertas */}
-        <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="rounded-lg border border-slate-800/90 bg-slate-900/90 px-3 py-1.5 text-[11px] text-slate-300 backdrop-blur-xs">
-            Toca cualquier predio para abrir explicabilidad `0–100` · Slot
-            preparado para <code>&lt;Map25D /&gt;</code> MapLibre (HU-18)
-          </div>
-
-          {openDataEnabled && activeOpenLayers.length > 0 && (
-            <div className="rounded-lg border border-sky-500/40 bg-sky-950/90 px-3 py-1.5 text-[11px] text-sky-200 backdrop-blur-xs">
-              Capas abiertas activas:{" "}
-              {activeOpenLayers.map((l) => l.label).join(" · ")}
-            </div>
-          )}
-        </div>
-      </div>
+      <SharedMapLibre25D
+        mode="gestion"
+        zonasGeoJson={zonasGeoJson}
+        inmueblesGeoJson={inmueblesGeoJson}
+        filters={mapFilters}
+        simulationState={simulationState}
+        selectedInmuebleId={selectedId}
+        selectedZonaId={selectedZonaId}
+        height="460px"
+        className="rounded-none border-0"
+        onSelectInmueble={handleMapSelectInmueble}
+        onSelectZona={(zona) => onSelectZonaId?.(zona.id_zona)}
+      />
     </section>
   );
 }

@@ -1,0 +1,21 @@
+{
+  "titulo": "Arroyos",
+  "descripcion": "Muestra dónde se encuentran los arroyos en Barranquilla, Contiene código identificador, nombre, cuenca, sección y longitud en metros del arroyo. Esta caracterización fue definida en el Plan de Ordenamiento Territorial vigente (Decreto 0212 de 2014).",
+  "atribucion": "Alcaldía del Distrito Especial, Industrial y Portuario de Barranquilla. Secretaría de Planeación.",
+  "licencia": null,
+  "licencia_nota": "Consultar condiciones del portal/capa; no se infiere una licencia por disponibilidad pública.",
+  "total_servidor": 417,
+  "crs": "EPSG:4326",
+  "transformacion": "ArcGIS outSR=4326; atributos originales y OID conservados.",
+  "geometrias_nulas": 3,
+  "fuente_url": "https://miciudad.barranquilla.gov.co/gis/rest/services/ambiente/hidrografia/MapServer/3",
+  "cita_url": "https://miciudad.barranquilla.gov.co/gis/rest/services/ambiente/hidrografia/MapServer/3",
+  "descargado_utc": "2026-12-09T20:22:18.663565+00:00",
+  "registros": 417,
+  "contexto": "datos_abiertos_reales",
+  "separado_del_sample": true,
+  "sha256": "cf98c0031c002cdb1671b48481c70560a6e4cd47cf7bc87154a27743564c7839",
+  "advertencias": [
+    "3 registros sin geometría en la fuente; conservados sin inventarla."
+  ]
+}
