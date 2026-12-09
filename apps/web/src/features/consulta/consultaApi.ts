@@ -1,65 +1,16 @@
-import { apiFetch } from "../../lib/api";
+import { apiFetch } from "../../lib/api.ts";
 import type {
   FichaPreferenceUpdate,
   PreferredContactChannel,
   PublicFichaResponse,
+  PublicOpenRainAlert,
   PublicSummaryResponse,
-} from "./types";
+} from "./types.ts";
 import {
   DEMO_PUBLIC_FICHAS,
   hasForbiddenPiiKeys,
   VERIFIED_PUBLIC_SUMMARY,
-} from "./verifiedPublicData";
-
-const PREF_STORAGE_PREFIX = "pulsobq:ficha-pref:";
-
-interface StoredFichaPref extends FichaPreferenceUpdate {
-  updatedAt: string;
-}
-
-function readStoredPreference(codigo: string): StoredFichaPref | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = window.localStorage.getItem(
-      `${PREF_STORAGE_PREFIX}${codigo.toUpperCase()}`,
-    );
-    if (!raw) return null;
-    return JSON.parse(raw) as StoredFichaPref;
-  } catch {
-    return null;
-  }
-}
-
-function writeStoredPreference(
-  codigo: string,
-  pref: FichaPreferenceUpdate,
-): StoredFichaPref {
-  const entry: StoredFichaPref = {
-    ...pref,
-    updatedAt: new Date().toISOString(),
-  };
-  if (typeof window !== "undefined") {
-    try {
-      window.localStorage.setItem(
-        `${PREF_STORAGE_PREFIX}${codigo.toUpperCase()}`,
-        JSON.stringify(entry),
-      );
-    } catch {
-      // Ignorar cuota localStorage en modo incógnito restringido
-    }
-  }
-  return entry;
-}
-
-function mergeSavedPreferences(ficha: PublicFichaResponse): PublicFichaResponse {
-  const saved = readStoredPreference(ficha.ficha_codigo);
-  if (!saved) return ficha;
-  return {
-    ...ficha,
-    acepta_notificaciones: saved.acepta_notificaciones,
-    canal_contacto_preferido: saved.canal_contacto_preferido,
-  };
-}
+} from "./verifiedPublicData.ts";
 
 export async function fetchPublicSummary(): Promise<{
   summary: PublicSummaryResponse;
@@ -76,29 +27,50 @@ export async function fetchPublicSummary(): Promise<{
   }
 }
 
+export async function fetchActivePublicAlerts(): Promise<PublicOpenRainAlert[]> {
+  try {
+    const data = await apiFetch<{ alertas_activas?: PublicOpenRainAlert[] }>(
+      "/api/public/alerts",
+    );
+    if (data && Array.isArray(data.alertas_activas) && !hasForbiddenPiiKeys(data)) {
+      return data.alertas_activas;
+    }
+    return [];
+  } catch {
+    return [];
+  }
+}
+
 export async function fetchPublicFicha(codigoRaw: string): Promise<{
   ficha: PublicFichaResponse;
   source: "api" | "demo";
 }> {
-  const normalized = codigoRaw.trim().toUpperCase();
-  if (!normalized) {
+  // Conservamos mayúsculas y minúsculas exactas: la API de HU-06 distingue el caso.
+  const trimmed = codigoRaw.trim();
+  if (!trimmed) {
     throw new Error("Ingresa un código de ficha válido.");
   }
 
   try {
     const apiFicha = await apiFetch<PublicFichaResponse>(
-      `/api/public/ficha/${encodeURIComponent(normalized)}`,
+      `/api/public/ficha/${encodeURIComponent(trimmed)}`,
     );
     if (hasForbiddenPiiKeys(apiFicha)) {
       throw new Error(
         "Respuesta bloqueada por control preventivo Ley 1581 (contiene PII).",
       );
     }
-    return { ficha: mergeSavedPreferences(apiFicha), source: "api" };
+    return {
+      ficha: {
+        ...apiFicha,
+        ficha_codigo: apiFicha.ficha_codigo ?? trimmed,
+      },
+      source: "api",
+    };
   } catch (err) {
-    const demoFicha = DEMO_PUBLIC_FICHAS[normalized];
+    const demoFicha = DEMO_PUBLIC_FICHAS[trimmed];
     if (demoFicha) {
-      return { ficha: mergeSavedPreferences(demoFicha), source: "demo" };
+      return { ficha: demoFicha, source: "demo" };
     }
     throw err instanceof Error
       ? err
@@ -112,27 +84,17 @@ export async function updateFichaPreferences(
 ): Promise<{
   acepta_notificaciones: boolean;
   canal_contacto_preferido: PreferredContactChannel;
-  persistedVia: "api" | "local_habeas_data";
-  updatedAt: string;
 }> {
-  const normalized = codigoRaw.trim().toUpperCase();
-  const savedLocal = writeStoredPreference(normalized, update);
-
-  try {
-    await apiFetch(`/api/public/ficha/${encodeURIComponent(normalized)}/preferences`, {
-      method: "PATCH",
-      body: JSON.stringify(update),
-    });
-    return {
-      ...update,
-      persistedVia: "api",
-      updatedAt: savedLocal.updatedAt,
-    };
-  } catch {
-    return {
-      ...update,
-      persistedVia: "local_habeas_data",
-      updatedAt: savedLocal.updatedAt,
-    };
+  const trimmed = codigoRaw.trim();
+  if (!trimmed) {
+    throw new Error("Código de ficha inválido para guardar preferencias.");
   }
+
+  return apiFetch<{
+    acepta_notificaciones: boolean;
+    canal_contacto_preferido: PreferredContactChannel;
+  }>(`/api/public/ficha/${encodeURIComponent(trimmed)}/preferences`, {
+    method: "PATCH",
+    body: JSON.stringify(update),
+  });
 }

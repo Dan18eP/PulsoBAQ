@@ -7,6 +7,11 @@ import {
   getPostLoginRoute,
 } from "../src/features/auth/authHelpers.ts";
 import {
+  fetchActivePublicAlerts,
+  fetchPublicFicha,
+  updateFichaPreferences,
+} from "../src/features/consulta/consultaApi.ts";
+import {
   DEMO_PUBLIC_FICHAS,
   filterPublicZones,
   hasForbiddenPiiKeys,
@@ -110,5 +115,90 @@ describe("HU-08 Auth RBAC, Router & Ley 1581 Public Portal", () => {
       "incendio_forestal",
     );
     assert.equal(forestales.length, 2);
+  });
+
+  it("conserva mayúsculas/minúsculas en ficha real, persiste en servidor y confirma con nueva consulta sin localStorage", async () => {
+    const mixedCode = "AbC_9xYz-TokenReal";
+    let serverAcepta = false;
+    let serverCanal = "SMS";
+    const calledUrls: string[] = [];
+
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      calledUrls.push(`${init?.method ?? "GET"} ${url}`);
+
+      if (url === `/api/public/ficha/${encodeURIComponent(mixedCode)}` && (!init?.method || init.method === "GET")) {
+        return new Response(
+          JSON.stringify({
+            ley_1581_sin_pii: true,
+            barrio: "San Isidro",
+            localidad: "Localidad Suroriente",
+            id_zona: "ZI-01",
+            nombre_zona: "Inundación San Isidro - La Esperanza",
+            tipo_amenaza: "inundacion",
+            semaforo: "NARANJA",
+            nivel_riesgo: "ALTO",
+            puntaje_riesgo: 76,
+            medida_recomendada: "MITIGAR",
+            que_hacer: ["Revisar desagües."],
+            canal_contacto_preferido: serverCanal,
+            acepta_notificaciones: serverAcepta,
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+
+      if (
+        url === `/api/public/ficha/${encodeURIComponent(mixedCode)}/preferences` &&
+        init?.method === "PATCH"
+      ) {
+        const body = JSON.parse(String(init.body)) as {
+          acepta_notificaciones: boolean;
+          canal_contacto_preferido: string;
+        };
+        serverAcepta = body.acepta_notificaciones;
+        serverCanal = body.canal_contacto_preferido;
+        return new Response(
+          JSON.stringify({
+            acepta_notificaciones: serverAcepta,
+            canal_contacto_preferido: serverCanal,
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+
+      if (url === "/api/public/alerts") {
+        return new Response(JSON.stringify({ alertas_activas: [] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+
+      return new Response(JSON.stringify({ error: "Not found" }), { status: 404 });
+    }) as typeof fetch;
+
+    try {
+      const initial = await fetchPublicFicha(mixedCode);
+      assert.equal(initial.source, "api");
+      assert.equal(initial.ficha.ficha_codigo, mixedCode);
+      assert.equal(initial.ficha.acepta_notificaciones, false);
+
+      await updateFichaPreferences(mixedCode, {
+        acepta_notificaciones: true,
+        canal_contacto_preferido: "WhatsApp",
+      });
+
+      const confirmed = await fetchPublicFicha(mixedCode);
+      assert.equal(confirmed.ficha.acepta_notificaciones, true);
+      assert.equal(confirmed.ficha.canal_contacto_preferido, "WhatsApp");
+      assert.ok(calledUrls.includes(`GET /api/public/ficha/${mixedCode}`));
+      assert.ok(calledUrls.includes(`PATCH /api/public/ficha/${mixedCode}/preferences`));
+
+      const alerts = await fetchActivePublicAlerts();
+      assert.deepEqual(alerts, []);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

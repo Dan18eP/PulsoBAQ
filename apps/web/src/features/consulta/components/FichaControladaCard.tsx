@@ -65,8 +65,10 @@ export function FichaControladaCard({
   initialCodigo = "",
 }: FichaControladaCardProps) {
   const [codigo, setCodigo] = useState(initialCodigo);
+  const [activeCodigo, setActiveCodigo] = useState("");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [prefErrorMsg, setPrefErrorMsg] = useState<string | null>(null);
   const [ficha, setFicha] = useState<PublicFichaResponse | null>(null);
   const [source, setSource] = useState<"api" | "demo" | null>(null);
 
@@ -81,16 +83,19 @@ export function FichaControladaCard({
     if (!clean) return;
     setLoading(true);
     setErrorMsg(null);
+    setPrefErrorMsg(null);
     setSavedNotice(null);
 
     try {
       const res = await fetchPublicFicha(clean);
+      setActiveCodigo(clean);
       setFicha(res.ficha);
       setSource(res.source);
       setAceptaNotif(res.ficha.acepta_notificaciones);
       setCanalPreferido(normalizeChannel(res.ficha.canal_contacto_preferido));
     } catch (err) {
       setFicha(null);
+      setActiveCodigo("");
       setErrorMsg(
         err instanceof Error
           ? err.message
@@ -114,23 +119,32 @@ export function FichaControladaCard({
   };
 
   const handleSavePreferences = async () => {
-    if (!ficha) return;
+    const targetCode = activeCodigo || codigo.trim();
+    if (!ficha || !targetCode) return;
     setSavingPref(true);
     setSavedNotice(null);
+    setPrefErrorMsg(null);
     try {
-      const res = await updateFichaPreferences(ficha.ficha_codigo, {
+      await updateFichaPreferences(targetCode, {
         acepta_notificaciones: aceptaNotif,
         canal_contacto_preferido: canalPreferido,
       });
-      setFicha({
-        ...ficha,
-        acepta_notificaciones: res.acepta_notificaciones,
-        canal_contacto_preferido: res.canal_contacto_preferido,
-      });
+      const refreshed = await fetchPublicFicha(targetCode);
+      setFicha(refreshed.ficha);
+      setAceptaNotif(refreshed.ficha.acepta_notificaciones);
+      setCanalPreferido(
+        normalizeChannel(refreshed.ficha.canal_contacto_preferido),
+      );
       setSavedNotice(
-        res.acepta_notificaciones
-          ? `Consentimiento Habeas Data activo: recibirás avisos preventivos por ${res.canal_contacto_preferido}.`
-          : "Preferencia actualizada: notificaciones individuales desactivadas (solo verás alertas zonales abiertas).",
+        refreshed.ficha.acepta_notificaciones
+          ? `Preferencias confirmadas en servidor: recibirás avisos por ${refreshed.ficha.canal_contacto_preferido}.`
+          : "Preferencia confirmada en servidor: notificaciones individuales desactivadas.",
+      );
+    } catch (err) {
+      setPrefErrorMsg(
+        err instanceof Error
+          ? `No se pudo persistir en servidor: ${err.message}`
+          : "No se pudo persistir la preferencia en el servidor.",
       );
     } finally {
       setSavingPref(false);
@@ -337,6 +351,11 @@ export function FichaControladaCard({
               {savedNotice && (
                 <span className="text-xs font-medium text-emerald-300">
                   {savedNotice}
+                </span>
+              )}
+              {prefErrorMsg && (
+                <span role="alert" className="text-xs font-medium text-rose-300">
+                  {prefErrorMsg}
                 </span>
               )}
             </div>

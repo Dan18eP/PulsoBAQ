@@ -9,7 +9,30 @@ export function ActiveAlertsBanner({
   alerts,
   onSelectZone,
 }: ActiveAlertsBannerProps) {
-  if (alerts.length === 0) return null;
+  if (alerts.length === 0) {
+    return (
+      <section
+        aria-label="Estado de alertas comunitarias vigentes"
+        className="rounded-2xl border border-slate-800 bg-slate-900/70 p-3.5 sm:p-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400" />
+            <h2 className="text-xs font-bold uppercase tracking-wider text-emerald-300 sm:text-sm">
+              Sin Alertas Activas Vigentes
+            </h2>
+          </div>
+          <span className="rounded-full border border-slate-700 bg-slate-950/80 px-2.5 py-0.5 text-[10px] font-medium text-slate-400">
+            Monitoreo continuo · Sin datos personales (Ley 1581)
+          </span>
+        </div>
+        <p className="mt-1.5 text-xs text-slate-400">
+          No hay alertas vigentes por superación de umbral de lluvia en este
+          momento.
+        </p>
+      </section>
+    );
+  }
 
   return (
     <section

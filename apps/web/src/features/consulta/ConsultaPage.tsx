@@ -4,11 +4,14 @@ import { ActiveAlertsBanner } from "./components/ActiveAlertsBanner";
 import { FichaControladaCard } from "./components/FichaControladaCard";
 import { PreventionGuidePanel } from "./components/PreventionGuidePanel";
 import { ZoneAggregateCards } from "./components/ZoneAggregateCards";
-import { fetchPublicSummary } from "./consultaApi";
-import type { PublicSummaryResponse, PublicZoneAggregate } from "./types";
+import { fetchActivePublicAlerts, fetchPublicSummary } from "./consultaApi";
+import type {
+  PublicOpenRainAlert,
+  PublicSummaryResponse,
+  PublicZoneAggregate,
+} from "./types";
 import {
   filterPublicZones,
-  VERIFIED_OPEN_RAIN_ALERTS,
   VERIFIED_PUBLIC_SUMMARY,
 } from "./verifiedPublicData";
 import { VERIFIED_ZONAS_GEOJSON } from "./verifiedZonasGeoJson";
@@ -21,6 +24,7 @@ export function ConsultaPage({ initialFichaCode = "" }: ConsultaPageProps) {
   const [summary, setSummary] = useState<PublicSummaryResponse>(
     VERIFIED_PUBLIC_SUMMARY,
   );
+  const [activeAlerts, setActiveAlerts] = useState<PublicOpenRainAlert[]>([]);
   const [isLiveApi, setIsLiveApi] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedThreat, setSelectedThreat] = useState<string>("todas");
@@ -28,11 +32,14 @@ export function ConsultaPage({ initialFichaCode = "" }: ConsultaPageProps) {
 
   useEffect(() => {
     let active = true;
-    fetchPublicSummary().then((res) => {
-      if (!active) return;
-      setSummary(res.summary);
-      setIsLiveApi(res.isLiveApi);
-    });
+    Promise.all([fetchPublicSummary(), fetchActivePublicAlerts()]).then(
+      ([summaryRes, alertsRes]) => {
+        if (!active) return;
+        setSummary(summaryRes.summary);
+        setIsLiveApi(summaryRes.isLiveApi);
+        setActiveAlerts(alertsRes);
+      },
+    );
     return () => {
       active = false;
     };
@@ -158,9 +165,9 @@ export function ConsultaPage({ initialFichaCode = "" }: ConsultaPageProps) {
         </div>
       </section>
 
-      {/* Alertas abiertas por lluvia sobre umbral */}
+      {/* Alertas vigentes por lluvia sobre umbral (estado vacío si no hay vigentes) */}
       <ActiveAlertsBanner
-        alerts={VERIFIED_OPEN_RAIN_ALERTS}
+        alerts={activeAlerts}
         onSelectZone={(idZona) => setSelectedZonaId(idZona)}
       />
 
