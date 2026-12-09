@@ -10,13 +10,15 @@
 
 | Capa | Tecnología Definitiva | Justificación Técnica |
 | :--- | :--- | :--- |
-| **Base de Datos** | **PostgreSQL** (levantado con **Docker Desktop** vía `docker-compose.yml`) + **Drizzle ORM** | Soporta ingesta continua, concurrencia real entre `/gestion`, `/campo`, `/consulta` y el Bot de Telegram, además de consultas analíticas y geoespaciales escalables. |
+| **Base de Datos** | **PostgreSQL** (**Docker Desktop** en local / **Railway PostgreSQL** en despliegue) + **Drizzle ORM** | Soporta ingesta continua, concurrencia real entre `/gestion`, `/campo`, `/consulta` y el Bot de Telegram, además de consultas analíticas y geoespaciales escalables. |
 | **Workers / ETL** | **Python 3.14** (`scripts/clean_sample.py`, `scripts/seed_postgres.py`) | Limpieza auditada de los 5 errores intencionales del ZIP oficial, generación de `data/clean/` y carga idempotente hacia PostgreSQL (listo para futuros workers de visión/ingesta). |
 | **Backend + Auth** | **Node.js + TypeScript** (`apps/api` con **Hono** + **`better-auth`**) | Arquitectura por capas limpias, RBAC real (`gestor_riesgo`, `funcionario_campo`), motor determinista Ley 1523, simulador, costeo COP y exportación CSV. |
 | **Frontend Mobile-First** | **React + Vite + TypeScript + Tailwind CSS + MapLibre GL JS** (`apps/web`) | Diseño *mobile-first* (`>= 360px`), *bottom nav* / *bottom sheet* en móvil, panel dividido en escritorio y `@media print` para la ficha familiar. |
 | **IA Local / Delegada** | **QVAC Fabric** (`https://64.226.114.64/v1/chat/completions`, modelo `Qwen3.8-27B-Q4_K_M` con `tool_calls`) | **Regla estricta del Track QVAC:** cero APIs de IA en la nube cerradas (OpenAI, Anthropic, OpenRouter). Toda inferencia pasa por QVAC autenticado con token en `.env`. |
 | **Mensajería & Inclusión** | **Bot Asistente en Telegram (`grammY`)** + **Adaptador SMS en vivo** | Bot conectado a QVAC (`tool_calls`) + PostgreSQL para adultos mayores (puente hacia WhatsApp en producción); SMS en tiempo real a números de prueba respetando `acepta_notificaciones = True`. |
 | **Capa P2P (Track QVAC)** | **Holesail** (tunelización P2P) + **Pear Runtime** (módulo desacoplado) | Exposición directa sin nubes comerciales hacia móviles en `/campo` y sincronización P2P ligera de alertas críticas entre nodos locales. |
+
+| **Despliegue y Open Source** | **Railway** (`railway.toml` + `Dockerfile`) · **Licencia MIT** | Servicio unificado en Railway (Hono sirviendo `/api` + `apps/web/dist` sin CORS) y repositorio código abierto con créditos explícitos a Tether, Territorio Previene y fuentes abiertas. |
 
 ---
 
@@ -92,6 +94,9 @@ Para cumplir con los criterios de **Implementación de Pears (10 %)** y **Arquit
    * En lugar de depender de servicios externos como ngrok para abrir la app desde celulares en campo, **Holesail** expone el puerto local de `apps/web` (con su proxy hacia `/api`) mediante un canal punto a punto cifrado (`holesail://...`) directo hacia el dispositivo móvil en `/campo` o hacia el equipo del jurado.
 2. **Módulo P2P con Pear (`apps/api/src/infrastructure/p2p/`):**
    * Un *worker* desacoplado publica y replica en un canal P2P local las **alertas zonales críticas** y confirmaciones de **visitas en terreno**, demostrando continuidad operativa descentralizada incluso ante caída de conectividad central, sin interferir con la persistencia transaccional de PostgreSQL.
+3. **Evaluación sobre Keet (Tether / Holepunch):**
+   * **Por qué no se usa Keet como canal automatizado:** Aunque **Keet** es la app insignia sobre Holepunch/Pear, actualmente **no expone una Bot API pública, webhooks ni un SDK oficial** para inyectar mensajes o bots con `tool_calls` en salas `pear://keet/...` desde `apps/api`. Por ello, la interacción automatizada con ciudadanos y adultos mayores se mantiene sobre **Telegram (`grammY`) + QVAC** y **SMS**, mientras que la capa programable P2P se construye directamente sobre **Pear / Hyperswarm / Holesail**.
+   * **Uso opcional de contingencia humana:** Keet puede usarse de forma manual como sala de coordinación P2P directa entre `gestor_riesgo` y `funcionario_campo` ante caídas de red central, sin acoplamiento en código.
 
 ---
 
