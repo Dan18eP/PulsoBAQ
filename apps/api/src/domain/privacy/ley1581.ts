@@ -13,10 +13,19 @@ export interface PublicZoneAggregate {
   conteos_por_nivel: Record<RiskLevel, number>;
 }
 
+export interface PublicBarrioAggregate {
+  barrio: string;
+  localidad: string;
+  zonas: string[];
+  total_inmuebles: number;
+  conteos_por_nivel: Record<RiskLevel, number>;
+}
+
 export interface PublicSummaryResponse {
   ley_1581: string;
   totales: {
     zonas: number;
+    barrios: number;
     inmuebles: number;
     criticos: number;
     altos: number;
@@ -24,34 +33,19 @@ export interface PublicSummaryResponse {
     bajos: number;
   };
   zonas: PublicZoneAggregate[];
+  barrios: PublicBarrioAggregate[];
 }
 
 export interface PublicFichaInput {
-  fichaCodigo: string;
-  barrio: string;
-  localidad: string;
-  idZona: string;
-  nombreZona: string;
   tipoAmenaza: string;
   nivelRiesgo: RiskLevel;
-  puntajeRiesgo: number;
   medidaRecomendada: OfficialMeasure;
   canalContactoPreferido: string | null;
   aceptaNotificaciones: boolean;
 }
 
 export interface PublicFichaResponse {
-  ficha_codigo: string;
-  ley_1581_sin_pii: true;
-  barrio: string;
-  localidad: string;
-  id_zona: string;
-  nombre_zona: string;
-  tipo_amenaza: string;
   semaforo: PublicSemaforo;
-  nivel_riesgo: RiskLevel;
-  puntaje_riesgo: number;
-  medida_recomendada: OfficialMeasure;
   que_hacer: string[];
   canal_contacto_preferido: string;
   acepta_notificaciones: boolean;
@@ -106,23 +100,13 @@ export function buildCitizenGuidance(
 }
 
 /**
- * Proyecta únicamente datos permitidos por Ley 1581 de 2012 (cero PII).
+ * Proyecta únicamente semáforo, instrucciones y preferencia de notificación (Ley 1581 de 2012).
  */
 export function sanitizePublicFicha(
   input: PublicFichaInput,
 ): PublicFichaResponse {
   return {
-    ficha_codigo: input.fichaCodigo,
-    ley_1581_sin_pii: true,
-    barrio: input.barrio,
-    localidad: input.localidad,
-    id_zona: input.idZona,
-    nombre_zona: input.nombreZona,
-    tipo_amenaza: input.tipoAmenaza,
     semaforo: mapRiskLevelToSemaforo(input.nivelRiesgo),
-    nivel_riesgo: input.nivelRiesgo,
-    puntaje_riesgo: input.puntajeRiesgo,
-    medida_recomendada: input.medidaRecomendada,
     que_hacer: buildCitizenGuidance(
       input.tipoAmenaza,
       input.medidaRecomendada,

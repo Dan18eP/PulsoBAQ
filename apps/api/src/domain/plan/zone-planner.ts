@@ -169,6 +169,44 @@ function buildSnapshot(
   return snap;
 }
 
+interface CriticalExitStats {
+  inmuebles: number;
+  personas: number;
+  menores5: number;
+  adultosMayores: number;
+  discapacidad: number;
+}
+
+/**
+ * Compara cada inmueble antes vs. después y suma únicamente los predios
+ * que salen de CRITICO, aunque otros inmuebles entren a CRITICO.
+ */
+function countExitingCritical(
+  items: readonly InmueblePlanItem[],
+  afterLevels: ReadonlyMap<string, RiskLevel>,
+): CriticalExitStats {
+  const stats: CriticalExitStats = {
+    inmuebles: 0,
+    personas: 0,
+    menores5: 0,
+    adultosMayores: 0,
+    discapacidad: 0,
+  };
+
+  for (const item of items) {
+    const afterNivel = afterLevels.get(item.idInmueble) ?? item.nivelRiesgo;
+    if (item.nivelRiesgo === "CRITICO" && afterNivel !== "CRITICO") {
+      stats.inmuebles += 1;
+      stats.personas += item.numPersonas;
+      stats.menores5 += item.menores5;
+      stats.adultosMayores += item.adultosMayores;
+      stats.discapacidad += item.personasDiscapacidad;
+    }
+  }
+
+  return stats;
+}
+
 export function buildZonePreventionPlans(
   inmuebles: readonly InmueblePlanItem[],
   zonas: readonly ZonaCatalogItem[],
@@ -220,6 +258,7 @@ export function buildZonePreventionPlans(
       );
     }
     const snapDespues = buildSnapshot(items, afterLevels);
+    const zoneExits = countExitingCritical(items, afterLevels);
 
     const obras2026SinVisita = items.filter(
       (i) => i.anioConstruccionAprox === 2026 && i.sinVisitaTecnica,
@@ -306,10 +345,7 @@ export function buildZonePreventionPlans(
       inmuebles_bajos_antes: snapAntes.bajos,
       inmuebles_criticos_antes: snapAntes.criticos,
       inmuebles_criticos_despues: snapDespues.criticos,
-      inmuebles_criticos_mitigados: Math.max(
-        0,
-        snapAntes.criticos - snapDespues.criticos,
-      ),
+      inmuebles_criticos_mitigados: zoneExits.inmuebles,
       personas_total: items.reduce((acc, i) => acc + i.numPersonas, 0),
       personas_critico_antes: snapAntes.personas_critico,
       menores_5_critico_antes: snapAntes.menores_5_critico,
@@ -408,6 +444,7 @@ export function simulateMitigationPlan(
   }
 
   const despues = buildSnapshot(inmuebles, afterLevels);
+  const exitStats = countExitingCritical(inmuebles, afterLevels);
   const selectedZones = zones.filter((z) => activeSet.has(z.id_zona));
 
   const costoTotalPlanCop = selectedZones.reduce(
@@ -428,26 +465,11 @@ export function simulateMitigationPlan(
     zonas_activas: activeZones,
     antes,
     despues,
-    inmuebles_criticos_bajan_nivel: Math.max(
-      0,
-      antes.criticos - despues.criticos,
-    ),
-    personas_salen_de_critico: Math.max(
-      0,
-      antes.personas_critico - despues.personas_critico,
-    ),
-    menores_5_protegidos: Math.max(
-      0,
-      antes.menores_5_critico - despues.menores_5_critico,
-    ),
-    adultos_mayores_protegidos: Math.max(
-      0,
-      antes.adultos_mayores_critico - despues.adultos_mayores_critico,
-    ),
-    discapacidad_protegidos: Math.max(
-      0,
-      antes.discapacidad_critico - despues.discapacidad_critico,
-    ),
+    inmuebles_criticos_bajan_nivel: exitStats.inmuebles,
+    personas_salen_de_critico: exitStats.personas,
+    menores_5_protegidos: exitStats.menores5,
+    adultos_mayores_protegidos: exitStats.adultosMayores,
+    discapacidad_protegidos: exitStats.discapacidad,
     costo_total_plan_cop: costoTotalPlanCop,
     costo_mitigar_alternativo_cop: costoMitigarAltCop,
     costo_reubicar_alternativo_cop: costoReubicarAltCop,

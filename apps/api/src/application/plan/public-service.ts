@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import {
   sanitizePublicFicha,
+  type PublicBarrioAggregate,
   type PublicFichaResponse,
   type PublicSummaryResponse,
   type PublicZoneAggregate,
@@ -45,8 +46,11 @@ export const publicPortalService: PublicPortalService = {
       });
     }
 
+    const byBarrio = new Map<string, PublicBarrioAggregate>();
+
     const totales = {
       zonas: zonaRows.length,
+      barrios: 0,
       inmuebles: 0,
       criticos: 0,
       altos: 0,
@@ -88,60 +92,77 @@ export const publicPortalService: PublicPortalService = {
       else if (nivel === "MODERADO") totales.moderados += 1;
       else totales.bajos += 1;
 
-      const agg = byZona.get(row.idZona);
-      if (agg) {
-        agg.total_inmuebles += 1;
-        agg.conteos_por_nivel[nivel] += 1;
+      const aggZona = byZona.get(row.idZona);
+      if (aggZona) {
+        aggZona.total_inmuebles += 1;
+        aggZona.conteos_por_nivel[nivel] += 1;
       }
+
+      const barrioKey = `${row.localidad}::${row.barrio}`;
+      let aggBarrio = byBarrio.get(barrioKey);
+      if (!aggBarrio) {
+        aggBarrio = {
+          barrio: row.barrio,
+          localidad: row.localidad,
+          zonas: [],
+          total_inmuebles: 0,
+          conteos_por_nivel: {
+            CRITICO: 0,
+            ALTO: 0,
+            MODERADO: 0,
+            BAJO: 0,
+          },
+        };
+        byBarrio.set(barrioKey, aggBarrio);
+      }
+      if (!aggBarrio.zonas.includes(row.idZona)) {
+        aggBarrio.zonas.push(row.idZona);
+        aggBarrio.zonas.sort();
+      }
+      aggBarrio.total_inmuebles += 1;
+      aggBarrio.conteos_por_nivel[nivel] += 1;
     }
+
+    const barrios = Array.from(byBarrio.values()).sort((a, b) =>
+      a.barrio.localeCompare(b.barrio),
+    );
+    totales.barrios = barrios.length;
 
     return {
       ley_1581:
-        "Agregados territoriales anonimizados sin PII ni coordenadas prediales (Ley 1581 de 2012).",
+        "Agregados territoriales anonimizados por zona y barrio sin hogares ni coordenadas prediales (Ley 1581 de 2012).",
       totales,
       zonas: Array.from(byZona.values()).sort((a, b) =>
         a.id_zona.localeCompare(b.id_zona),
       ),
+      barrios,
     };
   },
 
   async getPublicFichaByCodigo(
     codigo: string,
   ): Promise<PublicFichaResponse | null> {
-    const normalized = codigo.trim().toUpperCase();
-    if (!normalized) return null;
+    const exactCode = codigo.trim();
+    if (!exactCode) return null;
 
     const [row] = await db
       .select({
-        fichaCodigo: hogares.fichaCodigo,
         canalContactoPreferido: hogares.canalContactoPreferido,
         aceptaNotificaciones: hogares.aceptaNotificaciones,
-        barrio: inmuebles.barrio,
-        localidad: inmuebles.localidad,
-        idZona: inmuebles.idZona,
         tipoAmenaza: inmuebles.tipoAmenaza,
         nivelRiesgo: inmuebles.nivelRiesgo,
-        puntajeRiesgo: inmuebles.puntajeRiesgo,
         medidaRecomendada: inmuebles.medidaRecomendada,
-        nombreZona: zonasAmenaza.nombreZona,
       })
       .from(hogares)
       .innerJoin(inmuebles, eq(hogares.idInmueble, inmuebles.idInmueble))
-      .innerJoin(zonasAmenaza, eq(inmuebles.idZona, zonasAmenaza.idZona))
-      .where(eq(hogares.fichaCodigo, normalized))
+      .where(eq(hogares.fichaCodigo, exactCode))
       .limit(1);
 
     if (!row) return null;
 
     return sanitizePublicFicha({
-      fichaCodigo: row.fichaCodigo,
-      barrio: row.barrio,
-      localidad: row.localidad,
-      idZona: row.idZona,
-      nombreZona: row.nombreZona,
       tipoAmenaza: row.tipoAmenaza,
       nivelRiesgo: row.nivelRiesgo as RiskLevel,
-      puntajeRiesgo: row.puntajeRiesgo,
       medidaRecomendada: row.medidaRecomendada as OfficialMeasure,
       canalContactoPreferido: row.canalContactoPreferido,
       aceptaNotificaciones: row.aceptaNotificaciones,

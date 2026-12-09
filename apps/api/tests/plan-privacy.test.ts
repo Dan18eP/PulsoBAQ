@@ -158,6 +158,7 @@ test("simulateMitigationPlan aplica factorE=0 y soporta los 4 modos", () => {
     ["ZI-01"],
   );
   assert.equal(onlyZi01.despues.criticos, 1);
+  assert.equal(onlyZi01.inmuebles_criticos_bajan_nivel, 0);
 
   const phase48h = simulateMitigationPlan(MOCK_INMUEBLES, plans, "fase_48h", []);
   assert.equal(phase48h.modo, "fase_48h");
@@ -172,34 +173,78 @@ test("simulateMitigationPlan aplica factorE=0 y soporta los 4 modos", () => {
   assert.equal(phaseStruct.despues.criticos, 0);
 });
 
-test("sanitizePublicFicha cumple Ley 1581 sin PII de terceros", () => {
+test("simulateMitigationPlan cuenta quien sale de critico aunque otro predio entre y el total no cambie", () => {
+  const mixedInmuebles: InmueblePlanItem[] = [
+    {
+      ...MOCK_INMUEBLES[0],
+      idInmueble: "INM-SALE",
+      idZona: "ZD-01",
+      nivelRiesgo: "CRITICO",
+      medidaRecomendada: "REUBICAR",
+      numPersonas: 6,
+      menores5: 2,
+      adultosMayores: 1,
+      personasDiscapacidad: 1,
+    },
+    {
+      ...MOCK_INMUEBLES[1],
+      idInmueble: "INM-ENTRA",
+      idZona: "ZI-01",
+      nivelRiesgo: "ALTO",
+      medidaRecomendada: "VIGILAR",
+      anioConstruccionAprox: 2026,
+      sinVisitaTecnica: true,
+      scoreAmenaza: 1.0,
+      vulnFisica: 1.0,
+      vulnSocial: 1.0,
+      exposicionFactor: 1.35,
+      puntajeRiesgo: 68,
+      numPersonas: 3,
+      menores5: 0,
+      adultosMayores: 0,
+      personasDiscapacidad: 0,
+    },
+  ];
+
+  const plans = buildZonePreventionPlans(
+    mixedInmuebles,
+    MOCK_ZONAS,
+    MOCK_HOGARES,
+    MOCK_COSTOS,
+  );
+
+  const sim = simulateMitigationPlan(mixedInmuebles, plans, "plan_completo", []);
+  assert.equal(sim.antes.criticos, 1);
+  assert.equal(sim.despues.criticos, 1);
+  assert.equal(sim.inmuebles_criticos_bajan_nivel, 1);
+  assert.equal(sim.personas_salen_de_critico, 6);
+  assert.equal(sim.menores_5_protegidos, 2);
+  assert.equal(sim.adultos_mayores_protegidos, 1);
+  assert.equal(sim.discapacidad_protegidos, 1);
+});
+
+test("sanitizePublicFicha devuelve unicamente semaforo, instrucciones y preferencia de notificacion", () => {
   const ficha = sanitizePublicFicha({
-    fichaCodigo: "PBQ-0001",
-    barrio: "La Pradera",
-    localidad: "Localidad Suroccidente",
-    idZona: "ZD-01",
-    nombreZona: "Ladera Sur",
     tipoAmenaza: "deslizamiento",
     nivelRiesgo: "CRITICO",
-    puntajeRiesgo: 89,
     medidaRecomendada: "REUBICAR",
     canalContactoPreferido: "SMS",
     aceptaNotificaciones: true,
   });
 
-  assert.equal(ficha.ley_1581_sin_pii, true);
+  assert.deepEqual(Object.keys(ficha).sort(), [
+    "acepta_notificaciones",
+    "canal_contacto_preferido",
+    "que_hacer",
+    "semaforo",
+  ]);
   assert.equal(ficha.semaforo, "ROJO");
   assert.ok(ficha.que_hacer.length >= 2);
-
-  const rawJson = JSON.stringify(ficha);
-  assert.equal(rawJson.includes("telefono"), false);
-  assert.equal(rawJson.includes("sisben"), false);
-  assert.equal(rawJson.includes("codigo_predial"), false);
-  assert.equal(rawJson.includes("direccion"), false);
-  assert.equal(rawJson.includes("latitud"), false);
+  assert.equal(ficha.canal_contacto_preferido, "SMS");
+  assert.equal(ficha.acepta_notificaciones, true);
 });
 
-test("Rutas publicas Ley 1581 funcionan sin sesion y rutas /api/gestion/* exigen RBAC", async () => {
+test("Rutas publicas Ley 1581 exponen zonas y barrios sin PII y respetan mayusculas/minusculas en ficha", async () => {
   const app = createApp();
   const resZones = await app.request("/api/gestion/zones/plan");
   const resSim = await app.request("/api/gestion/plan/simulate", {
@@ -212,35 +257,51 @@ test("Rutas publicas Ley 1581 funcionan sin sesion y rutas /api/gestion/* exigen
   assert.equal(resSim.status, 401);
   assert.equal(resAudit.status, 401);
 
+  const mixedCaseToken = "AbC123_XyZ987";
   const publicApp = new Hono();
   publicApp.route(
     "/",
     createPublicRoutes({
       async getPublicSummary() {
         return {
-          ley_1581: "Sin PII",
+          ley_1581: "Sin hogares ni coordenadas",
           totales: {
             zonas: 1,
+            barrios: 1,
             inmuebles: 1,
             criticos: 1,
             altos: 0,
             moderados: 0,
             bajos: 0,
           },
-          zonas: [],
+          zonas: [
+            {
+              id_zona: "ZD-01",
+              nombre_zona: "Ladera Sur",
+              localidad: "Localidad Suroccidente",
+              barrios: ["La Pradera"],
+              tipo_amenaza: "deslizamiento",
+              umbral_lluvia_mm_h: 30,
+              total_inmuebles: 1,
+              conteos_por_nivel: { CRITICO: 1, ALTO: 0, MODERADO: 0, BAJO: 0 },
+            },
+          ],
+          barrios: [
+            {
+              barrio: "La Pradera",
+              localidad: "Localidad Suroccidente",
+              zonas: ["ZD-01"],
+              total_inmuebles: 1,
+              conteos_por_nivel: { CRITICO: 1, ALTO: 0, MODERADO: 0, BAJO: 0 },
+            },
+          ],
         };
       },
       async getPublicFichaByCodigo(codigo) {
-        if (codigo !== "PBQ-0001") return null;
+        if (codigo !== mixedCaseToken) return null;
         return sanitizePublicFicha({
-          fichaCodigo: "PBQ-0001",
-          barrio: "La Pradera",
-          localidad: "Localidad Suroccidente",
-          idZona: "ZD-01",
-          nombreZona: "Ladera Sur",
           tipoAmenaza: "deslizamiento",
           nivelRiesgo: "CRITICO",
-          puntajeRiesgo: 89,
           medidaRecomendada: "REUBICAR",
           canalContactoPreferido: "SMS",
           aceptaNotificaciones: true,
@@ -251,10 +312,28 @@ test("Rutas publicas Ley 1581 funcionan sin sesion y rutas /api/gestion/* exigen
 
   const resSummary = await publicApp.request("/api/public/summary");
   assert.equal(resSummary.status, 200);
+  const summaryBody = (await resSummary.json()) as {
+    zonas: unknown[];
+    barrios: Array<{ barrio: string; total_inmuebles: number }>;
+  };
+  assert.equal(summaryBody.zonas.length, 1);
+  assert.equal(summaryBody.barrios.length, 1);
+  assert.equal(summaryBody.barrios[0].barrio, "La Pradera");
 
-  const resFichaOk = await publicApp.request("/api/public/ficha/PBQ-0001");
-  assert.equal(resFichaOk.status, 200);
+  const summaryRaw = JSON.stringify(summaryBody);
+  assert.equal(summaryRaw.includes("id_hogar"), false);
+  assert.equal(summaryRaw.includes("ficha_codigo"), false);
+  assert.equal(summaryRaw.includes("telefono"), false);
+  assert.equal(summaryRaw.includes("latitud"), false);
+  assert.equal(summaryRaw.includes("longitud"), false);
 
-  const resFicha404 = await publicApp.request("/api/public/ficha/NO-EXISTE");
-  assert.equal(resFicha404.status, 404);
+  const resFichaExact = await publicApp.request(
+    `/api/public/ficha/${mixedCaseToken}`,
+  );
+  assert.equal(resFichaExact.status, 200);
+
+  const resFichaUpper = await publicApp.request(
+    `/api/public/ficha/${mixedCaseToken.toUpperCase()}`,
+  );
+  assert.equal(resFichaUpper.status, 404);
 });
