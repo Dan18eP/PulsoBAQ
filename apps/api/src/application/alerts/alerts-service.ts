@@ -53,7 +53,7 @@ export interface DispatchCampaignResult {
   destinatario_prueba: string;
   mensaje: string;
   estado: "ENVIADO_API" | "SIMULADO_AUDITADO" | "ERROR_ENVIO";
-  provider: "twilio" | "simulated" | "telegram_pendiente";
+  provider: "android_gateway" | "twilio" | "simulated" | "telegram_pendiente";
   provider_message_id: string;
   error?: string;
 }
@@ -258,7 +258,7 @@ export function createAlertsService(
         if (!smsRes.ok) {
           estado = "ERROR_ENVIO";
           errorMsg = smsRes.error;
-        } else if (smsRes.provider === "twilio") {
+        } else if (smsRes.provider !== "simulated") {
           estado = "ENVIADO_API";
         } else {
           estado = "SIMULADO_AUDITADO";

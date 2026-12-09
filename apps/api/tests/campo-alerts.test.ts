@@ -3,9 +3,12 @@ import test from "node:test";
 import { createApp } from "../src/app.js";
 import { evaluateRainAlerts } from "../src/application/alerts/alerts-service.js";
 import {
+  createAndroidGatewaySmsAdapter,
+  createConfiguredSmsAdapter,
   createTwilioSmsAdapter,
   isRealTestPhoneNumber,
   maskPhoneForLog,
+  resolveAndroidGatewayEndpoint,
   resolveTestRecipient,
 } from "../src/infrastructure/messaging/smsAdapter.js";
 
@@ -21,6 +24,178 @@ test("resolveTestRecipient y isRealTestPhoneNumber validan E.164 y descartan mas
     "+573009876543",
   );
   assert.equal(maskPhoneForLog("+573011112233"), "+5730***2233");
+});
+
+test("resolveAndroidGatewayEndpoint soporta base URL local (/message) y URL completa (/messages)", () => {
+  assert.equal(resolveAndroidGatewayEndpoint(""), null);
+  assert.equal(resolveAndroidGatewayEndpoint("ftp://192.168.1.50:8080"), null);
+  assert.equal(
+    resolveAndroidGatewayEndpoint("http://192.168.1.50:8080"),
+    "http://192.168.1.50:8080/message",
+  );
+  assert.equal(
+    resolveAndroidGatewayEndpoint("http://192.168.1.50:8080/"),
+    "http://192.168.1.50:8080/message",
+  );
+  assert.equal(
+    resolveAndroidGatewayEndpoint("http://127.0.0.1:8080/message"),
+    "http://127.0.0.1:8080/message",
+  );
+  assert.equal(
+    resolveAndroidGatewayEndpoint("https://api.sms-gate.app/3rdparty/v1/messages"),
+    "https://api.sms-gate.app/3rdparty/v1/messages",
+  );
+});
+
+test("createAndroidGatewaySmsAdapter simula sin configuracion y envia JSON Basic Auth cuando esta completo", async () => {
+  const simAdapter = createAndroidGatewaySmsAdapter({
+    url: "",
+    username: "",
+    password: "",
+    defaultTestRecipient: "",
+  });
+  const simRes = await simAdapter.sendTestSms({ body: "Prueba" });
+  assert.equal(simRes.ok, true);
+  assert.equal(simRes.provider, "simulated");
+  assert.equal(simRes.status, "SIMULADO_AUDITADO");
+
+  let capturedUrl = "";
+  let capturedAuth = "";
+  let capturedContentType = "";
+  let capturedBody = "";
+
+  const mockFetch: typeof fetch = async (input, init) => {
+    capturedUrl = String(input);
+    const headers = init?.headers as Record<string, string>;
+    capturedAuth = headers.Authorization;
+    capturedContentType = headers["Content-Type"];
+    capturedBody = String(init?.body ?? "");
+    return new Response(JSON.stringify({ id: "AGW-9988", state: "Pending" }), {
+      status: 201,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+
+  const gwAdapter = createAndroidGatewaySmsAdapter(
+    {
+      url: "http://192.168.1.50:8080",
+      username: "pulso_user",
+      password: "pulso_secret",
+      defaultTestRecipient: "+573001234567",
+      timeoutMs: 5000,
+    },
+    mockFetch,
+  );
+
+  const requestWithOverride = {
+    to: "+573011112233",
+    body: "Alerta roja en Arroyo Sur",
+  };
+  const res = await gwAdapter.sendTestSms(requestWithOverride);
+
+  assert.equal(res.ok, true);
+  assert.equal(res.provider, "android_gateway");
+  assert.equal(res.messageId, "AGW-9988");
+  assert.equal(res.status, "Pending");
+  assert.equal(res.to, "+5730***4567");
+  assert.equal(capturedUrl, "http://192.168.1.50:8080/message");
+  assert.equal(
+    capturedAuth,
+    `Basic ${Buffer.from("pulso_user:pulso_secret").toString("base64")}`,
+  );
+  assert.equal(capturedContentType, "application/json");
+  assert.deepEqual(JSON.parse(capturedBody), {
+    textMessage: { text: "Alerta roja en Arroyo Sur" },
+    phoneNumbers: ["+573001234567"],
+  });
+});
+
+test("createAndroidGatewaySmsAdapter reporta errores HTTP y de red sin lanzar excepcion", async () => {
+  const httpFailAdapter = createAndroidGatewaySmsAdapter(
+    {
+      url: "http://127.0.0.1:8080/message",
+      username: "u",
+      password: "p",
+      defaultTestRecipient: "+573001234567",
+    },
+    async () =>
+      new Response(JSON.stringify({ message: "Unauthorized" }), {
+        status: 401,
+        headers: { "Content-Type": "application/json" },
+      }),
+  );
+  const failRes = await httpFailAdapter.sendTestSms({ body: "Prueba" });
+  assert.equal(failRes.ok, false);
+  assert.equal(failRes.provider, "android_gateway");
+  assert.equal(failRes.status, "ERROR_SMS_GATEWAY");
+  assert.equal(failRes.error, "Unauthorized");
+
+  const netFailAdapter = createAndroidGatewaySmsAdapter(
+    {
+      url: "http://127.0.0.1:8080",
+      username: "u",
+      password: "p",
+      defaultTestRecipient: "+573001234567",
+    },
+    async () => {
+      throw new Error("connect ECONNREFUSED");
+    },
+  );
+  const netRes = await netFailAdapter.sendTestSms({ body: "Prueba" });
+  assert.equal(netRes.ok, false);
+  assert.equal(netRes.provider, "android_gateway");
+  assert.equal(netRes.status, "ERROR_RED_SMS_GATEWAY");
+  assert.equal(netRes.error, "connect ECONNREFUSED");
+});
+
+test("createConfiguredSmsAdapter selecciona android_gateway por defecto y conserva twilio opcional", async () => {
+  const defaultAdapter = createConfiguredSmsAdapter(
+    {
+      provider: "android_gateway",
+      androidGateway: {
+        url: "http://127.0.0.1:8080",
+        username: "u",
+        password: "p",
+        defaultTestRecipient: "+573001234567",
+      },
+      twilio: {
+        accountSid: "AC_IGNORED",
+        authToken: "TOK",
+        fromNumber: "+15005550006",
+        defaultTestRecipient: "+573001234567",
+      },
+    },
+    async () =>
+      new Response(JSON.stringify({ id: "AGW-1", state: "Pending" }), {
+        status: 201,
+      }),
+  );
+  const gwRes = await defaultAdapter.sendTestSms({ body: "Hola" });
+  assert.equal(gwRes.provider, "android_gateway");
+
+  const twilioSelected = createConfiguredSmsAdapter(
+    {
+      provider: "twilio",
+      androidGateway: {
+        url: "",
+        username: "",
+        password: "",
+        defaultTestRecipient: "+573001234567",
+      },
+      twilio: {
+        accountSid: "AC_ACTIVE",
+        authToken: "TOK",
+        fromNumber: "+15005550006",
+        defaultTestRecipient: "+573001234567",
+      },
+    },
+    async () =>
+      new Response(JSON.stringify({ sid: "SM_OPT", status: "queued" }), {
+        status: 201,
+      }),
+  );
+  const twRes = await twilioSelected.sendTestSms({ body: "Hola" });
+  assert.equal(twRes.provider, "twilio");
 });
 
 test("createTwilioSmsAdapter simula cuando faltan credenciales y envia por Twilio API cuando estan completas", async () => {
