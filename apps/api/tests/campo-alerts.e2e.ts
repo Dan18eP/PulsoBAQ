@@ -9,6 +9,7 @@ dotenv.config({ path: resolve(process.cwd(), "../../.env") });
 import { createApp } from "../src/app.js";
 import { inmueblesRiskService } from "../src/application/risk/inmuebles-service.js";
 import { db, pool } from "../src/infrastructure/db/index.js";
+import { env } from "../src/infrastructure/config/env.js";
 import {
   inmuebles,
   notificacionesLog,
@@ -32,6 +33,7 @@ async function loginAs(
 }
 
 test("E2E HU-07 contra PostgreSQL: visitas /campo con recalculo en vivo, lluvia vs umbral y campana Ley 1581", async () => {
+  assert.equal(env.smsTestRecipient.trim(), "", "El E2E debe simular SMS, sin destinatario configurado");
   const app = createApp();
 
   const campoCookie = await loginAs(
@@ -50,6 +52,10 @@ test("E2E HU-07 contra PostgreSQL: visitas /campo con recalculo en vivo, lluvia 
     headers: { cookie: campoCookie },
   });
   assert.equal(forbiddenAlerts.status, 403);
+  const forbiddenCampo = await app.request("/api/campo/visitas", {
+    headers: { cookie: gestorCookie },
+  });
+  assert.equal(forbiddenCampo.status, 403);
 
   // 2. GET /api/campo/visitas: 30 obras 2026 sin visita primero
   const campoRes = await app.request("/api/campo/visitas?pageSize=35", {
@@ -163,16 +169,20 @@ test("E2E HU-07 contra PostgreSQL: visitas /campo con recalculo en vivo, lluvia 
       id_campana: string;
       hogares_zona_total: number;
       hogares_notificados: number;
+      hogares_elegibles: number;
+      sms_prueba_aceptados: number;
       hogares_excluidos: number;
       solo_acepta_notificaciones_true: boolean;
       estado: string;
     };
     assert.equal(dispatchBody.solo_acepta_notificaciones_true, true);
     assert.equal(
-      dispatchBody.hogares_notificados + dispatchBody.hogares_excluidos,
+      dispatchBody.hogares_elegibles + dispatchBody.hogares_excluidos,
       dispatchBody.hogares_zona_total,
     );
     assert.equal(dispatchBody.estado, "SIMULADO_AUDITADO");
+    assert.equal(dispatchBody.hogares_notificados, 0);
+    assert.equal(dispatchBody.sms_prueba_aceptados, 0);
     createdLogId = Number.parseInt(
       dispatchBody.id_campana.replace("CMP-", ""),
       10,

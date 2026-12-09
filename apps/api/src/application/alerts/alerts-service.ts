@@ -36,7 +36,6 @@ export interface DispatchCampaignInput {
   id_zona: string;
   canal: AlertChannel;
   mensaje: string;
-  destinatario_prueba?: string;
 }
 
 export interface DispatchCampaignResult {
@@ -47,6 +46,8 @@ export interface DispatchCampaignResult {
   canal: AlertChannel;
   hogares_zona_total: number;
   hogares_notificados: number;
+  hogares_elegibles: number;
+  sms_prueba_aceptados: number;
   hogares_excluidos: number;
   solo_acepta_notificaciones_true: true;
   destinatario_prueba: string;
@@ -231,24 +232,25 @@ export function createAlertsService(
       const hogaresNotificables = zoneHogares.filter(
         (h) => h.aceptaNotificaciones === true,
       );
-      const notificadosCount = hogaresNotificables.length;
-      const excluidosCount = Math.max(0, totalHogares - notificadosCount);
+      const elegiblesCount = hogaresNotificables.length;
+      const excluidosCount = totalHogares - elegiblesCount;
 
-      const resolvedRecipient = resolveTestRecipient(input.destinatario_prueba);
+      const resolvedRecipient = resolveTestRecipient();
       const shouldSendSms =
-        notificadosCount > 0 &&
+        elegiblesCount > 0 &&
         (input.canal === "SMS" || input.canal === "MULTICANAL");
 
       let estado: DispatchCampaignResult["estado"] = "SIMULADO_AUDITADO";
       let provider: DispatchCampaignResult["provider"] = "simulated";
       let providerMessageId = `CMP-${Date.now().toString(36).toUpperCase()}`;
-      let destinatarioLog = maskPhoneForLog(resolvedRecipient);
+      let destinatarioLog = resolvedRecipient
+        ? maskPhoneForLog(resolvedRecipient)
+        : "No configurado";
       let errorMsg: string | undefined;
 
       if (shouldSendSms) {
         const smsRes = await adapter.sendTestSms({
-          to: resolvedRecipient,
-          body: `[PulsoBQ · ${zona.idZona} ${zona.nombreZona}] ${input.mensaje.trim()} (${notificadosCount} hogares habilitados Ley 1581)`,
+          body: `[PulsoBQ · ${zona.idZona} ${zona.nombreZona}] ${input.mensaje.trim()} (${elegiblesCount} hogares habilitados Ley 1581)`,
         });
         provider = smsRes.provider;
         providerMessageId = smsRes.messageId;
@@ -285,7 +287,9 @@ export function createAlertsService(
         nombre_zona: zona.nombreZona,
         canal: input.canal,
         hogares_zona_total: totalHogares,
-        hogares_notificados: notificadosCount,
+        hogares_notificados: 0,
+        hogares_elegibles: elegiblesCount,
+        sms_prueba_aceptados: estado === "ENVIADO_API" ? 1 : 0,
         hogares_excluidos: excluidosCount,
         solo_acepta_notificaciones_true: true,
         destinatario_prueba: destinatarioLog,

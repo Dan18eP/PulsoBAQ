@@ -13,12 +13,12 @@ test("resolveTestRecipient y isRealTestPhoneNumber validan E.164 y descartan mas
   assert.equal(isRealTestPhoneNumber("+573001234567"), true);
   assert.equal(isRealTestPhoneNumber("+57 300***0000"), false);
   assert.equal(
-    resolveTestRecipient("+57 300***0000", "+573009876543"),
-    "+573009876543",
+    resolveTestRecipient("+57 300***0000"),
+    null,
   );
   assert.equal(
-    resolveTestRecipient("+573011112233", "+573009876543"),
-    "+573011112233",
+    resolveTestRecipient("+57 300 9876543"),
+    "+573009876543",
   );
   assert.equal(maskPhoneForLog("+573011112233"), "+5730***2233");
 });
@@ -31,7 +31,6 @@ test("createTwilioSmsAdapter simula cuando faltan credenciales y envia por Twili
     defaultTestRecipient: "",
   });
   const simRes = await simAdapter.sendTestSms({
-    to: "+573001234567",
     body: "Prueba",
   });
   assert.equal(simRes.ok, true);
@@ -63,10 +62,11 @@ test("createTwilioSmsAdapter simula cuando faltan credenciales y envia por Twili
     mockFetch,
   );
 
-  const res = await twilioAdapter.sendTestSms({
-    to: "+573001234567",
+  const request = {
+    to: "+573011112233",
     body: "Alerta roja en Arroyo Sur",
-  });
+  };
+  const res = await twilioAdapter.sendTestSms(request);
 
   assert.equal(res.ok, true);
   assert.equal(res.provider, "twilio");
@@ -75,6 +75,7 @@ test("createTwilioSmsAdapter simula cuando faltan credenciales y envia por Twili
   assert.ok(capturedUrl.includes("/Accounts/AC_TEST_SID/Messages.json"));
   assert.ok(capturedAuth.startsWith("Basic "));
   assert.ok(capturedBody.includes("To=%2B573001234567"));
+  assert.ok(!capturedBody.includes("To=%2B573011112233"));
   assert.ok(capturedBody.includes("From=%2B15005550006"));
 });
 

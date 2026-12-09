@@ -1,7 +1,6 @@
 import { env } from "../config/env.js";
 
 export interface SmsSendRequest {
-  to: string;
   body: string;
 }
 
@@ -34,23 +33,12 @@ export function isRealTestPhoneNumber(phone: string | undefined): boolean {
   return E164_REGEX.test(cleaned);
 }
 
-/**
- * Resuelve el número de prueba autorizado (Ley 1581: nunca teléfonos de terceros).
- * Prioriza el destinatario explícito si es E.164 real; si no, usa SMS_TEST_RECIPIENT.
- */
 export function resolveTestRecipient(
-  requestedTo?: string,
-  fallbackEnvRecipient: string = env.smsTestRecipient,
-): string {
-  const reqClean = requestedTo?.trim();
-  if (isRealTestPhoneNumber(reqClean)) {
-    return reqClean!.replace(/\s+/g, "");
-  }
-  const envClean = fallbackEnvRecipient.trim();
-  if (isRealTestPhoneNumber(envClean)) {
-    return envClean.replace(/\s+/g, "");
-  }
-  return reqClean || envClean || "+57 300***0000 (Numero prueba equipo)";
+  configuredRecipient: string = env.smsTestRecipient,
+): string | null {
+  return isRealTestPhoneNumber(configuredRecipient)
+    ? configuredRecipient.trim().replace(/\s+/g, "")
+    : null;
 }
 
 export function maskPhoneForLog(phone: string): string {
@@ -71,18 +59,18 @@ export function createTwilioSmsAdapter(
 ): SmsAdapter {
   return {
     async sendTestSms(req: SmsSendRequest): Promise<SmsSendResult> {
-      const target = resolveTestRecipient(req.to, config.defaultTestRecipient);
+      const target = resolveTestRecipient(config.defaultTestRecipient);
       const hasCredentials =
         config.accountSid.trim().length > 0 &&
         config.authToken.trim().length > 0 &&
         config.fromNumber.trim().length > 0;
 
-      if (!hasCredentials || !isRealTestPhoneNumber(target)) {
+      if (!hasCredentials || !target) {
         return {
           ok: true,
           provider: "simulated",
           messageId: `SIM-${Date.now().toString(36).toUpperCase()}`,
-          to: maskPhoneForLog(target),
+          to: target ? maskPhoneForLog(target) : "No configurado",
           status: "SIMULADO_AUDITADO",
         };
       }

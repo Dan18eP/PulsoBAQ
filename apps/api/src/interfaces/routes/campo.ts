@@ -31,8 +31,8 @@ export function createCampoRoutes(
 ) {
   const router = new Hono<{ Variables: AppVariables }>();
 
-  router.use("/api/campo/visitas", requireRole("funcionario_campo", "gestor_riesgo"));
-  router.use("/api/campo/visitas/*", requireRole("funcionario_campo", "gestor_riesgo"));
+  router.use("/api/campo/visitas", requireRole("funcionario_campo"));
+  router.use("/api/campo/visitas/*", requireRole("funcionario_campo"));
 
   router.get("/api/campo/visitas", async (c) => {
     const idZona = c.req.query("id_zona")?.trim() || undefined;

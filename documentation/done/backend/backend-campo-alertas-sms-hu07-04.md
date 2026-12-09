@@ -9,10 +9,10 @@
 ---
 
 ## 1. Alcance y Criterios de Aceptación
-* [x] `GET /api/campo/visitas` lista construcciones prioritarias (`30` obras `2026` sin `fecha_ultima_visita` primero) protegido con `requireRole("funcionario_campo", "gestor_riesgo")`.
+* [x] `GET /api/campo/visitas` lista construcciones prioritarias (`30` obras `2026` sin `fecha_ultima_visita` primero) protegido con `requireRole("funcionario_campo")`.
 * [x] `POST /api/campo/visitas` persiste la visita en `visitas_campo`, actualiza `fecha_ultima_visita`, `sin_visita_tecnica` y `estado_estructural` en `inmuebles`, y recalcula en vivo puntajes Ley 1523 y `posicion_priorizacion` (`910` predios).
 * [x] `GET /api/gestion/alerts/rain` cruza `lluvia_horaria` (`2.880` lecturas) × `estaciones_lluvia` × `zonas_amenaza.umbral_lluvia_mm_h`, retornando severidad (`ALERTA_ROJA` / `ALERTA_NARANJA`) y conteos de consentimiento Ley 1581.
-* [x] `POST /api/gestion/alerts/dispatch` filtra estrictamente `acepta_notificaciones = true` (`992/1.220` ciudad), registra bitácora auditable en `notificaciones_log` y dispara SMS en tiempo real vía Twilio REST API (`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER`) hacia el número de prueba del equipo (con fallback `SIMULADO_AUDITADO` en entornos sin credenciales o con máscara).
+* [ ] `POST /api/gestion/alerts/dispatch` filtra estrictamente `acepta_notificaciones = true` y registra la campaña. Solo envía SMS a `SMS_TEST_RECIPIENT` configurado en el servidor; ningún destino del request lo reemplaza. `hogares_elegibles` cuenta consentimientos y `sms_prueba_aceptados` reporta aceptación por Twilio, no entrega. El envío real al número autorizado queda pendiente de verificación.
 
 ---
 

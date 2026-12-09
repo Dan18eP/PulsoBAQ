@@ -35,7 +35,6 @@ export function createAlertsRoutes(service: AlertsService = alertsService) {
       id_zona?: unknown;
       canal?: unknown;
       mensaje?: unknown;
-      destinatario_prueba?: unknown;
     };
 
     try {
@@ -68,10 +67,6 @@ export function createAlertsRoutes(service: AlertsService = alertsService) {
       id_zona: idZona,
       canal,
       mensaje,
-      destinatario_prueba:
-        typeof body.destinatario_prueba === "string"
-          ? body.destinatario_prueba
-          : undefined,
     });
 
     if (!result) {
