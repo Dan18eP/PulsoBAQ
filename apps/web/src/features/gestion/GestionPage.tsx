@@ -5,6 +5,7 @@ import { InmueblesList } from "./components/InmueblesList";
 import { Map25D } from "./components/Map25D";
 import { OpenDataLayerToggle } from "./components/OpenDataLayerToggle";
 import { QualityAuditModal } from "./components/QualityAuditModal";
+import { QvacZoneBriefCard } from "./components/QvacZoneBriefCard";
 import { RainAlertsConsole } from "./components/RainAlertsConsole";
 import { RiskSimulatorPanel } from "./components/RiskSimulatorPanel";
 import { VulnerableKpisBar } from "./components/VulnerableKpisBar";
@@ -660,6 +661,11 @@ export function GestionPage() {
             </div>
 
             <div className="space-y-4 lg:col-span-4">
+              <QvacZoneBriefCard
+                zones={zonePlans}
+                focusedZone={focusedZone}
+                onSelectZone={setFocusedZone}
+              />
               <CostComparisonCard
                 zones={zonePlans}
                 focusedZone={focusedZone}
