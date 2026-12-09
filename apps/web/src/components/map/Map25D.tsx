@@ -6,6 +6,11 @@ import {
   type MapLayerMouseEvent,
 } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import {
+  BARRANQUILLA_CITY_DETAILS_GEOJSON,
+  filterFeaturesInBounds,
+  type ViewportBounds,
+} from "./cityDetailsGeoJson";
 import { MapLegend } from "./MapLegend";
 import { SAMPLE_INMUEBLES_MOCK, SAMPLE_ZONAS_MOCK } from "./sampleMock";
 import {
@@ -31,16 +36,32 @@ import { BARRANQUILLA_VEGETATION_GEOJSON } from "./vegetationGeoJson";
 const ZONAS_SOURCE_ID = "pulsobq-zonas";
 const INMUEBLES_SOURCE_ID = "pulsobq-inmuebles";
 const VEGETATION_SOURCE_ID = "pulsobq-vegetation";
+const CITY_DETAILS_SOURCE_ID = "pulsobq-city-details";
 
 const LAYER_IDS = {
   contextBuildings3d: "pulsobq-context-buildings-3d",
   vegetation3d: "pulsobq-vegetation-3d",
+  cityRiverFill: "pulsobq-city-river-fill",
+  cityRiverLine: "pulsobq-city-river-line",
+  cityPools: "pulsobq-city-pools",
+  cityPublic3d: "pulsobq-city-public-3d",
+  cityPoles3d: "pulsobq-city-poles-3d",
   zonasFill: "pulsobq-zonas-fill",
   zonasOutline: "pulsobq-zonas-outline",
   caucesLine: "pulsobq-cauces-line",
   inmueblesExtrusion: "pulsobq-inmuebles-extrusion",
   inmuebles2026Highlight: "pulsobq-inmuebles-2026-highlight",
 } as const;
+
+function getMapViewportBounds(map: MapLibreMap): ViewportBounds {
+  const b = map.getBounds();
+  return {
+    west: b.getWest(),
+    south: b.getSouth(),
+    east: b.getEast(),
+    north: b.getNorth(),
+  };
+}
 
 function computeFeatureCenter(
   coordinates: unknown,
@@ -107,10 +128,44 @@ export function Map25D({
     [mode, inmueblesGeoJson],
   );
 
+  /**
+   * Viewport culling estricto: actualiza las fuentes GeoJSON para que MapLibre
+   * renderice ÚNICAMENTE las geometrías visibles dentro de `map.getBounds()`.
+   */
+  const syncViewportSources = useCallback(
+    (map: MapLibreMap) => {
+      const bounds = getMapViewportBounds(map);
+
+      const vegSrc = map.getSource(VEGETATION_SOURCE_ID) as GeoJSONSource | undefined;
+      if (vegSrc) {
+        vegSrc.setData(filterFeaturesInBounds(BARRANQUILLA_VEGETATION_GEOJSON, bounds));
+      }
+
+      const citySrc = map.getSource(CITY_DETAILS_SOURCE_ID) as GeoJSONSource | undefined;
+      if (citySrc) {
+        citySrc.setData(filterFeaturesInBounds(BARRANQUILLA_CITY_DETAILS_GEOJSON, bounds));
+      }
+
+      const zonasSrc = map.getSource(ZONAS_SOURCE_ID) as GeoJSONSource | undefined;
+      if (zonasSrc) {
+        zonasSrc.setData(filterFeaturesInBounds(activeZonas, bounds));
+      }
+
+      if (mode !== "consulta" && activeInmuebles) {
+        const inmSrc = map.getSource(INMUEBLES_SOURCE_ID) as GeoJSONSource | undefined;
+        if (inmSrc) {
+          inmSrc.setData(filterFeaturesInBounds(activeInmuebles, bounds));
+        }
+      }
+    },
+    [activeZonas, activeInmuebles, mode],
+  );
+
   const applyDomainLayers = useCallback(
     (map: MapLibreMap) => {
       if (!map.isStyleLoaded()) return;
 
+      const bounds = getMapViewportBounds(map);
       const style = map.getStyle();
       let buildingSourceId: string | undefined;
       let buildingSourceLayer: string | undefined;
@@ -166,7 +221,7 @@ export function Map25D({
         }
       });
 
-      // Edificios contextuales 2.5D en piedra clara (o pizarra en modo oscuro)
+      // Edificios contextuales 2.5D en piedra clara
       if (
         buildingSourceId &&
         map.getSource(buildingSourceId) &&
@@ -200,12 +255,15 @@ export function Map25D({
         );
       }
 
-      // Vegetación y dosel arbóreo 2.5D (cubre parques, humedales y rondas hídricas)
+      // 1. Vegetación 2.5D (solo lo visible en viewport)
+      const visibleVeg = filterFeaturesInBounds(BARRANQUILLA_VEGETATION_GEOJSON, bounds);
       if (!map.getSource(VEGETATION_SOURCE_ID)) {
         map.addSource(VEGETATION_SOURCE_ID, {
           type: "geojson",
-          data: BARRANQUILLA_VEGETATION_GEOJSON,
+          data: visibleVeg,
         });
+      } else {
+        (map.getSource(VEGETATION_SOURCE_ID) as GeoJSONSource).setData(visibleVeg);
       }
 
       if (!map.getLayer(LAYER_IDS.vegetation3d)) {
@@ -235,14 +293,117 @@ export function Map25D({
         );
       }
 
+      // 2. Simulación Urbana Realista: Ríos, Piscinas, Estructuras Públicas y Postes (Viewport Culling estricto + LOD)
+      const visibleCity = filterFeaturesInBounds(BARRANQUILLA_CITY_DETAILS_GEOJSON, bounds);
+      if (!map.getSource(CITY_DETAILS_SOURCE_ID)) {
+        map.addSource(CITY_DETAILS_SOURCE_ID, {
+          type: "geojson",
+          data: visibleCity,
+        });
+      } else {
+        (map.getSource(CITY_DETAILS_SOURCE_ID) as GeoJSONSource).setData(visibleCity);
+      }
+
+      if (!map.getLayer(LAYER_IDS.cityRiverFill)) {
+        map.addLayer(
+          {
+            id: LAYER_IDS.cityRiverFill,
+            type: "fill",
+            source: CITY_DETAILS_SOURCE_ID,
+            filter: ["all", ["==", ["get", "tipo"], "rio"], ["==", ["geometry-type"], "Polygon"]],
+            paint: {
+              "fill-color": "#60a5fa",
+              "fill-opacity": 0.65,
+            },
+          },
+          insertBeforeId,
+        );
+      }
+
+      if (!map.getLayer(LAYER_IDS.cityRiverLine)) {
+        map.addLayer(
+          {
+            id: LAYER_IDS.cityRiverLine,
+            type: "line",
+            source: CITY_DETAILS_SOURCE_ID,
+            filter: ["all", ["==", ["get", "tipo"], "rio"], ["==", ["geometry-type"], "LineString"]],
+            paint: {
+              "line-color": "#38bdf8",
+              "line-width": ["interpolate", ["linear"], ["zoom"], 11, 2, 16, 6],
+              "line-opacity": 0.85,
+            },
+          },
+          insertBeforeId,
+        );
+      }
+
+      if (!map.getLayer(LAYER_IDS.cityPools)) {
+        map.addLayer(
+          {
+            id: LAYER_IDS.cityPools,
+            type: "fill",
+            source: CITY_DETAILS_SOURCE_ID,
+            minzoom: 13.6,
+            filter: ["==", ["get", "tipo"], "piscina"],
+            paint: {
+              "fill-color": ["coalesce", ["get", "color"], "#06b6d4"],
+              "fill-outline-color": "#ffffff",
+              "fill-opacity": 0.92,
+            },
+          },
+          insertBeforeId,
+        );
+      }
+
+      if (!map.getLayer(LAYER_IDS.cityPublic3d)) {
+        map.addLayer(
+          {
+            id: LAYER_IDS.cityPublic3d,
+            type: "fill-extrusion",
+            source: CITY_DETAILS_SOURCE_ID,
+            minzoom: 12.6,
+            filter: ["==", ["get", "tipo"], "estructura_publica"],
+            paint: {
+              "fill-extrusion-color": ["coalesce", ["get", "color"], "#142334"],
+              "fill-extrusion-height": ["coalesce", ["get", "altura_m"], 16],
+              "fill-extrusion-base": 0,
+              "fill-extrusion-vertical-gradient": true,
+              "fill-extrusion-opacity": 0.9,
+            },
+          },
+          insertBeforeId,
+        );
+      }
+
+      if (!map.getLayer(LAYER_IDS.cityPoles3d)) {
+        map.addLayer(
+          {
+            id: LAYER_IDS.cityPoles3d,
+            type: "fill-extrusion",
+            source: CITY_DETAILS_SOURCE_ID,
+            minzoom: 14.8,
+            filter: ["==", ["get", "tipo"], "poste"],
+            paint: {
+              "fill-extrusion-color": "#64748b",
+              "fill-extrusion-height": ["coalesce", ["get", "altura_m"], 9],
+              "fill-extrusion-base": 0,
+              "fill-extrusion-opacity": 0.95,
+            },
+          },
+          insertBeforeId,
+        );
+      }
+
+      // 3. Zonas de Amenaza (filtradas al viewport)
+      const visibleZonas = filterFeaturesInBounds(activeZonas, bounds);
       if (!map.getSource(ZONAS_SOURCE_ID)) {
         map.addSource(ZONAS_SOURCE_ID, {
           type: "geojson",
-          data: activeZonas,
+          data: visibleZonas,
           promoteId: "id_zona",
         });
       } else {
-        (map.getSource(ZONAS_SOURCE_ID) as GeoJSONSource).setData(activeZonas);
+        (map.getSource(ZONAS_SOURCE_ID) as GeoJSONSource).setData(visibleZonas);
       }
 
       if (!map.getLayer(LAYER_IDS.zonasFill)) {
@@ -327,15 +488,17 @@ export function Map25D({
         );
       }
 
+      // 4. Inmuebles 2.5D (solo en 'gestion' y 'campo', nunca en 'consulta' por Ley 1581)
       if (mode !== "consulta" && activeInmuebles) {
+        const visibleInmuebles = filterFeaturesInBounds(activeInmuebles, bounds);
         if (!map.getSource(INMUEBLES_SOURCE_ID)) {
           map.addSource(INMUEBLES_SOURCE_ID, {
             type: "geojson",
-            data: activeInmuebles,
+            data: visibleInmuebles,
             promoteId: "id_inmueble",
           });
         } else {
-          (map.getSource(INMUEBLES_SOURCE_ID) as GeoJSONSource).setData(activeInmuebles);
+          (map.getSource(INMUEBLES_SOURCE_ID) as GeoJSONSource).setData(visibleInmuebles);
         }
 
         const inmuebleFilter = buildInmueblesFilter(filters, mode);
@@ -448,7 +611,6 @@ export function Map25D({
         setIsStyleLoading(false);
         map.setStyle(createOfflineBarranquillaStyle(darkMode));
       } else if (ev?.error) {
-        // Sin abortar prematuramente teselas válidas en redes con VPN
         console.debug("[MapLibre]", ev.error.message || ev.error);
       }
     });
@@ -497,6 +659,23 @@ export function Map25D({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Re-culling estricto cada vez que el usuario mueve o hace zoom en el mapa
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    const handleViewportChange = () => {
+      if (map.isStyleLoaded()) {
+        syncViewportSources(map);
+      }
+    };
+
+    map.on("moveend", handleViewportChange);
+    return () => {
+      map.off("moveend", handleViewportChange);
+    };
+  }, [syncViewportSources]);
 
   // Cambio de estilo base (Vectorial OpenFreeMap vs Satelital Esri)
   const isFirstStyleRender = useRef(true);
@@ -554,7 +733,7 @@ export function Map25D({
 
     map.flyTo({
       center,
-      zoom: Math.max(map.getZoom(), 14.0),
+      zoom: Math.max(map.getZoom(), 14.2),
       pitch: mode === "consulta" ? 38 : DEFAULT_CAMERA.pitch,
       duration: 650,
     });

@@ -9,6 +9,10 @@ import {
   RISK_COLORS,
 } from "../src/components/map/styles.ts";
 import { BARRANQUILLA_VEGETATION_GEOJSON } from "../src/components/map/vegetationGeoJson.ts";
+import {
+  BARRANQUILLA_CITY_DETAILS_GEOJSON,
+  filterFeaturesInBounds,
+} from "../src/components/map/cityDetailsGeoJson.ts";
 
 describe("Map25D styles, filters & 2.5D vegetation", () => {
   it("clasifica correctamente los rangos oficiales 0-100", () => {
@@ -69,5 +73,38 @@ describe("Map25D styles, filters & 2.5D vegetation", () => {
       assert.equal(feat.geometry.type, "Polygon");
       assert.ok(feat.properties.altura_m > 0);
     }
+  });
+
+  it("incluye ríos, piscinas, estructuras públicas y postes y ejecuta viewport culling estricto", () => {
+    const kinds = new Set(
+      BARRANQUILLA_CITY_DETAILS_GEOJSON.features.map((f) => f.properties.tipo),
+    );
+    assert.ok(kinds.has("rio"));
+    assert.ok(kinds.has("piscina"));
+    assert.ok(kinds.has("estructura_publica"));
+    assert.ok(kinds.has("poste"));
+
+    // Viewport pequeño centrado en Paseo Bolívar (solo debe devolver lo visible ahí)
+    const tightBounds = {
+      west: -74.782,
+      south: 10.978,
+      east: -74.777,
+      north: 10.982,
+    };
+    const visible = filterFeaturesInBounds(
+      BARRANQUILLA_CITY_DETAILS_GEOJSON,
+      tightBounds,
+    );
+    assert.ok(visible.features.length > 0);
+    assert.ok(
+      visible.features.length < BARRANQUILLA_CITY_DETAILS_GEOJSON.features.length,
+    );
+    assert.ok(
+      visible.features.some((f) => f.properties.id === "pub-alcaldia-paseo-bolivar"),
+    );
+    assert.equal(
+      visible.features.some((f) => f.properties.id === "pub-estadio-metropolitano"),
+      false,
+    );
   });
 });

@@ -19,6 +19,13 @@ export {
   VEGETATION_COLOR_EXPR,
 } from "./styles";
 export { BARRANQUILLA_VEGETATION_GEOJSON, type VegetationProperties } from "./vegetationGeoJson";
+export {
+  BARRANQUILLA_CITY_DETAILS_GEOJSON,
+  filterFeaturesInBounds,
+  type CityDetailCollection,
+  type CityDetailProperties,
+  type ViewportBounds,
+} from "./cityDetailsGeoJson";
 export type {
   Inmueble25DCollection,
   Inmueble25DFeature,

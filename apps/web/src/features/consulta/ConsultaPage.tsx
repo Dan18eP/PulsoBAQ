@@ -24,6 +24,32 @@ import { VERIFIED_ZONAS_GEOJSON } from "./verifiedZonasGeoJson";
 
 export type PublicPortalView = "mapa" | "zonas" | "guia" | "ficha";
 
+const VIEW_BANNER_SUMMARY: Record<
+  PublicPortalView,
+  { title: string; description: string }
+> = {
+  mapa: {
+    title: "Mapa 2.5D de Amenazas y Ciudad",
+    description:
+      "Explora en 2.5D las 14 zonas de amenaza, arroyos, vegetación y equipamiento urbano de Barranquilla bajo Ley 1581.",
+  },
+  zonas: {
+    title: "Zonas y Barrios Monitoreados",
+    description:
+      "Consulta los conteos agregados por zona (ZI, ZD, ZF) sin datos personales y salta directo a su ubicación en el mapa 2.5D.",
+  },
+  guia: {
+    title: "Guía Práctica de Prevención",
+    description:
+      "Conoce qué hacer antes, durante y después ante inundaciones, deslizamientos en ladera e incendios de cobertura vegetal.",
+  },
+  ficha: {
+    title: "Consulta Controlada de Ficha Familiar",
+    description:
+      "Revisa tu semáforo de riesgo por código y gestiona tus preferencias de alerta temprana conforme a la Ley 1581 de 2012.",
+  },
+};
+
 interface ConsultaPageProps {
   view: PublicPortalView;
   initialFichaCode?: string;
@@ -110,9 +136,11 @@ export function ConsultaPage({
     }
   };
 
+  const bannerCopy = VIEW_BANNER_SUMMARY[view];
+
   return (
     <div className="mx-auto max-w-7xl space-y-5 px-4 py-5 sm:px-6 sm:py-6">
-      {/* Tarjeta institucional 100% color plano Navy (#142334), sin degradados */}
+      {/* Tarjeta institucional 100% color plano Navy (#142334), resumiendo la vista activa */}
       <section className="rounded-2xl bg-navy-600 p-5 text-white shadow-sm sm:p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -122,12 +150,10 @@ export function ConsultaPage({
               <span className="flex-1 bg-green-500" />
             </span>
             <h1 className="font-display text-2xl font-bold sm:text-3xl">
-              Portal Ciudadano de Prevención
+              {bannerCopy.title}
             </h1>
             <p className="mt-1 max-w-2xl text-xs leading-relaxed text-navy-100 sm:text-sm">
-              Consulta el mapa 2.5D de amenazas por barrio, qué hacer ante
-              lluvias o emergencias y tu ficha familiar bajo protección{" "}
-              <strong>Ley 1581 de 2012</strong>.
+              {bannerCopy.description}
             </p>
           </div>
 
@@ -289,7 +315,7 @@ export function ConsultaPage({
               ) : (
                 <div>
                   <div className="flex items-center gap-2.5">
-                    <PulsoBrand variant="symbol" livePulse />
+                    <PulsoBrand variant="symbol" />
                     <span className="badge-clean bg-green-50 text-green-700">
                       Mapa 2.5D Interactivo
                     </span>

@@ -83,9 +83,10 @@
   body {
     min-width: 360px;
     min-height: 100dvh;
-    background-color: #f2f5f9;
-    background-image: radial-gradient(rgba(20, 35, 52, 0.065) 1px, transparent 1px);
-    background-size: 24px 24px;
+    background-color: #edf2f7;
+    /* Trama institucional sutil referenciada al Manual de Identidad Visual de la Alcaldía de Barranquilla */
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cg fill='none' stroke='%23142334' stroke-opacity='0.055' stroke-width='1'%3E%3Cpath d='M0 30 Q30 18 60 30 T120 30'/%3E%3Cpath d='M0 90 Q30 78 60 90 T120 90'/%3E%3C/g%3E%3Ccircle cx='30' cy='60' r='1.5' fill='%23279B48' fill-opacity='0.11'/%3E%3Ccircle cx='90' cy='60' r='1.5' fill='%23E6C900' fill-opacity='0.14'/%3E%3Ccircle cx='60' cy='15' r='1.2' fill='%23EF4444' fill-opacity='0.08'/%3E%3C/svg%3E");
+    background-size: 120px 120px;
     color: var(--color-ink);
     overflow-x: hidden;
   }

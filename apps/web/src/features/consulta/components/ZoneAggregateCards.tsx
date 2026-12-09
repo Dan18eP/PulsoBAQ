@@ -136,7 +136,7 @@ export function ZoneAggregateCards({
               >
                 <div>
                   <div className="flex w-full items-center justify-between gap-2">
-                    <span className="rounded-lg bg-navy-600 px-2.5 py-0.5 font-mono text-xs font-bold text-yellow-400">
+                    <span className="rounded-lg border border-navy-200 bg-navy-50 px-2.5 py-0.5 font-mono text-xs font-bold text-navy-600">
                       {zone.id_zona}
                     </span>
                     <span className={`badge-clean text-[11px] ${threatInfo.classes}`}>
@@ -169,9 +169,9 @@ export function ZoneAggregateCards({
                   <button
                     type="button"
                     onClick={() => onSelectZona(zone.id_zona)}
-                    className="btn-pulso btn-pulso-outline w-full"
+                    className="btn-pulso w-full bg-[#142334] text-white shadow-sm hover:bg-[#1e344d]"
                   >
-                    <PulsoIcon name="mapPin" className="h-4 w-4 text-green-600" />
+                    <PulsoIcon name="mapPin" className="h-4 w-4 text-yellow-400" />
                     <span>Ver en Mapa 2.5D</span>
                   </button>
                 </div>

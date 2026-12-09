@@ -75,21 +75,13 @@ export function AppShell({ pathname, onNavigate, children }: AppShellProps) {
 
         <div className="border-b border-navy-100 bg-white/95 backdrop-blur-md">
           <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
-            {/* Logo dinámico PulsoBQ */}
+            {/* Logo PulsoBQ en Header (sin punto pulsante) */}
             <button
               type="button"
               onClick={() => onNavigate("/consulta")}
-              className="flex min-h-[44px] shrink-0 items-center gap-2.5 rounded-xl px-1.5 text-left transition hover:bg-navy-50"
+              className="flex min-h-[44px] shrink-0 items-center rounded-xl px-1.5 text-left transition hover:bg-navy-50"
             >
-              <PulsoBrand variant="symbol" livePulse />
-              <div className="leading-tight">
-                <span className="block font-display text-base font-bold text-navy-600 sm:text-lg">
-                  Pulso<span className="text-green-600">BQ</span>
-                </span>
-                <span className="hidden text-[11px] text-ink-soft sm:block">
-                  Alcaldía de Barranquilla · Prevención del Riesgo
-                </span>
-              </div>
+              <PulsoBrand variant="full" />
             </button>
 
             {/* Vistas separadas seleccionables directamente desde el Header */}
