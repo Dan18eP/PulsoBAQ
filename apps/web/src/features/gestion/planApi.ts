@@ -828,53 +828,63 @@ function classifyScore(puntaje: number): RiskLevel {
 }
 
 function resolveAppliedMeasureForItem(
-  recommended: OfficialMeasure,
-  puntaje: number,
+  item: InmueblePriorizadoDto,
+  zonePrincipal: OfficialMeasure | undefined,
   mode: Exclude<SimulationMode, "baseline">,
 ): OfficialMeasure | null {
-  const spec = MEASURE_RESIDUAL_FACTORS[recommended];
-  if (mode === "plan_completo" || mode === "zonas_seleccionadas") {
-    return recommended;
+  const recommended = (
+    ["MITIGAR", "REUBICAR", "VIGILAR", "COMUNICAR"].includes(
+      item.medida_recomendada,
+    )
+      ? item.medida_recomendada
+      : "COMUNICAR"
+  ) as OfficialMeasure;
+
+  // Espejo exacto de `apps/api/src/domain/plan/zone-planner.ts` (`simulateMitigationPlan` de HU-06)
+  const effectiveMeasure: OfficialMeasure =
+    recommended === "REUBICAR"
+      ? "REUBICAR"
+      : (zonePrincipal ?? recommended);
+
+  const horizon = MEASURE_RESIDUAL_FACTORS[effectiveMeasure].horizon;
+
+  if (mode === "fase_48h" && horizon !== "48h") {
+    return item.anio_construccion_aprox === 2026 && item.sin_visita_tecnica
+      ? "VIGILAR"
+      : "COMUNICAR";
   }
-  if (mode === "fase_48h") {
-    if (spec.horizon === "48h") return recommended;
-    return puntaje >= 70 ? "VIGILAR" : "COMUNICAR";
+
+  if (mode === "fase_estructural" && horizon !== "estructural") {
+    return null;
   }
-  // fase_estructural: actúa sobre MITIGAR y REUBICAR
-  return spec.horizon === "estructural" ? recommended : null;
+
+  return effectiveMeasure;
 }
 
 /**
  * Recalcula dinámicamente un inmueble individual bajo el modo de simulación activo
- * (usando `MEASURE_RESIDUAL_FACTORS`, donde `REUBICAR` aplica `factorE = 0.00`),
- * permitiendo recolorear en vivo el Mapa 2.5D y la tabla priorizada.
+ * replicando 1:1 `simulateMitigationPlan` de `HU-06` (`zone-planner.ts`), donde
+ * `REUBICAR` aplica `factorE = 0.00`, para que el Mapa 2.5D cuadre predio a predio con la API.
  */
 export function applySimulationToInmuebles(
   items: InmueblePriorizadoDto[],
   mode: SimulationMode,
   activeZoneIds: Set<string>,
+  zones?: readonly ZonePreventionPlan[],
 ): InmueblePriorizadoDto[] {
   if (mode === "baseline") return items;
 
+  const zoneById = new Map((zones ?? []).map((z) => [z.id_zona, z]));
+
   return items.map((item) => {
-    if (
-      mode === "zonas_seleccionadas" &&
-      !activeZoneIds.has(item.id_zona)
-    ) {
+    if (!activeZoneIds.has(item.id_zona)) {
       return item;
     }
 
-    const baseMeasure = (
-      ["MITIGAR", "REUBICAR", "VIGILAR", "COMUNICAR"].includes(
-        item.medida_recomendada,
-      )
-        ? item.medida_recomendada
-        : "COMUNICAR"
-    ) as OfficialMeasure;
-
+    const zonePrincipal = zoneById.get(item.id_zona)?.medida_principal;
     const applied = resolveAppliedMeasureForItem(
-      baseMeasure,
-      item.puntaje_riesgo,
+      item,
+      zonePrincipal,
       mode,
     );
     if (!applied) return item;
@@ -1085,6 +1095,54 @@ export async function fetchRainThresholdAlerts(): Promise<{
   }
 }
 
+export async function fetchNotificationAuditLogs(
+  zones: readonly ZonePreventionPlan[],
+): Promise<{ logs: NotificationAuditLogEntry[]; isLiveApi: boolean }> {
+  try {
+    const res = await apiFetch<{
+      logs: Array<{
+        id: number;
+        id_zona: string;
+        canal: "SMS" | "TELEGRAM" | "MULTICANAL";
+        destinatario_prueba: string | null;
+        mensaje: string;
+        estado: string;
+        provider_message_id: string | null;
+        created_at: string;
+      }>;
+    }>("/api/gestion/alerts/log");
+
+    const zoneMap = new Map(zones.map((z) => [z.id_zona, z]));
+    const mapped: NotificationAuditLogEntry[] = (res.logs ?? []).map((r) => {
+      const z = zoneMap.get(r.id_zona);
+      const total = z?.hogares_total;
+      const hab = z?.hogares_acepta_notificaciones;
+      return {
+        id_campana: `CMP-${r.id}`,
+        timestamp: new Date(r.created_at).toLocaleTimeString("es-CO", {
+          hour12: false,
+        }),
+        id_zona: r.id_zona,
+        nombre_zona: z?.nombre_zona ?? r.id_zona,
+        canal: r.canal,
+        hogares_zona_total: total,
+        hogares_notificados_acepta_true: hab,
+        hogares_excluidos_habeas_data:
+          total != null && hab != null ? Math.max(0, total - hab) : undefined,
+        solo_acepta_notificaciones_true: true,
+        destinatario_prueba: r.destinatario_prueba ?? "+57 300***0000",
+        mensaje: r.mensaje,
+        estado: r.estado,
+        provider_message_id: r.provider_message_id ?? undefined,
+      };
+    });
+
+    return { logs: mapped, isLiveApi: true };
+  } catch {
+    return { logs: [], isLiveApi: false };
+  }
+}
+
 export async function dispatchZoneAlertCampaign(
   req: NotificationDispatchRequest,
   zone: ZonePreventionPlan | undefined,
@@ -1092,40 +1150,56 @@ export async function dispatchZoneAlertCampaign(
   const totalHogares = zone?.hogares_total ?? 94;
   const habilitados = zone?.hogares_acepta_notificaciones ?? 74;
   const excluidos = Math.max(0, totalHogares - habilitados);
-  const destinatario =
-    req.destinatario_prueba?.trim() || "+57 300***0000 (Número prueba equipo)";
+  const rawRecipient = req.destinatario_prueba?.trim() ?? "";
 
   try {
     const apiRes = await apiFetch<{
       id_campana?: string;
+      timestamp?: string;
+      id_zona?: string;
+      nombre_zona?: string;
+      hogares_zona_total?: number;
       hogares_notificados?: number;
       hogares_excluidos?: number;
+      destinatario_prueba?: string;
+      estado?: string;
+      provider?: string;
+      provider_message_id?: string;
+      error?: string;
     }>("/api/gestion/alerts/dispatch", {
       method: "POST",
       body: JSON.stringify({
         id_zona: req.id_zona,
         canal: req.canal,
         mensaje: req.mensaje,
-        destinatario_prueba: destinatario,
-        solo_acepta_notificaciones: true,
+        ...(rawRecipient ? { destinatario_prueba: rawRecipient } : {}),
       }),
     });
 
     return {
       id_campana:
         apiRes.id_campana ?? `CMP-${Date.now().toString(36).toUpperCase()}`,
-      timestamp: new Date().toLocaleTimeString("es-CO", { hour12: false }),
-      id_zona: req.id_zona,
-      nombre_zona: zone?.nombre_zona ?? req.id_zona,
+      timestamp: apiRes.timestamp
+        ? new Date(apiRes.timestamp).toLocaleTimeString("es-CO", {
+            hour12: false,
+          })
+        : new Date().toLocaleTimeString("es-CO", { hour12: false }),
+      id_zona: apiRes.id_zona ?? req.id_zona,
+      nombre_zona: apiRes.nombre_zona ?? zone?.nombre_zona ?? req.id_zona,
       canal: req.canal,
-      hogares_zona_total: totalHogares,
+      hogares_zona_total: apiRes.hogares_zona_total ?? totalHogares,
       hogares_excluidos_habeas_data: apiRes.hogares_excluidos ?? excluidos,
       hogares_notificados_acepta_true:
         apiRes.hogares_notificados ?? habilitados,
       solo_acepta_notificaciones_true: true,
-      destinatario_prueba: destinatario,
+      destinatario_prueba:
+        apiRes.destinatario_prueba ??
+        (rawRecipient || "+57 300***0000 (SMS_TEST_RECIPIENT)"),
       mensaje: req.mensaje,
-      estado: "ENVIADO_API",
+      estado: apiRes.estado ?? "ENVIADO_API",
+      provider: apiRes.provider,
+      provider_message_id: apiRes.provider_message_id,
+      error: apiRes.error,
     };
   } catch {
     return {
@@ -1138,7 +1212,8 @@ export async function dispatchZoneAlertCampaign(
       hogares_excluidos_habeas_data: excluidos,
       hogares_notificados_acepta_true: habilitados,
       solo_acepta_notificaciones_true: true,
-      destinatario_prueba: destinatario,
+      destinatario_prueba:
+        rawRecipient || "+57 300***0000 (Número prueba equipo)",
       mensaje: req.mensaje,
       estado: "SIMULADO_AUDITADO",
     };
