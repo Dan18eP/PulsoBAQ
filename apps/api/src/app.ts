@@ -7,6 +7,7 @@ import { auth } from "./infrastructure/auth/auth.js";
 import { requireRole, type AppVariables } from "./infrastructure/auth/middleware.js";
 import { env } from "./infrastructure/config/env.js";
 import { checkDatabaseConnection } from "./infrastructure/db/index.js";
+import { createGestionInmueblesRoutes } from "./interfaces/routes/gestion-inmuebles.js";
 
 export function createApp() {
   const app = new Hono<{ Variables: AppVariables }>();
@@ -47,6 +48,9 @@ export function createApp() {
       return c.json({ user: c.get("user") });
     },
   );
+
+  // Rutas de gestión del riesgo (HU-05)
+  app.route("/", createGestionInmueblesRoutes());
 
   // En producción (Railway), sirve el frontend compilado desde apps/web/dist
   const webDist = resolve(process.cwd(), "../web/dist");
