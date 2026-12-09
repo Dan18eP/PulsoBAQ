@@ -8,6 +8,8 @@ import { requireRole, type AppVariables } from "./infrastructure/auth/middleware
 import { env } from "./infrastructure/config/env.js";
 import { checkDatabaseConnection } from "./infrastructure/db/index.js";
 import { createGestionInmueblesRoutes } from "./interfaces/routes/gestion-inmuebles.js";
+import { createGestionPlanRoutes } from "./interfaces/routes/gestion-plan.js";
+import { createPublicRoutes } from "./interfaces/routes/public.js";
 
 export function createApp() {
   const app = new Hono<{ Variables: AppVariables }>();
@@ -49,8 +51,10 @@ export function createApp() {
     },
   );
 
-  // Rutas de gestión del riesgo (HU-05)
+  // Rutas de gestión del riesgo (HU-05 + HU-06) y portal público Ley 1581
   app.route("/", createGestionInmueblesRoutes());
+  app.route("/", createGestionPlanRoutes());
+  app.route("/", createPublicRoutes());
 
   // En producción (Railway), sirve el frontend compilado desde apps/web/dist
   const webDist = resolve(process.cwd(), "../web/dist");
