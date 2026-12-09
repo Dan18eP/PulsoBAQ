@@ -1,4 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { PulsoIcon, type PulsoIconName } from "../../../components/ui/PulsoIcon";
+import { PulsoIconBadge } from "../../../components/ui/PulsoIconBadge";
+import { threatVisual } from "../../../components/ui/iconBadgeTokens.ts";
 import { fetchPublicFicha, updateFichaPreferences } from "../consultaApi";
 import type {
   PreferredContactChannel,
@@ -16,6 +19,13 @@ const CONTACT_CHANNELS: PreferredContactChannel[] = [
   "Llamada",
   "Visita presencial",
 ];
+
+const CHANNEL_ICON: Record<PreferredContactChannel, PulsoIconName> = {
+  WhatsApp: "message",
+  SMS: "mail",
+  Llamada: "phone",
+  "Visita presencial": "walk",
+};
 
 const DEMO_CODES = [
   { code: "FICHA-ZD01-DEMO", label: "Demo Ladera (Crítico)" },
@@ -155,7 +165,9 @@ export function FichaControladaCard({
 
   return (
     <section id="seccion-ficha" className="card-alcaldia animate-gentle-enter">
-      <div>
+      <div className="flex items-start gap-3">
+        <PulsoIconBadge icon="idCard" tone="navy" variant="solid" size="lg" />
+        <div>
         <span className="badge-clean bg-navy-50 text-navy-600">
           Acceso Controlado · Habeas Data (Ley 1581 de 2012)
         </span>
@@ -167,6 +179,7 @@ export function FichaControladaCard({
           de riesgo, qué hacer y gestionar tu consentimiento de alertas sin
           exponer datos personales.
         </p>
+        </div>
       </div>
 
       <form
@@ -237,7 +250,9 @@ export function FichaControladaCard({
           </div>
 
           <div className="mt-3 grid gap-2.5 text-xs sm:grid-cols-3">
-            <div className="rounded-xl border border-navy-100 bg-white p-3">
+            <div className="group flex gap-2.5 rounded-xl border border-navy-100 bg-white p-3">
+              <PulsoIconBadge icon="mapPin" tone="navy" variant="solid" size="sm" />
+              <div>
               <span className="block text-[10px] font-medium text-ink-muted">
                 Zona y Barrio
               </span>
@@ -247,9 +262,17 @@ export function FichaControladaCard({
               <span className="block text-[11px] text-ink-soft">
                 {ficha.localidad}
               </span>
+              </div>
             </div>
 
-            <div className="rounded-xl border border-navy-100 bg-white p-3">
+            <div className="group flex gap-2.5 rounded-xl border border-navy-100 bg-white p-3">
+              <PulsoIconBadge
+                icon={threatVisual(ficha.tipo_amenaza).icon}
+                tone={threatVisual(ficha.tipo_amenaza).tone}
+                variant="solid"
+                size="sm"
+              />
+              <div>
               <span className="block text-[10px] font-medium text-ink-muted">
                 Amenaza Principal
               </span>
@@ -259,15 +282,19 @@ export function FichaControladaCard({
               <span className="block text-[11px] text-ink-soft">
                 {ficha.nombre_zona}
               </span>
+              </div>
             </div>
 
-            <div className="rounded-xl border border-navy-100 bg-white p-3">
+            <div className="group flex gap-2.5 rounded-xl border border-navy-100 bg-white p-3">
+              <PulsoIconBadge icon="shieldCheck" tone="green" variant="solid" size="sm" />
+              <div>
               <span className="block text-[10px] font-medium text-ink-muted">
                 Medida Institucional
               </span>
               <strong className="text-green-700">
                 {ficha.medida_recomendada}
               </strong>
+              </div>
             </div>
           </div>
 
@@ -278,7 +305,9 @@ export function FichaControladaCard({
             <ul className="mt-2 space-y-1.5 text-xs text-navy-600">
               {ficha.que_hacer.map((item) => (
                 <li key={item} className="flex gap-2">
-                  <span className="font-bold text-green-600">✓</span>
+                  <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-green-500 text-white">
+                    <PulsoIcon name="check" className="h-2.5 w-2.5" />
+                  </span>
                   <span>{item}</span>
                 </li>
               ))}
@@ -310,22 +339,31 @@ export function FichaControladaCard({
                 <span>Autorizo recibir alertas preventivas</span>
               </label>
 
-              <md-outlined-select
-                label="Canal preferido"
-                value={canalPreferido}
-                onChange={(e) =>
-                  setCanalPreferido(
-                    (e.currentTarget as unknown as HTMLSelectElement)
-                      .value as PreferredContactChannel,
-                  )
-                }
-              >
-                {CONTACT_CHANNELS.map((ch) => (
-                  <md-select-option key={ch} value={ch}>
-                    <div slot="headline">{ch}</div>
-                  </md-select-option>
-                ))}
-              </md-outlined-select>
+              <div role="radiogroup" aria-label="Canal preferido" className="flex flex-wrap gap-1.5">
+                {CONTACT_CHANNELS.map((ch) => {
+                  const isSel = canalPreferido === ch;
+                  return (
+                    <button
+                      key={ch}
+                      type="button"
+                      role="radio"
+                      aria-checked={isSel}
+                      onClick={() => setCanalPreferido(ch)}
+                      className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 text-[11px] font-semibold transition active:scale-95 ${
+                        isSel
+                          ? "border-navy-600 bg-navy-600 text-white shadow-sm"
+                          : "border-navy-100 bg-[#f8f9fa] text-navy-600 hover:border-green-400 hover:bg-green-50"
+                      }`}
+                    >
+                      <PulsoIcon
+                        name={CHANNEL_ICON[ch]}
+                        className={`h-3.5 w-3.5 ${isSel ? "text-yellow-400" : "text-green-600"}`}
+                      />
+                      {ch}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2">

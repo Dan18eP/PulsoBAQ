@@ -1,5 +1,7 @@
 import type { RiskLevel } from "../../../components/map/types";
 import { PulsoIcon } from "../../../components/ui/PulsoIcon";
+import { PulsoIconBadge } from "../../../components/ui/PulsoIconBadge";
+import { threatVisual } from "../../../components/ui/iconBadgeTokens.ts";
 import type { PublicZoneAggregate } from "../types";
 
 interface ZoneAggregateCardsProps {
@@ -116,7 +118,7 @@ export function ZoneAggregateCards({
           No se encontraron zonas ni barrios para el filtro seleccionado.
         </div>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="stagger grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {zones.map((zone) => {
             const isSelected = selectedZonaId === zone.id_zona;
             const threatInfo = THREAT_BADGE[zone.tipo_amenaza] ?? {
@@ -124,11 +126,19 @@ export function ZoneAggregateCards({
               classes: "bg-navy-50 text-navy-600",
             };
             const sem = getDominantZoneSemaphore(zone.conteos_por_nivel);
+            const visual = threatVisual(zone.tipo_amenaza);
+            const total = zone.total_inmuebles || 1;
+            const dist = [
+              { k: "c", n: zone.conteos_por_nivel.CRITICO, c: "bg-red-500" },
+              { k: "a", n: zone.conteos_por_nivel.ALTO, c: "bg-orange-500" },
+              { k: "m", n: zone.conteos_por_nivel.MODERADO, c: "bg-yellow-400" },
+              { k: "b", n: zone.conteos_por_nivel.BAJO, c: "bg-green-500" },
+            ];
 
             return (
               <div
                 key={zone.id_zona}
-                className={`card-alcaldia flex flex-col justify-between p-4 transition ${
+                className={`card-alcaldia group flex flex-col justify-between p-4 hover:-translate-y-0.5 ${
                   isSelected
                     ? "border-green-500 ring-2 ring-green-200"
                     : "hover:border-navy-200"
@@ -144,12 +154,28 @@ export function ZoneAggregateCards({
                     </span>
                   </div>
 
-                  <h3 className="mt-2.5 font-display text-base font-bold text-navy-600">
+                  <div className="mt-2.5 flex items-start gap-3">
+                    <PulsoIconBadge icon={visual.icon} tone={visual.tone} variant="solid" size="md" />
+                    <div className="min-w-0">
+                  <h3 className="font-display text-base font-bold text-navy-600">
                     {zone.nombre_zona}
                   </h3>
                   <p className="mt-0.5 text-xs text-ink-soft">
                     {zone.localidad} · {zone.barrios.join(", ")}
                   </p>
+                    </div>
+                  </div>
+                  <div className="mt-3 flex h-1.5 overflow-hidden rounded-full bg-navy-50" aria-hidden="true">
+                    {dist.map((d) =>
+                      d.n > 0 ? (
+                        <span
+                          key={d.k}
+                          className={`animate-bar h-full ${d.c}`}
+                          style={{ width: `${(d.n / total) * 100}%` }}
+                        />
+                      ) : null,
+                    )}
+                  </div>
                 </div>
 
                 <div className="mt-3 space-y-2.5 border-t border-navy-50 pt-3">
@@ -169,10 +195,11 @@ export function ZoneAggregateCards({
                   <button
                     type="button"
                     onClick={() => onSelectZona(zone.id_zona)}
-                    className="btn-pulso w-full bg-[#142334] text-white shadow-sm hover:bg-[#1e344d]"
+                    className="btn-pulso group/cta w-full bg-[#142334] text-white shadow-sm hover:bg-[#1e344d]"
                   >
                     <PulsoIcon name="mapPin" className="h-4 w-4 text-yellow-400" />
                     <span>Ver en Mapa 2.5D</span>
+                    <PulsoIcon name="arrowRight" className="h-3.5 w-3.5 transition-transform duration-200 group-hover/cta:translate-x-1" />
                   </button>
                 </div>
               </div>

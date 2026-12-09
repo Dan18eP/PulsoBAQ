@@ -1,5 +1,8 @@
 import { useState } from "react";
 import type { TipoAmenaza } from "../../../components/map/types";
+import { PulsoIcon } from "../../../components/ui/PulsoIcon";
+import { PulsoIconBadge } from "../../../components/ui/PulsoIconBadge";
+import { threatVisual } from "../../../components/ui/iconBadgeTokens.ts";
 
 interface ThreatGuide {
   id: TipoAmenaza;
@@ -83,29 +86,38 @@ export function PreventionGuidePanel() {
             Guía Práctica: ¿Qué hacer según la amenaza?
           </h2>
         </div>
-        <span className="badge-clean bg-navy-50 text-navy-600">
-          Emergencias: <strong className="text-green-700">123</strong> ·
-          Bomberos: <strong className="text-red-600">119</strong>
-        </span>
+        <div className="flex flex-wrap gap-2">
+          <a href="tel:123" className="badge-clean min-h-[32px] bg-green-50 text-green-700 transition hover:bg-green-100">
+            <PulsoIcon name="phone" className="h-3.5 w-3.5" /> Emergencias 123
+          </a>
+          <a href="tel:119" className="badge-clean min-h-[32px] bg-red-50 text-red-700 transition hover:bg-red-100">
+            <PulsoIcon name="flame" className="h-3.5 w-3.5" /> Bomberos 119
+          </a>
+        </div>
       </div>
 
-      <div className="mt-4">
-        <md-chip-set aria-label="Seleccionar guía de amenaza">
-          {THREAT_GUIDES.map((g) => (
-            <md-filter-chip
+      <div className="stagger mt-4 grid gap-2.5 sm:grid-cols-3" role="tablist" aria-label="Seleccionar guía de amenaza">
+        {THREAT_GUIDES.map((g) => {
+          const v = threatVisual(g.id);
+          const isActive = selectedGuide === g.id;
+          return (
+            <button
               key={g.id}
-              label={
-                g.id === "inundacion"
-                  ? "1. Inundación y Arroyos"
-                  : g.id === "deslizamiento"
-                    ? "2. Deslizamiento en Ladera"
-                    : "3. Incendio Vegetal"
-              }
-              selected={selectedGuide === g.id || undefined}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
               onClick={() => setSelectedGuide(g.id)}
-            />
-          ))}
-        </md-chip-set>
+              className={`interactive-card group flex items-center gap-3 rounded-2xl border p-3 text-left transition ${
+                isActive
+                  ? "border-navy-600 bg-navy-600 text-white shadow-md"
+                  : "border-navy-100 bg-white text-navy-600 hover:border-navy-200"
+              }`}
+            >
+              <PulsoIconBadge icon={v.icon} tone={v.tone} variant="solid" size="md" />
+              <span className="text-xs font-bold">{v.label}</span>
+            </button>
+          );
+        })}
       </div>
 
       <div
@@ -117,41 +129,50 @@ export function PreventionGuidePanel() {
         </h3>
         <p className="mt-0.5 text-xs text-ink-soft">{active.subtitle}</p>
 
-        <div className="mt-4 grid gap-3 md:grid-cols-3">
-          <div className="rounded-xl border border-green-200 bg-white p-3.5">
+        <div className="stagger mt-4 grid gap-3 md:grid-cols-3">
+          <div className="group rounded-xl border border-green-200 bg-white p-3.5">
+            <div className="flex items-center gap-2">
+              <PulsoIconBadge icon="shieldCheck" tone="green" variant="solid" size="sm" />
             <p className="text-xs font-bold text-green-700">
               Antes (Preparación)
             </p>
+            </div>
             <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-navy-600">
               {active.before.map((step) => (
                 <li key={step} className="flex gap-2">
-                  <span className="font-bold text-green-600">•</span>
+                  <PulsoIcon name="check" className="mt-0.5 h-3.5 w-3.5 text-green-600" />
                   <span>{step}</span>
                 </li>
               ))}
             </ul>
           </div>
 
-          <div className="rounded-xl border border-yellow-200 bg-white p-3.5">
+          <div className="group rounded-xl border border-yellow-200 bg-white p-3.5">
+            <div className="flex items-center gap-2">
+              <PulsoIconBadge icon="clock" tone="yellow" variant="solid" size="sm" />
             <p className="text-xs font-bold text-yellow-700">
               Durante la Alerta
             </p>
+            </div>
             <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-navy-600">
               {active.during.map((step) => (
                 <li key={step} className="flex gap-2">
-                  <span className="font-bold text-yellow-700">•</span>
+                  <PulsoIcon name="arrowRight" className="mt-0.5 h-3.5 w-3.5 text-yellow-700" />
                   <span>{step}</span>
                 </li>
               ))}
             </ul>
           </div>
 
-          <div className="rounded-xl border border-red-200 bg-white p-3.5">
+          <div className="group rounded-xl border border-red-200 bg-white p-3.5">
+            <div className="flex items-center gap-2">
+              <PulsoIconBadge icon="x" tone="red" variant="solid" size="sm" />
             <p className="text-xs font-bold text-red-700">Qué Evitar</p>
+            </div>
             <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-navy-600">
               {active.avoid.map((step) => (
                 <li key={step} className="flex gap-2">
-                  <span className="font-bold text-red-600">✕</span>
+                  <PulsoIcon name="x" className="mt-0.5 h-3.5 w-3.5 text-red-600" />
                   <span>{step}</span>
                 </li>
               ))}

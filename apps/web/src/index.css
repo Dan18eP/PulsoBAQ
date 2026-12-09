@@ -35,8 +35,9 @@
   --font-display: "Fredoka", "Inter", system-ui, sans-serif;
   --font-sans: "Inter", system-ui, sans-serif;
 
-  --shadow-card: 0 1px 2px rgb(20 35 52 / 0.06), 0 8px 24px -12px rgb(20 35 52 / 0.14);
-  --shadow-pop: 0 12px 32px -8px rgb(20 35 52 / 0.18);
+  --shadow-card: 0 1px 2px rgb(20 35 52 / 0.08), 0 10px 26px -14px rgb(20 35 52 / 0.22);
+  --shadow-pop: 0 16px 36px -10px rgb(20 35 52 / 0.24);
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 :root {
@@ -83,10 +84,14 @@
   body {
     min-width: 360px;
     min-height: 100dvh;
-    background-color: #edf2f7;
-    /* Trama institucional sutil referenciada al Manual de Identidad Visual de la Alcaldía de Barranquilla */
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cg fill='none' stroke='%23142334' stroke-opacity='0.055' stroke-width='1'%3E%3Cpath d='M0 30 Q30 18 60 30 T120 30'/%3E%3Cpath d='M0 90 Q30 78 60 90 T120 90'/%3E%3C/g%3E%3Ccircle cx='30' cy='60' r='1.5' fill='%23279B48' fill-opacity='0.11'/%3E%3Ccircle cx='90' cy='60' r='1.5' fill='%23E6C900' fill-opacity='0.14'/%3E%3Ccircle cx='60' cy='15' r='1.2' fill='%23EF4444' fill-opacity='0.08'/%3E%3C/svg%3E");
-    background-size: 120px 120px;
+    background-color: #e9edf2;
+    /* Lienzo institucional MIV Alcaldía de Barranquilla (P.15 fondo claro no blanco):
+       retícula de puntos navy + diagonales finas "Puerta de Oro" */
+    background-image:
+      radial-gradient(rgb(20 35 52 / 0.09) 1px, transparent 1.2px),
+      repeating-linear-gradient(135deg, rgb(20 35 52 / 0.028) 0 1px, transparent 1px 28px);
+    background-size: 22px 22px, auto;
+    background-attachment: fixed;
     color: var(--color-ink);
     overflow-x: hidden;
   }
@@ -107,12 +112,31 @@
 
 @layer components {
   .card-alcaldia {
-    @apply rounded-2xl border border-navy-100/90 bg-white p-5 transition-shadow duration-200;
+    @apply rounded-2xl border border-navy-100 bg-white p-5;
     box-shadow: var(--shadow-card);
+    transition: box-shadow 240ms var(--ease-spring), transform 240ms var(--ease-spring), border-color 160ms;
   }
 
   .card-alcaldia:hover {
     box-shadow: var(--shadow-pop);
+  }
+
+  .interactive-card {
+    @apply cursor-pointer;
+  }
+  .interactive-card:hover {
+    transform: translateY(-2px);
+  }
+  .interactive-card:active {
+    transform: scale(0.985);
+  }
+
+  .icon-badge {
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.18), 0 2px 6px -2px rgb(20 35 52 / 0.18);
+    transition: transform 240ms var(--ease-spring);
+  }
+  .group:hover .icon-badge {
+    transform: scale(1.06) rotate(-3deg);
   }
 
   .badge-clean {
@@ -149,11 +173,83 @@
 }
 
 .animate-gentle-enter {
-  animation: gentle-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: gentle-enter 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.stagger > * {
+  animation: gentle-enter 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.stagger > *:nth-child(2) { animation-delay: 40ms; }
+.stagger > *:nth-child(3) { animation-delay: 80ms; }
+.stagger > *:nth-child(4) { animation-delay: 120ms; }
+.stagger > *:nth-child(5) { animation-delay: 160ms; }
+.stagger > *:nth-child(6) { animation-delay: 200ms; }
+.stagger > *:nth-child(n + 7) { animation-delay: 240ms; }
+
+@keyframes bar-grow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+.animate-bar {
+  transform-origin: left;
+  animation: bar-grow 600ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Marco arquitectónico escalonado MIV (P.74 / P.80): fijo, no interactivo */
+.miv-frame {
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+}
+.miv-frame::before,
+.miv-frame::after {
+  content: "";
+  position: absolute;
+}
+.miv-frame::before {
+  left: 0;
+  bottom: 0;
+  width: 220px;
+  height: 160px;
+  background:
+    linear-gradient(#279b48, #279b48) left bottom / 100% 14px no-repeat,
+    linear-gradient(#279b48, #279b48) left bottom / 14px 100% no-repeat,
+    linear-gradient(#142334, #142334) 28px calc(100% - 28px) / 60% 8px no-repeat,
+    linear-gradient(#142334, #142334) 28px calc(100% - 28px) / 8px 55% no-repeat;
+  opacity: 0.22;
+}
+.miv-frame::after {
+  right: 0;
+  top: 70px;
+  width: 260px;
+  height: 180px;
+  background:
+    linear-gradient(#142334, #142334) right top / 100% 14px no-repeat,
+    linear-gradient(#142334, #142334) right top / 14px 100% no-repeat,
+    linear-gradient(#ffea00, #ffea00) calc(100% - 28px) 28px / 30% 6px no-repeat;
+  opacity: 0.14;
+}
+.miv-watermark {
+  pointer-events: none;
+  position: fixed;
+  right: 2rem;
+  bottom: 2rem;
+  z-index: -1;
+  width: 300px;
+  opacity: 0.05;
+  filter: grayscale(1);
+}
+.miv-vertical-caption {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-gentle-enter {
+  .animate-gentle-enter,
+  .stagger > *,
+  .animate-bar {
     animation: none;
   }
   *,

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { PulsoBrand } from "../../components/ui/PulsoBrand";
 import { PulsoIcon } from "../../components/ui/PulsoIcon";
+import { PulsoIconBadge } from "../../components/ui/PulsoIconBadge";
 import { getHealth, type HealthResponse } from "../../lib/api";
 import { authClient, signIn, useSession } from "../../lib/auth-client";
 import { extractUserRole, getPostLoginRoute } from "./authHelpers";
@@ -96,7 +97,11 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
     <div className="animate-gentle-enter mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:py-10">
       <div className="grid overflow-hidden rounded-3xl border border-navy-100 bg-white shadow-xl lg:grid-cols-2">
         {/* Panel Institucional Alcaldía de Barranquilla (color plano #142334, patrón NexoEdu) */}
-        <aside className="hidden flex-col justify-between bg-navy-600 p-10 text-white lg:flex">
+        <aside className="relative hidden flex-col justify-between overflow-hidden bg-navy-600 p-10 text-white lg:flex">
+          {/* Marco escalonado MIV P.80 */}
+          <span aria-hidden="true" className="pointer-events-none absolute bottom-0 left-0 h-4 w-2/3 bg-green-500" />
+          <span aria-hidden="true" className="pointer-events-none absolute bottom-0 left-0 h-1/3 w-4 bg-green-500" />
+          <span aria-hidden="true" className="pointer-events-none absolute bottom-4 left-4 h-2 w-1/4 bg-yellow-400" />
           <div>
             <img
               src="/brand/alcaldia-barranquilla-blanco.png"
@@ -117,15 +122,13 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
             </p>
           </div>
 
-          <div className="mt-8 space-y-3">
+          <div className="stagger relative mt-8 mb-6 space-y-3">
             {INSTITUTIONAL_PILLARS.map((item) => (
               <div
                 key={item.title}
-                className="flex items-start gap-3.5 rounded-2xl border border-white/10 bg-navy-700/70 p-3.5"
+                className="group flex items-start gap-3.5 rounded-2xl border border-white/10 bg-navy-700/70 p-3.5 transition hover:bg-navy-700"
               >
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-green-500/20 text-yellow-400">
-                  <PulsoIcon name={item.icon} className="h-5 w-5" />
-                </span>
+                <PulsoIconBadge icon={item.icon} tone="yellow" variant="solid" size="md" />
                 <div>
                   <p className="font-display text-sm font-semibold text-white">
                     {item.title}

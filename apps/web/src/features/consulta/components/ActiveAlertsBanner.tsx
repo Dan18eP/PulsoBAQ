@@ -1,4 +1,5 @@
 import type { PublicAlertsFetchResult } from "../consultaApi";
+import { PulsoIconBadge } from "../../../components/ui/PulsoIconBadge";
 
 interface ActiveAlertsBannerProps {
   alertsResult: PublicAlertsFetchResult;
@@ -15,10 +16,10 @@ export function ActiveAlertsBanner({
     return (
       <section
         aria-label="Estado del servicio público de alertas"
-        className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-navy-100 bg-white px-4 py-3 shadow-sm"
+        className="animate-gentle-enter flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-navy-100 bg-white px-4 py-3 shadow-sm"
       >
         <div className="flex items-center gap-2.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-amber-400" />
+          <PulsoIconBadge icon="wifiOff" tone="amber" variant="soft" size="sm" />
           <p className="text-xs font-semibold text-navy-600">
             No se pudo consultar el servicio de alertas vigentes en este momento.
           </p>
@@ -34,10 +35,10 @@ export function ActiveAlertsBanner({
     return (
       <section
         aria-label="Estado de alertas comunitarias vigentes"
-        className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-green-100 bg-green-50/70 px-4 py-3"
+        className="animate-gentle-enter flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-green-200 bg-green-50 px-4 py-3"
       >
         <div className="flex items-center gap-2.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-green-500" />
+          <PulsoIconBadge icon="checkCircle" tone="green" variant="solid" size="sm" />
           <p className="text-xs font-semibold text-green-700">
             Sin alertas vigentes por superación de umbral de lluvia en este momento.
           </p>
@@ -56,7 +57,7 @@ export function ActiveAlertsBanner({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="h-2.5 w-2.5 rounded-full bg-red-500 ring-4 ring-red-100" />
+          <PulsoIconBadge icon="alertTriangle" tone="red" variant="solid" size="sm" pulse />
           <h2 className="font-display text-sm font-bold text-navy-600">
             Alertas Vigentes por Umbral de Lluvia ({alerts.length})
           </h2>
@@ -74,7 +75,7 @@ export function ActiveAlertsBanner({
               key={alert.id_alerta}
               type="button"
               onClick={() => onSelectZone(alert.id_zona)}
-              className="flex min-h-[56px] flex-col items-start rounded-xl border border-navy-100 bg-[#f8f9fa] p-3 text-left transition hover:border-green-400 hover:bg-white"
+              className="interactive-card flex min-h-[56px] flex-col items-start rounded-xl border border-navy-100 bg-[#f8f9fa] p-3 text-left transition hover:border-green-400 hover:bg-white"
             >
               <div className="flex w-full items-center justify-between gap-2">
                 <span className="font-mono text-xs font-bold text-navy-600">

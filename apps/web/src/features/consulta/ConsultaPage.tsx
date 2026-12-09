@@ -6,6 +6,9 @@ import {
 } from "../../components/map";
 import { PulsoBrand } from "../../components/ui/PulsoBrand";
 import { PulsoIcon } from "../../components/ui/PulsoIcon";
+import { PulsoIconBadge } from "../../components/ui/PulsoIconBadge";
+import { threatVisual } from "../../components/ui/iconBadgeTokens.ts";
+import { useCountUp } from "../../components/ui/useCountUp";
 import { ActiveAlertsBanner } from "./components/ActiveAlertsBanner";
 import { FichaControladaCard } from "./components/FichaControladaCard";
 import { PreventionGuidePanel } from "./components/PreventionGuidePanel";
@@ -23,6 +26,51 @@ import {
 import { VERIFIED_ZONAS_GEOJSON } from "./verifiedZonasGeoJson";
 
 export type PublicPortalView = "mapa" | "zonas" | "guia" | "ficha";
+
+function KpiCard({
+  label,
+  value,
+  hint,
+  icon,
+  tone,
+  valueClass,
+  hintClass,
+  onClick,
+}: {
+  label: string;
+  value: number;
+  hint: string;
+  icon: "layers" | "home" | "alertTriangle";
+  tone: "navy" | "green" | "red";
+  valueClass: string;
+  hintClass: string;
+  onClick: () => void;
+}) {
+  const animated = useCountUp(value);
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="card-alcaldia interactive-card group flex items-start justify-between gap-3 p-4 text-left"
+    >
+      <div>
+        <p className="text-xs font-medium text-ink-soft">{label}</p>
+        <p className={`mt-1 font-display text-3xl font-bold tabular-nums ${valueClass}`}>
+          {animated}
+        </p>
+        <p className={`mt-1 text-[11px] font-medium ${hintClass}`}>{hint}</p>
+      </div>
+      <PulsoIconBadge icon={icon} tone={tone} variant="solid" size="lg" />
+    </button>
+  );
+}
+
+const VIEW_ICON: Record<PublicPortalView, "mapPin" | "grid" | "shield" | "idCard"> = {
+  mapa: "mapPin",
+  zonas: "grid",
+  guia: "shield",
+  ficha: "idCard",
+};
 
 const VIEW_BANNER_SUMMARY: Record<
   PublicPortalView,
@@ -141,9 +189,20 @@ export function ConsultaPage({
   return (
     <div className="mx-auto max-w-7xl space-y-5 px-4 py-5 sm:px-6 sm:py-6">
       {/* Tarjeta institucional 100% color plano Navy (#142334), resumiendo la vista activa */}
-      <section className="rounded-2xl bg-navy-600 p-5 text-white shadow-sm sm:p-6">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
+      <section className="relative overflow-hidden rounded-2xl bg-navy-600 p-5 text-white shadow-sm sm:p-6">
+        {/* Escalón arquitectónico MIV */}
+        <span aria-hidden="true" className="pointer-events-none absolute bottom-0 right-0 h-3 w-1/3 bg-green-500" />
+        <span aria-hidden="true" className="pointer-events-none absolute bottom-3 right-0 h-1.5 w-1/6 bg-yellow-400" />
+        <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-4">
+            <PulsoIconBadge
+              icon={VIEW_ICON[view]}
+              tone="yellow"
+              variant="solid"
+              size="lg"
+              className="hidden sm:inline-flex"
+            />
+          <div key={view} className="animate-gentle-enter">
             <span className="mb-3 flex h-1.5 w-20 overflow-hidden rounded-full" aria-hidden="true">
               <span className="flex-1 bg-red-500" />
               <span className="flex-1 bg-yellow-400" />
@@ -155,6 +214,7 @@ export function ConsultaPage({
             <p className="mt-1 max-w-2xl text-xs leading-relaxed text-navy-100 sm:text-sm">
               {bannerCopy.description}
             </p>
+          </div>
           </div>
 
           <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
@@ -181,43 +241,38 @@ export function ConsultaPage({
 
       {/* Vista 1: Mapa 2.5D + Vegetación + Inspector Zonal */}
       {view === "mapa" && (
-        <div className="animate-gentle-enter space-y-5">
-          <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div className="card-alcaldia p-4">
-              <p className="text-xs font-medium text-ink-soft">
-                Zonas Monitoreadas
-              </p>
-              <p className="mt-1 font-display text-3xl font-bold text-navy-600">
-                {summary.totales.zonas}
-              </p>
-              <p className="mt-1 text-[11px] font-medium text-green-700">
-                7 inundación · 5 ladera · 2 vegetal
-              </p>
-            </div>
-
-            <div className="card-alcaldia p-4">
-              <p className="text-xs font-medium text-ink-soft">
-                Viviendas Evaluadas (Agregado)
-              </p>
-              <p className="mt-1 font-display text-3xl font-bold text-navy-600">
-                {summary.totales.inmuebles}
-              </p>
-              <p className="mt-1 text-[11px] text-ink-soft">
-                Cero datos personales ni coordenadas prediales
-              </p>
-            </div>
-
-            <div className="card-alcaldia p-4">
-              <p className="text-xs font-medium text-ink-soft">
-                Prioridad Crítica Zonal
-              </p>
-              <p className="mt-1 font-display text-3xl font-bold text-red-600">
-                {summary.totales.criticos}
-              </p>
-              <p className="mt-1 text-[11px] text-ink-soft">
-                +{summary.totales.altos} en nivel alto bajo vigilancia
-              </p>
-            </div>
+        <div key="mapa" className="animate-gentle-enter space-y-5">
+          <section className="stagger grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <KpiCard
+              label="Zonas Monitoreadas"
+              value={summary.totales.zonas}
+              hint="7 inundación · 5 ladera · 2 vegetal"
+              icon="layers"
+              tone="navy"
+              valueClass="text-navy-600"
+              hintClass="text-green-700"
+              onClick={() => onNavigate("/zonas")}
+            />
+            <KpiCard
+              label="Viviendas Evaluadas (Agregado)"
+              value={summary.totales.inmuebles}
+              hint="Cero datos personales ni coordenadas prediales"
+              icon="home"
+              tone="green"
+              valueClass="text-navy-600"
+              hintClass="text-ink-soft"
+              onClick={() => onNavigate("/zonas")}
+            />
+            <KpiCard
+              label="Prioridad Crítica Zonal"
+              value={summary.totales.criticos}
+              hint={`+${summary.totales.altos} en nivel alto bajo vigilancia`}
+              icon="alertTriangle"
+              tone="red"
+              valueClass="text-red-600"
+              hintClass="text-ink-soft"
+              onClick={() => onNavigate("/zonas")}
+            />
           </section>
 
           <section
@@ -237,11 +292,19 @@ export function ConsultaPage({
 
             <aside className="card-alcaldia flex flex-col justify-between p-5">
               {selectedZoneDetail ? (
-                <div className="animate-gentle-enter">
+                <div key={selectedZoneDetail.id_zona} className="animate-gentle-enter">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="rounded-lg bg-navy-600 px-2.5 py-1 font-mono text-xs font-bold text-yellow-400">
-                      {selectedZoneDetail.id_zona}
-                    </span>
+                    <div className="flex items-center gap-2.5">
+                      <PulsoIconBadge
+                        icon={threatVisual(selectedZoneDetail.tipo_amenaza).icon}
+                        tone={threatVisual(selectedZoneDetail.tipo_amenaza).tone}
+                        variant="solid"
+                        size="md"
+                      />
+                      <span className="rounded-lg bg-navy-50 px-2.5 py-1 font-mono text-xs font-bold text-navy-600 ring-1 ring-navy-100">
+                        {selectedZoneDetail.id_zona}
+                      </span>
+                    </div>
                     <button
                       type="button"
                       onClick={() => onSelectZonaId(null)}
@@ -282,34 +345,37 @@ export function ConsultaPage({
                     </div>
                   </div>
 
-                  <div className="mt-3 space-y-1.5 rounded-xl border border-navy-100 bg-[#f8f9fa] p-3 text-xs">
+                  <div className="mt-3 space-y-2 rounded-xl border border-navy-100 bg-[#f8f9fa] p-3 text-xs">
                     <p className="font-semibold text-navy-600">
                       Distribución agregada:
                     </p>
-                    <div className="flex justify-between text-red-700">
-                      <span>Crítico (85–100):</span>
-                      <strong>
-                        {selectedZoneDetail.conteos_por_nivel.CRITICO}
-                      </strong>
-                    </div>
-                    <div className="flex justify-between text-orange-700">
-                      <span>Alto (70–84):</span>
-                      <strong>
-                        {selectedZoneDetail.conteos_por_nivel.ALTO}
-                      </strong>
-                    </div>
-                    <div className="flex justify-between text-yellow-700">
-                      <span>Moderado (40–69):</span>
-                      <strong>
-                        {selectedZoneDetail.conteos_por_nivel.MODERADO}
-                      </strong>
-                    </div>
-                    <div className="flex justify-between text-green-700">
-                      <span>Bajo (0–39):</span>
-                      <strong>
-                        {selectedZoneDetail.conteos_por_nivel.BAJO}
-                      </strong>
-                    </div>
+                    {(
+                      [
+                        ["CRITICO", "Crítico (85–100)", "bg-red-500", "text-red-700"],
+                        ["ALTO", "Alto (70–84)", "bg-orange-500", "text-orange-700"],
+                        ["MODERADO", "Moderado (40–69)", "bg-yellow-400", "text-yellow-700"],
+                        ["BAJO", "Bajo (0–39)", "bg-green-500", "text-green-700"],
+                      ] as const
+                    ).map(([key, label, bar, text]) => {
+                      const count = selectedZoneDetail.conteos_por_nivel[key];
+                      const pct = selectedZoneDetail.total_inmuebles
+                        ? (count / selectedZoneDetail.total_inmuebles) * 100
+                        : 0;
+                      return (
+                        <div key={key}>
+                          <div className={`flex justify-between ${text}`}>
+                            <span>{label}</span>
+                            <strong className="tabular-nums">{count}</strong>
+                          </div>
+                          <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-navy-100/60">
+                            <div
+                              className={`animate-bar h-full rounded-full ${bar}`}
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               ) : (
@@ -341,10 +407,13 @@ export function ConsultaPage({
                   <span>Ver 14 Zonas y Barrios</span>
                 </button>
 
-                <div className="rounded-xl border border-green-200 bg-green-50/70 p-3 text-[11px] leading-relaxed text-navy-600">
+                <div className="flex gap-2.5 rounded-xl border border-green-200 bg-green-50/70 p-3 text-[11px] leading-relaxed text-navy-600">
+                  <PulsoIconBadge icon="shieldCheck" tone="green" variant="solid" size="sm" />
+                  <span>
                   <strong className="text-green-700">Garantía Ley 1581:</strong>{" "}
                   En el mapa público nunca se muestran predios individuales,
                   grupos SISBÉN ni teléfonos.
+                  </span>
                 </div>
               </div>
             </aside>

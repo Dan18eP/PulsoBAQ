@@ -4,6 +4,7 @@ import { signOut, useSession, type AppRole } from "../../lib/auth-client";
 import { PulsoBrand } from "../ui/PulsoBrand";
 import { PulsoIcon, type PulsoIconName } from "../ui/PulsoIcon";
 import { BottomNav } from "./BottomNav";
+import { InstitutionalFooter } from "./InstitutionalFooter";
 import type { AppRoutePath } from "./navigation";
 
 interface AppShellProps {
@@ -63,7 +64,21 @@ export function AppShell({ pathname, onNavigate, children }: AppShellProps) {
   };
 
   return (
-    <div className="flex min-h-dvh flex-col text-navy-600">
+    <div className="relative isolate flex min-h-dvh flex-col text-navy-600">
+      {/* Marco arquitectónico y marca de agua MIV Alcaldía */}
+      <div className="miv-frame no-print" aria-hidden="true" />
+      <img
+        src="/brand/alcaldia-barranquilla.png"
+        alt=""
+        aria-hidden="true"
+        className="miv-watermark no-print hidden lg:block"
+      />
+      <span
+        aria-hidden="true"
+        className="miv-vertical-caption no-print pointer-events-none fixed bottom-24 left-2 z-0 hidden text-[10px] font-bold tracking-[0.35em] text-navy-600/40 xl:block"
+      >
+        BARRANQUILLA.GOV.CO
+      </span>
       {/* Cabecera Institucional Alcaldía de Barranquilla */}
       <header className="no-print sticky top-0 z-30">
         {/* Franja tricolor bandera de Barranquilla */}
@@ -96,10 +111,10 @@ export function AppShell({ pathname, onNavigate, children }: AppShellProps) {
                     key={item.path}
                     type="button"
                     onClick={() => onNavigate(item.path)}
-                    className={`inline-flex min-h-[40px] shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+                    className={`inline-flex min-h-[40px] shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-semibold transition-all duration-200 active:scale-95 ${
                       active
-                        ? "bg-navy-600 text-white shadow-sm"
-                        : "text-ink-soft hover:bg-navy-50 hover:text-navy-600"
+                        ? "bg-navy-600 text-white shadow-md shadow-navy-600/20"
+                        : "text-ink-soft hover:-translate-y-px hover:bg-navy-50 hover:text-navy-600"
                     }`}
                   >
                     <PulsoIcon
@@ -187,6 +202,8 @@ export function AppShell({ pathname, onNavigate, children }: AppShellProps) {
       </header>
 
       <main className="pb-safe-nav flex-1 lg:pb-8">{children}</main>
+
+      <InstitutionalFooter />
 
       <BottomNav
         pathname={pathname}
