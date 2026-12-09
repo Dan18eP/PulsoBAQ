@@ -18,6 +18,7 @@ import {
   OPENFREEMAP_LIBERTY_STYLE,
   RISK_COLOR_EXPR,
   THREAT_COLORS,
+  VEGETATION_COLOR_EXPR,
 } from "./styles";
 import type {
   Inmueble25DProperties,
@@ -25,18 +26,46 @@ import type {
   Map25DProps,
   ZonaAmenazaProperties,
 } from "./types";
+import { BARRANQUILLA_VEGETATION_GEOJSON } from "./vegetationGeoJson";
 
 const ZONAS_SOURCE_ID = "pulsobq-zonas";
 const INMUEBLES_SOURCE_ID = "pulsobq-inmuebles";
+const VEGETATION_SOURCE_ID = "pulsobq-vegetation";
 
 const LAYER_IDS = {
   contextBuildings3d: "pulsobq-context-buildings-3d",
+  vegetation3d: "pulsobq-vegetation-3d",
   zonasFill: "pulsobq-zonas-fill",
   zonasOutline: "pulsobq-zonas-outline",
   caucesLine: "pulsobq-cauces-line",
   inmueblesExtrusion: "pulsobq-inmuebles-extrusion",
   inmuebles2026Highlight: "pulsobq-inmuebles-2026-highlight",
 } as const;
+
+function computeFeatureCenter(
+  coordinates: unknown,
+): [number, number] | null {
+  const pts: number[][] = [];
+  const collect = (node: unknown) => {
+    if (!Array.isArray(node)) return;
+    if (
+      node.length >= 2 &&
+      typeof node[0] === "number" &&
+      typeof node[1] === "number"
+    ) {
+      pts.push([node[0], node[1]]);
+      return;
+    }
+    node.forEach(collect);
+  };
+  collect(coordinates);
+  if (pts.length === 0) return null;
+  const sum = pts.reduce(
+    (acc, p) => [acc[0] + p[0], acc[1] + p[1]],
+    [0, 0],
+  );
+  return [sum[0] / pts.length, sum[1] / pts.length];
+}
 
 export function Map25D({
   mode,
@@ -47,7 +76,7 @@ export function Map25D({
   selectedInmuebleId,
   selectedZonaId,
   defaultBaseStyle = "liberty",
-  darkMode = true,
+  darkMode = false,
   height = "100%",
   className = "",
   onSelectZona,
@@ -58,6 +87,8 @@ export function Map25D({
   const compassNeedleRef = useRef<SVGSVGElement | null>(null);
 
   const [baseStyle, setBaseStyle] = useState<Map25DBaseStyle>(defaultBaseStyle);
+  const [showVegetation, setShowVegetation] = useState(true);
+  const [isStyleLoading, setIsStyleLoading] = useState(true);
   const [isOfflineFallback, setIsOfflineFallback] = useState(false);
 
   const onSelectZonaRef = useRef(onSelectZona);
@@ -85,8 +116,36 @@ export function Map25D({
       let buildingSourceLayer: string | undefined;
       let insertBeforeId: string | undefined;
 
+      // Enriquecer terreno y áreas verdes del mapa base para eliminar zonas blancas planas
       style?.layers?.forEach((layer: LayerSpecification) => {
         const lWithSource = layer as { source?: string; "source-layer"?: string };
+        const lid = layer.id.toLowerCase();
+
+        if (!darkMode && layer.type === "background") {
+          try {
+            map.setPaintProperty(layer.id, "background-color", "#eef3eb");
+          } catch {
+            // Capa no mutable
+          }
+        }
+
+        if (
+          !darkMode &&
+          layer.type === "fill" &&
+          (lid.includes("park") ||
+            lid.includes("grass") ||
+            lid.includes("wood") ||
+            lid.includes("forest") ||
+            lid.includes("green"))
+        ) {
+          try {
+            map.setPaintProperty(layer.id, "fill-color", "#bbf7d0");
+            map.setPaintProperty(layer.id, "fill-opacity", 0.85);
+          } catch {
+            // Capa no mutable
+          }
+        }
+
         if (!buildingSourceId && lWithSource["source-layer"] === "building" && lWithSource.source) {
           buildingSourceId = lWithSource.source;
           buildingSourceLayer = lWithSource["source-layer"];
@@ -107,7 +166,7 @@ export function Map25D({
         }
       });
 
-      // Edificios contextuales 2.5D neutros (adaptado de VíaQuilla, sin semáforos)
+      // Edificios contextuales 2.5D en piedra clara (o pizarra en modo oscuro)
       if (
         buildingSourceId &&
         map.getSource(buildingSourceId) &&
@@ -119,25 +178,60 @@ export function Map25D({
             source: buildingSourceId,
             "source-layer": buildingSourceLayer,
             type: "fill-extrusion",
-            minzoom: 14.0,
+            minzoom: 13.8,
             filter: ["!", ["has", "hide_3d"]],
             paint: {
-              "fill-extrusion-color": darkMode ? "#172236" : "#cbd5e1",
+              "fill-extrusion-color": darkMode ? "#1e293b" : "#dce3ec",
               "fill-extrusion-height": [
                 "interpolate",
                 ["linear"],
                 ["zoom"],
-                14.0,
+                13.8,
                 0,
-                15.0,
+                14.8,
                 ["max", 6, ["coalesce", ["get", "render_height"], 10]],
               ],
               "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
               "fill-extrusion-vertical-gradient": true,
-              "fill-extrusion-opacity": 0.45,
+              "fill-extrusion-opacity": 0.55,
             },
           },
           insertBeforeId,
+        );
+      }
+
+      // Vegetación y dosel arbóreo 2.5D (cubre parques, humedales y rondas hídricas)
+      if (!map.getSource(VEGETATION_SOURCE_ID)) {
+        map.addSource(VEGETATION_SOURCE_ID, {
+          type: "geojson",
+          data: BARRANQUILLA_VEGETATION_GEOJSON,
+        });
+      }
+
+      if (!map.getLayer(LAYER_IDS.vegetation3d)) {
+        map.addLayer(
+          {
+            id: LAYER_IDS.vegetation3d,
+            type: "fill-extrusion",
+            source: VEGETATION_SOURCE_ID,
+            layout: {
+              visibility: showVegetation ? "visible" : "none",
+            },
+            paint: {
+              "fill-extrusion-color": VEGETATION_COLOR_EXPR,
+              "fill-extrusion-height": ["coalesce", ["get", "altura_m"], 5],
+              "fill-extrusion-base": 0,
+              "fill-extrusion-vertical-gradient": true,
+              "fill-extrusion-opacity": 0.78,
+            },
+          },
+          insertBeforeId,
+        );
+      } else {
+        map.setLayoutProperty(
+          LAYER_IDS.vegetation3d,
+          "visibility",
+          showVegetation ? "visible" : "none",
         );
       }
 
@@ -173,10 +267,10 @@ export function Map25D({
               "fill-opacity": [
                 "case",
                 ["==", ["get", "id_zona"], selectedZonaId ?? ""],
-                0.38,
+                0.42,
                 ["==", ["get", "nivel_amenaza"], "alta"],
-                0.24,
-                0.14,
+                0.26,
+                0.15,
               ],
             },
           },
@@ -196,12 +290,12 @@ export function Map25D({
                 "match",
                 ["get", "tipo_amenaza"],
                 "inundacion",
-                "#38bdf8",
+                "#0284c7",
                 "deslizamiento",
-                "#fbbf24",
+                "#d97706",
                 "incendio_forestal",
-                "#f87171",
-                "#94a3b8",
+                "#dc2626",
+                "#64748b",
               ],
               "line-width": [
                 "case",
@@ -223,10 +317,10 @@ export function Map25D({
             source: ZONAS_SOURCE_ID,
             filter: buildZonasFilter(filters, "cauce"),
             paint: {
-              "line-color": "#38bdf8",
-              "line-width": ["interpolate", ["linear"], ["zoom"], 11, 2, 16, 5],
+              "line-color": "#0ea5e9",
+              "line-width": ["interpolate", ["linear"], ["zoom"], 11, 2.2, 16, 5],
               "line-dasharray": [2, 1.5],
-              "line-opacity": 0.9,
+              "line-opacity": 0.92,
             },
           },
           insertBeforeId,
@@ -261,7 +355,7 @@ export function Map25D({
                 "case",
                 ["boolean", ["feature-state", "selected"], false],
                 1.0,
-                0.9,
+                0.92,
               ],
             },
           });
@@ -278,13 +372,12 @@ export function Map25D({
               ["==", ["get", "sin_visita_tecnica"], true],
             ],
             paint: {
-              "line-color": "#fbbf24",
+              "line-color": "#eab308",
               "line-width": 2.5,
             },
           });
         }
       } else {
-        // Garantía Ley 1581: remover capas/fuente de predios si se cambia a 'consulta'
         if (map.getLayer(LAYER_IDS.inmuebles2026Highlight)) {
           map.removeLayer(LAYER_IDS.inmuebles2026Highlight);
         }
@@ -296,7 +389,15 @@ export function Map25D({
         }
       }
     },
-    [activeZonas, activeInmuebles, darkMode, filters, mode, selectedZonaId],
+    [
+      activeZonas,
+      activeInmuebles,
+      darkMode,
+      filters,
+      mode,
+      selectedZonaId,
+      showVegetation,
+    ],
   );
 
   useEffect(() => {
@@ -319,35 +420,37 @@ export function Map25D({
       style: initialStyle,
       center: DEFAULT_CAMERA.center,
       zoom: DEFAULT_CAMERA.zoom,
-      pitch: mode === "consulta" ? 20 : DEFAULT_CAMERA.pitch,
+      pitch: mode === "consulta" ? 32 : DEFAULT_CAMERA.pitch,
       bearing: DEFAULT_CAMERA.bearing,
       minZoom: 11,
       maxZoom: 20,
+      maxTileCacheSize: 250,
+      refreshExpiredTiles: false,
+      fadeDuration: 120,
+      cancelPendingTileRequestsWhileZooming: true,
       canvasContextAttributes: { antialias: true },
     });
 
     mapRef.current = map;
 
-    let styleReady = false;
-    let fallbackApplied = startOffline;
-    const applyOfflineFallback = () => {
-      if (!styleReady && !fallbackApplied && baseStyle === "liberty") {
-        fallbackApplied = true;
-        setIsOfflineFallback(true);
-        map.setStyle(createOfflineBarranquillaStyle(darkMode));
-      }
-    };
-
-    const styleTimeout = window.setTimeout(applyOfflineFallback, 2400);
-
     map.on("style.load", () => {
-      styleReady = true;
-      window.clearTimeout(styleTimeout);
+      setIsStyleLoading(false);
       applyDomainLayers(map);
     });
 
-    map.on("error", () => {
-      if (!styleReady) applyOfflineFallback();
+    map.on("idle", () => {
+      setIsStyleLoading(false);
+    });
+
+    map.on("error", (ev) => {
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        setIsOfflineFallback(true);
+        setIsStyleLoading(false);
+        map.setStyle(createOfflineBarranquillaStyle(darkMode));
+      } else if (ev?.error) {
+        // Sin abortar prematuramente teselas válidas en redes con VPN
+        console.debug("[MapLibre]", ev.error.message || ev.error);
+      }
     });
 
     map.on("rotate", () => {
@@ -388,16 +491,14 @@ export function Map25D({
     resizeObserver.observe(container);
 
     return () => {
-      window.clearTimeout(styleTimeout);
       resizeObserver.disconnect();
       map.remove();
       mapRef.current = null;
     };
-    // Inicialización única del mapa; los cambios de props se sincronizan en efectos dedicados.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Sincronización de estilo base (Vectorial OpenFreeMap vs Satelital Esri)
+  // Cambio de estilo base (Vectorial OpenFreeMap vs Satelital Esri)
   const isFirstStyleRender = useRef(true);
   useEffect(() => {
     if (isFirstStyleRender.current) {
@@ -407,13 +508,14 @@ export function Map25D({
     const map = mapRef.current;
     if (!map) return;
 
+    setIsStyleLoading(true);
     setIsOfflineFallback(false);
     map.setStyle(
       baseStyle === "satellite" ? ESRI_SATELLITE_STYLE : OPENFREEMAP_LIBERTY_STYLE,
     );
   }, [baseStyle]);
 
-  // Sincronización de datos GeoJSON, filtros y modo
+  // Sincronización de datos GeoJSON, filtros, vegetación y modo
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !map.isStyleLoaded()) return;
@@ -437,7 +539,28 @@ export function Map25D({
     }
   }, [applyDomainLayers, filters, mode]);
 
-  // Sincronización en vivo vía feature-state (Simulador Antes vs. Después + Selección)
+  // Vuelo suave de cámara al seleccionar una zona desde tarjetas o alertas
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !selectedZonaId) return;
+    const targetFeat = activeZonas.features.find(
+      (f) =>
+        f.properties.id_zona === selectedZonaId &&
+        f.properties.elemento === "zona",
+    );
+    if (!targetFeat) return;
+    const center = computeFeatureCenter(targetFeat.geometry.coordinates);
+    if (!center) return;
+
+    map.flyTo({
+      center,
+      zoom: Math.max(map.getZoom(), 14.0),
+      pitch: mode === "consulta" ? 38 : DEFAULT_CAMERA.pitch,
+      duration: 650,
+    });
+  }, [selectedZonaId, activeZonas, mode]);
+
+  // Simulación Antes vs. Después vía feature-state
   const prevSimIdsRef = useRef<string[]>([]);
   const prevSelectedIdRef = useRef<string | null>(null);
 
@@ -489,7 +612,7 @@ export function Map25D({
     mapRef.current?.easeTo({
       center: DEFAULT_CAMERA.center,
       zoom: DEFAULT_CAMERA.zoom,
-      pitch: mode === "consulta" ? 20 : DEFAULT_CAMERA.pitch,
+      pitch: mode === "consulta" ? 32 : DEFAULT_CAMERA.pitch,
       bearing: DEFAULT_CAMERA.bearing,
       duration: 500,
     });
@@ -497,20 +620,26 @@ export function Map25D({
 
   return (
     <div
-      className={`relative w-full overflow-hidden rounded-2xl border border-slate-800 bg-slate-950 ${className}`}
+      className={`relative w-full overflow-hidden rounded-2xl border border-navy-100 bg-[#eef3eb] shadow-sm ${className}`}
       style={{ height }}
     >
+      {isStyleLoading && (
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-20">
+          <md-linear-progress indeterminate />
+        </div>
+      )}
+
       <div ref={containerRef} className="h-full w-full" />
 
-      {/* Controles 2.5D táctiles (>=44px en móvil, adaptados de VíaQuilla sin semáforos) */}
+      {/* Controles 2.5D limpios Material / Alcaldía */}
       <aside className="pointer-events-auto absolute right-3 top-3 z-10 flex flex-col items-center gap-2">
-        <div className="flex flex-col overflow-hidden rounded-xl border border-slate-700/80 bg-slate-900/90 shadow-lg backdrop-blur-md">
+        <div className="flex flex-col overflow-hidden rounded-xl border border-navy-100 bg-white/95 shadow-md backdrop-blur-md">
           <button
             type="button"
             onClick={() => mapRef.current?.zoomIn({ duration: 250 })}
             title="Acercar"
             aria-label="Acercar mapa"
-            className="flex min-h-[44px] min-w-[44px] items-center justify-center text-base font-bold text-slate-100 transition hover:bg-slate-800 sm:min-h-[36px] sm:min-w-[36px]"
+            className="flex min-h-[44px] min-w-[44px] items-center justify-center text-base font-bold text-navy-600 transition hover:bg-navy-50 sm:min-h-[36px] sm:min-w-[36px]"
           >
             +
           </button>
@@ -519,13 +648,13 @@ export function Map25D({
             onClick={() => mapRef.current?.zoomOut({ duration: 250 })}
             title="Alejar"
             aria-label="Alejar mapa"
-            className="flex min-h-[44px] min-w-[44px] items-center justify-center border-t border-slate-800 text-base font-bold text-slate-100 transition hover:bg-slate-800 sm:min-h-[36px] sm:min-w-[36px]"
+            className="flex min-h-[44px] min-w-[44px] items-center justify-center border-t border-navy-100 text-base font-bold text-navy-600 transition hover:bg-navy-50 sm:min-h-[36px] sm:min-w-[36px]"
           >
             −
           </button>
         </div>
 
-        <div className="flex flex-col overflow-hidden rounded-xl border border-slate-700/80 bg-slate-900/90 shadow-lg backdrop-blur-md">
+        <div className="flex flex-col overflow-hidden rounded-xl border border-navy-100 bg-white/95 shadow-md backdrop-blur-md">
           <button
             type="button"
             onClick={() => {
@@ -534,7 +663,7 @@ export function Map25D({
             }}
             title="Inclinar vista 2.5D"
             aria-label="Inclinar vista 2.5D"
-            className="flex min-h-[44px] min-w-[44px] items-center justify-center text-xs font-semibold text-slate-200 transition hover:bg-slate-800 sm:min-h-[34px] sm:min-w-[36px]"
+            className="flex min-h-[44px] min-w-[44px] items-center justify-center text-xs font-bold text-navy-600 transition hover:bg-navy-50 sm:min-h-[34px] sm:min-w-[36px]"
           >
             3D
           </button>
@@ -546,7 +675,7 @@ export function Map25D({
             }}
             title="Aplanar vista 2D"
             aria-label="Aplanar vista 2D"
-            className="flex min-h-[44px] min-w-[44px] items-center justify-center border-t border-slate-800 text-xs font-semibold text-slate-200 transition hover:bg-slate-800 sm:min-h-[34px] sm:min-w-[36px]"
+            className="flex min-h-[44px] min-w-[44px] items-center justify-center border-t border-navy-100 text-xs font-bold text-navy-600 transition hover:bg-navy-50 sm:min-h-[34px] sm:min-w-[36px]"
           >
             2D
           </button>
@@ -557,7 +686,7 @@ export function Map25D({
           onClick={handleResetCamera}
           title="Restablecer Norte y vista"
           aria-label="Restablecer Norte y vista"
-          className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full border border-slate-700/80 bg-slate-900/90 shadow-lg backdrop-blur-md transition hover:bg-slate-800 sm:min-h-[40px] sm:min-w-[40px]"
+          className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full border border-navy-100 bg-white/95 shadow-md backdrop-blur-md transition hover:bg-navy-50 sm:min-h-[40px] sm:min-w-[40px]"
         >
           <svg
             ref={compassNeedleRef}
@@ -566,8 +695,8 @@ export function Map25D({
             fill="none"
           >
             <polygon points="12,3 15,12 12,10.5 9,12" fill="#ef4444" />
-            <polygon points="12,21 15,12 12,13.5 9,12" fill="#e2e8f0" />
-            <circle cx="12" cy="12" r="1.5" fill="#0f172a" />
+            <polygon points="12,21 15,12 12,13.5 9,12" fill="#142334" />
+            <circle cx="12" cy="12" r="1.5" fill="#ffffff" />
           </svg>
         </button>
       </aside>
@@ -576,6 +705,8 @@ export function Map25D({
         mode={mode}
         baseStyle={baseStyle}
         onChangeBaseStyle={setBaseStyle}
+        showVegetation={showVegetation}
+        onToggleVegetation={() => setShowVegetation((prev) => !prev)}
         isOfflineFallback={isOfflineFallback}
       />
     </div>

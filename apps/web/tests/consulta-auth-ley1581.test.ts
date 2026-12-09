@@ -23,6 +23,9 @@ describe("HU-08 Auth RBAC, Router & Ley 1581 Public Portal", () => {
   it("normaliza rutas limpias del shell SPA", () => {
     assert.equal(normalizePathname("/"), "/");
     assert.equal(normalizePathname("/consulta/"), "/consulta");
+    assert.equal(normalizePathname("/zonas"), "/zonas");
+    assert.equal(normalizePathname("/guia"), "/guia");
+    assert.equal(normalizePathname("/ficha"), "/ficha");
     assert.equal(normalizePathname("/login?next=/gestion"), "/login");
     assert.equal(normalizePathname("/gestion"), "/gestion");
     assert.equal(normalizePathname("/campo"), "/campo");
@@ -195,8 +198,20 @@ describe("HU-08 Auth RBAC, Router & Ley 1581 Public Portal", () => {
       assert.ok(calledUrls.includes(`GET /api/public/ficha/${mixedCode}`));
       assert.ok(calledUrls.includes(`PATCH /api/public/ficha/${mixedCode}/preferences`));
 
-      const alerts = await fetchActivePublicAlerts();
-      assert.deepEqual(alerts, []);
+      const alertsOk = await fetchActivePublicAlerts();
+      assert.deepEqual(alertsOk, { alerts: [], status: "ok" });
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+
+    // Verifica distinción explícita cuando /api/public/alerts no responde
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ error: "Not found" }), {
+        status: 404,
+      })) as typeof fetch;
+    try {
+      const alertsDown = await fetchActivePublicAlerts();
+      assert.deepEqual(alertsDown, { alerts: [], status: "unavailable" });
     } finally {
       globalThis.fetch = originalFetch;
     }

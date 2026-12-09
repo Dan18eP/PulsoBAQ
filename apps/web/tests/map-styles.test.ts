@@ -8,8 +8,9 @@ import {
   getRiskLevelFromScore,
   RISK_COLORS,
 } from "../src/components/map/styles.ts";
+import { BARRANQUILLA_VEGETATION_GEOJSON } from "../src/components/map/vegetationGeoJson.ts";
 
-describe("Map25D styles & filters", () => {
+describe("Map25D styles, filters & 2.5D vegetation", () => {
   it("clasifica correctamente los rangos oficiales 0-100", () => {
     assert.equal(getRiskLevelFromScore(0), "BAJO");
     assert.equal(getRiskLevelFromScore(39), "BAJO");
@@ -59,5 +60,14 @@ describe("Map25D styles & filters", () => {
     assert.equal(darkStyle.version, 8);
     assert.ok(darkStyle.sources["offline-magdalena"]);
     assert.equal(darkStyle.layers.length, 2);
+  });
+
+  it("incluye cobertura vegetal 2.5D válida para evitar zonas blancas planas", () => {
+    assert.equal(BARRANQUILLA_VEGETATION_GEOJSON.type, "FeatureCollection");
+    assert.ok(BARRANQUILLA_VEGETATION_GEOJSON.features.length >= 10);
+    for (const feat of BARRANQUILLA_VEGETATION_GEOJSON.features) {
+      assert.equal(feat.geometry.type, "Polygon");
+      assert.ok(feat.properties.altura_m > 0);
+    }
   });
 });

@@ -1,14 +1,14 @@
 import type { ReactNode } from "react";
-import { signOut, useSession, type AppRole } from "../../lib/auth-client";
 import { extractUserRole } from "../../features/auth/authHelpers";
-import { BottomNav, type ConsultaSectionId } from "./BottomNav";
+import { signOut, useSession, type AppRole } from "../../lib/auth-client";
+import { PulsoBrand } from "../ui/PulsoBrand";
+import { PulsoIcon, type PulsoIconName } from "../ui/PulsoIcon";
+import { BottomNav } from "./BottomNav";
 import type { AppRoutePath } from "./navigation";
 
 interface AppShellProps {
   pathname: AppRoutePath;
-  activeSection?: ConsultaSectionId;
   onNavigate: (to: string) => void;
-  onSelectSection?: (section: ConsultaSectionId) => void;
   children: ReactNode;
 }
 
@@ -17,17 +17,42 @@ const ROLE_BADGE_LABELS: Record<AppRole, string> = {
   funcionario_campo: "Funcionario de Campo",
 };
 
-export function AppShell({
-  pathname,
-  activeSection,
-  onNavigate,
-  onSelectSection,
-  children,
-}: AppShellProps) {
+const PUBLIC_NAV_ITEMS: Array<{
+  path: AppRoutePath;
+  match: AppRoutePath[];
+  label: string;
+  icon: PulsoIconName;
+}> = [
+  {
+    path: "/consulta",
+    match: ["/", "/consulta"],
+    label: "Mapa 2.5D",
+    icon: "mapPin",
+  },
+  {
+    path: "/zonas",
+    match: ["/zonas"],
+    label: "Zonas y Barrios",
+    icon: "grid",
+  },
+  {
+    path: "/guia",
+    match: ["/guia"],
+    label: "Qué Hacer",
+    icon: "shield",
+  },
+  {
+    path: "/ficha",
+    match: ["/ficha"],
+    label: "Mi Ficha",
+    icon: "idCard",
+  },
+];
+
+export function AppShell({ pathname, onNavigate, children }: AppShellProps) {
   const { data: sessionData, isPending } = useSession();
   const user = sessionData?.user ?? null;
   const userRole = extractUserRole(user);
-  const isPublic = pathname === "/" || pathname === "/consulta";
 
   const handleSignOut = async () => {
     try {
@@ -38,133 +63,143 @@ export function AppShell({
   };
 
   return (
-    <div className="flex min-h-dvh flex-col bg-slate-950 text-slate-100">
-      <header className="no-print sticky top-0 z-30 border-b border-slate-800/90 bg-slate-950/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-3 py-2.5 sm:px-6">
-          <button
-            type="button"
-            onClick={() => onNavigate("/consulta")}
-            className="flex min-h-[44px] items-center gap-2.5 rounded-xl px-1.5 text-left transition hover:bg-slate-900"
-          >
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-emerald-500/40 bg-emerald-500/15 text-sm font-black tracking-tight text-emerald-300">
-              PBQ
-            </span>
-            <div className="leading-tight">
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-bold tracking-tight text-white sm:text-base">
-                  Pulso Barranquilla Previene
-                </span>
-                <span className="hidden rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-emerald-300 sm:inline-block">
-                  Ley 1581 · Ley 1523
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-400">
-                {isPublic
-                  ? "Portal Ciudadano Público · Datos agregados sin PII"
-                  : pathname === "/gestion"
-                    ? "Centro de Gestión del Riesgo · Rol institucional"
-                    : pathname === "/campo"
-                      ? "Operación en Terreno · Visitas técnicas"
-                      : "Acceso institucional RBAC"}
-              </p>
-            </div>
-          </button>
+    <div className="flex min-h-dvh flex-col text-navy-600">
+      {/* Cabecera Institucional Alcaldía de Barranquilla */}
+      <header className="no-print sticky top-0 z-30">
+        {/* Franja tricolor bandera de Barranquilla */}
+        <div className="flex h-1 w-full" aria-hidden="true">
+          <span className="flex-1 bg-red-500" />
+          <span className="flex-1 bg-yellow-400" />
+          <span className="flex-1 bg-green-500" />
+        </div>
 
-          {/* Navegación principal escritorio */}
-          <nav
-            aria-label="Navegación principal"
-            className="hidden items-center gap-1.5 md:flex"
-          >
+        <div className="border-b border-navy-100 bg-white/95 backdrop-blur-md">
+          <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
+            {/* Logo dinámico PulsoBQ */}
             <button
               type="button"
               onClick={() => onNavigate("/consulta")}
-              className={`min-h-[40px] rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
-                isPublic
-                  ? "bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/40"
-                  : "text-slate-300 hover:bg-slate-900 hover:text-white"
-              }`}
+              className="flex min-h-[44px] shrink-0 items-center gap-2.5 rounded-xl px-1.5 text-left transition hover:bg-navy-50"
             >
-              Portal Ciudadano
+              <PulsoBrand variant="symbol" livePulse />
+              <div className="leading-tight">
+                <span className="block font-display text-base font-bold text-navy-600 sm:text-lg">
+                  Pulso<span className="text-green-600">BQ</span>
+                </span>
+                <span className="hidden text-[11px] text-ink-soft sm:block">
+                  Alcaldía de Barranquilla · Prevención del Riesgo
+                </span>
+              </div>
             </button>
 
-            {userRole === "gestor_riesgo" && (
-              <button
-                type="button"
-                onClick={() => onNavigate("/gestion")}
-                className={`min-h-[40px] rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
-                  pathname === "/gestion"
-                    ? "bg-sky-500/15 text-sky-300 ring-1 ring-sky-500/40"
-                    : "text-slate-300 hover:bg-slate-900 hover:text-white"
-                }`}
-              >
-                Centro /gestion
-              </button>
-            )}
+            {/* Vistas separadas seleccionables directamente desde el Header */}
+            <nav
+              aria-label="Vistas principales"
+              className="hidden items-center gap-1 lg:flex"
+            >
+              {PUBLIC_NAV_ITEMS.map((item) => {
+                const active = item.match.includes(pathname);
+                return (
+                  <button
+                    key={item.path}
+                    type="button"
+                    onClick={() => onNavigate(item.path)}
+                    className={`inline-flex min-h-[40px] shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+                      active
+                        ? "bg-navy-600 text-white shadow-sm"
+                        : "text-ink-soft hover:bg-navy-50 hover:text-navy-600"
+                    }`}
+                  >
+                    <PulsoIcon
+                      name={item.icon}
+                      className={`h-4 w-4 ${active ? "text-yellow-400" : "text-navy-400"}`}
+                    />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
 
-            {(userRole === "funcionario_campo" || userRole === "gestor_riesgo") && (
-              <button
-                type="button"
-                onClick={() => onNavigate("/campo")}
-                className={`min-h-[40px] rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
-                  pathname === "/campo"
-                    ? "bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/40"
-                    : "text-slate-300 hover:bg-slate-900 hover:text-white"
-                }`}
-              >
-                Terreno /campo
-              </button>
-            )}
-          </nav>
-
-          {/* Estado de sesión better-auth */}
-          <div className="flex items-center gap-2">
-            {isPending ? (
-              <span className="rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-[11px] text-slate-400">
-                Sesión...
-              </span>
-            ) : user ? (
-              <div className="flex items-center gap-2">
-                <div className="hidden text-right sm:block">
-                  <p className="max-w-[160px] truncate text-xs font-semibold text-slate-100">
-                    {user.name || user.email}
-                  </p>
-                  <p className="text-[10px] font-medium text-emerald-300">
-                    {userRole ? ROLE_BADGE_LABELS[userRole] : "Autenticado"}
-                  </p>
-                </div>
+              {userRole === "gestor_riesgo" && (
                 <button
                   type="button"
-                  onClick={handleSignOut}
-                  className="min-h-[44px] rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-rose-500/50 hover:bg-rose-500/10 hover:text-rose-200 sm:min-h-[38px]"
+                  onClick={() => onNavigate("/gestion")}
+                  className={`inline-flex min-h-[40px] shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+                    pathname === "/gestion"
+                      ? "bg-green-600 text-white shadow-sm"
+                      : "text-green-700 hover:bg-green-50"
+                  }`}
                 >
-                  Salir
+                  <PulsoIcon name="layers" className="h-4 w-4" />
+                  <span>Gestión</span>
                 </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => onNavigate("/login")}
-                className={`min-h-[44px] rounded-xl px-3.5 py-2 text-xs font-semibold transition sm:min-h-[38px] ${
-                  pathname === "/login"
-                    ? "bg-sky-500 text-slate-950"
-                    : "border border-slate-700 bg-slate-900 text-slate-100 hover:border-sky-500/50 hover:bg-slate-800"
-                }`}
-              >
-                Acceso Funcionarios
-              </button>
-            )}
+              )}
+
+              {(userRole === "funcionario_campo" || userRole === "gestor_riesgo") && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate("/campo")}
+                  className={`inline-flex min-h-[40px] shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+                    pathname === "/campo"
+                      ? "bg-green-600 text-white shadow-sm"
+                      : "text-green-700 hover:bg-green-50"
+                  }`}
+                >
+                  <PulsoIcon name="building" className="h-4 w-4" />
+                  <span>Campo</span>
+                </button>
+              )}
+            </nav>
+
+            {/* Control de sesión limpio (cero recorte/desborde en botones) */}
+            <div className="flex shrink-0 items-center gap-2">
+              {isPending ? (
+                <span className="rounded-full bg-navy-50 px-3 py-1.5 text-xs font-medium text-ink-soft">
+                  Verificando...
+                </span>
+              ) : user ? (
+                <div className="flex items-center gap-2.5">
+                  <div className="hidden text-right sm:block">
+                    <p className="max-w-[150px] truncate text-xs font-semibold text-navy-600">
+                      {user.name || user.email}
+                    </p>
+                    <p className="text-[11px] font-medium text-green-600">
+                      {userRole ? ROLE_BADGE_LABELS[userRole] : "Autenticado"}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleSignOut}
+                    className="btn-pulso btn-pulso-outline"
+                  >
+                    <PulsoIcon name="logout" className="h-4 w-4 text-red-500" />
+                    <span>Salir</span>
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onNavigate("/login")}
+                  className={`btn-pulso ${
+                    pathname === "/login"
+                      ? "btn-pulso-primary"
+                      : "btn-pulso-tonal"
+                  }`}
+                >
+                  <PulsoIcon name="users" className="h-4 w-4" />
+                  <span>Funcionarios</span>
+                </button>
+              )}
+            </div>
           </div>
         </div>
       </header>
 
-      <main className="pb-safe-nav flex-1 md:pb-6">{children}</main>
+      <main className="pb-safe-nav flex-1 lg:pb-8">{children}</main>
 
       <BottomNav
         pathname={pathname}
-        activeSection={activeSection}
         userRole={userRole}
         onNavigate={onNavigate}
-        onSelectSection={onSelectSection}
       />
     </div>
   );

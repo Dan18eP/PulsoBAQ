@@ -1,34 +1,54 @@
 import { useEffect, useMemo, useState } from "react";
-import { Map25D, type TipoAmenaza, type ZonaAmenazaProperties } from "../../components/map";
+import {
+  Map25D,
+  type TipoAmenaza,
+  type ZonaAmenazaProperties,
+} from "../../components/map";
+import { PulsoBrand } from "../../components/ui/PulsoBrand";
+import { PulsoIcon } from "../../components/ui/PulsoIcon";
 import { ActiveAlertsBanner } from "./components/ActiveAlertsBanner";
 import { FichaControladaCard } from "./components/FichaControladaCard";
 import { PreventionGuidePanel } from "./components/PreventionGuidePanel";
 import { ZoneAggregateCards } from "./components/ZoneAggregateCards";
-import { fetchActivePublicAlerts, fetchPublicSummary } from "./consultaApi";
-import type {
-  PublicOpenRainAlert,
-  PublicSummaryResponse,
-  PublicZoneAggregate,
-} from "./types";
+import {
+  fetchActivePublicAlerts,
+  fetchPublicSummary,
+  type PublicAlertsFetchResult,
+} from "./consultaApi";
+import type { PublicSummaryResponse, PublicZoneAggregate } from "./types";
 import {
   filterPublicZones,
   VERIFIED_PUBLIC_SUMMARY,
 } from "./verifiedPublicData";
 import { VERIFIED_ZONAS_GEOJSON } from "./verifiedZonasGeoJson";
 
+export type PublicPortalView = "mapa" | "zonas" | "guia" | "ficha";
+
 interface ConsultaPageProps {
+  view: PublicPortalView;
   initialFichaCode?: string;
+  selectedZonaId: string | null;
+  onSelectZonaId: (idZona: string | null) => void;
+  onNavigate: (to: string) => void;
 }
 
-export function ConsultaPage({ initialFichaCode = "" }: ConsultaPageProps) {
+export function ConsultaPage({
+  view,
+  initialFichaCode = "",
+  selectedZonaId,
+  onSelectZonaId,
+  onNavigate,
+}: ConsultaPageProps) {
   const [summary, setSummary] = useState<PublicSummaryResponse>(
     VERIFIED_PUBLIC_SUMMARY,
   );
-  const [activeAlerts, setActiveAlerts] = useState<PublicOpenRainAlert[]>([]);
+  const [alertsResult, setAlertsResult] = useState<PublicAlertsFetchResult>({
+    alerts: [],
+    status: "ok",
+  });
   const [isLiveApi, setIsLiveApi] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedThreat, setSelectedThreat] = useState<string>("todas");
-  const [selectedZonaId, setSelectedZonaId] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -37,7 +57,7 @@ export function ConsultaPage({ initialFichaCode = "" }: ConsultaPageProps) {
         if (!active) return;
         setSummary(summaryRes.summary);
         setIsLiveApi(summaryRes.isLiveApi);
-        setActiveAlerts(alertsRes);
+        setAlertsResult(alertsRes);
       },
     );
     return () => {
@@ -55,7 +75,6 @@ export function ConsultaPage({ initialFichaCode = "" }: ConsultaPageProps) {
     [summary.zonas, selectedZonaId],
   );
 
-  // Enriquecemos las propiedades agregadas del GeoJSON zonal (cero predios / cero PII)
   const enrichedZonasGeoJson = useMemo(() => {
     const byId = new Map(summary.zonas.map((z) => [z.id_zona, z]));
     return {
@@ -87,218 +106,249 @@ export function ConsultaPage({ initialFichaCode = "" }: ConsultaPageProps) {
 
   const handleMapSelectZona = (zonaProps: ZonaAmenazaProperties) => {
     if (zonaProps.id_zona) {
-      setSelectedZonaId(zonaProps.id_zona);
+      onSelectZonaId(zonaProps.id_zona);
     }
   };
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5 px-3 py-4 sm:px-6 sm:py-6">
-      {/* Encabezado y KPIs agregados sin PII */}
-      <section className="rounded-2xl border border-slate-800 bg-slate-900/85 p-4 shadow-lg sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
-              Protección Ley 1581 · Cero Datos de Hogares
+    <div className="mx-auto max-w-7xl space-y-5 px-4 py-5 sm:px-6 sm:py-6">
+      {/* Tarjeta institucional 100% color plano Navy (#142334), sin degradados */}
+      <section className="rounded-2xl bg-navy-600 p-5 text-white shadow-sm sm:p-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <span className="mb-3 flex h-1.5 w-20 overflow-hidden rounded-full" aria-hidden="true">
+              <span className="flex-1 bg-red-500" />
+              <span className="flex-1 bg-yellow-400" />
+              <span className="flex-1 bg-green-500" />
             </span>
-            <span className="rounded-full border border-slate-700 bg-slate-950 px-2.5 py-0.5 text-[11px] text-slate-300">
-              {isLiveApi
-                ? "Conectado a /api/public/summary"
-                : "Dataset Oficial Auditado (14 zonas)"}
-            </span>
-          </div>
-          <a
-            href="#seccion-ficha"
-            className="inline-flex min-h-[40px] items-center rounded-xl border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-bold text-sky-300 transition hover:bg-sky-500/25"
-          >
-            Tengo un código de Ficha Familiar →
-          </a>
-        </div>
-
-        <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-          <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-3">
-            <span className="text-[11px] text-slate-400">
-              Zonas Monitoreadas
-            </span>
-            <p className="mt-0.5 text-xl font-black text-white">
-              {summary.totales.zonas}
+            <h1 className="font-display text-2xl font-bold sm:text-3xl">
+              Portal Ciudadano de Prevención
+            </h1>
+            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-navy-100 sm:text-sm">
+              Consulta el mapa 2.5D de amenazas por barrio, qué hacer ante
+              lluvias o emergencias y tu ficha familiar bajo protección{" "}
+              <strong>Ley 1581 de 2012</strong>.
             </p>
-            <span className="text-[10px] text-slate-400">
-              7 inundación · 5 ladera · 2 vegetal
-            </span>
           </div>
 
-          <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-3">
-            <span className="text-[11px] text-slate-400">
-              Viviendas Evaluadas
-            </span>
-            <p className="mt-0.5 text-xl font-black text-white">
-              {summary.totales.inmuebles}
-            </p>
-            <span className="text-[10px] text-slate-400">
-              Agregado territorial sin coordenadas
-            </span>
-          </div>
-
-          <div className="rounded-xl border border-rose-500/25 bg-rose-500/10 p-3">
-            <span className="text-[11px] text-rose-200">
-              Riesgo Crítico Zonal
-            </span>
-            <p className="mt-0.5 text-xl font-black text-rose-300">
-              {summary.totales.criticos}
-            </p>
-            <span className="text-[10px] text-rose-200/80">
-              Prioridad inmediata de prevención
-            </span>
-          </div>
-
-          <div className="rounded-xl border border-orange-500/25 bg-orange-500/10 p-3">
-            <span className="text-[11px] text-orange-200">
-              Riesgo Alto Zonal
-            </span>
-            <p className="mt-0.5 text-xl font-black text-orange-300">
-              {summary.totales.altos}
-            </p>
-            <span className="text-[10px] text-orange-200/80">
-              Mitigación y vigilancia activa
+          <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
+            <img
+              src="/brand/alcaldia-barranquilla-blanco.png"
+              alt="Alcaldía de Barranquilla"
+              className="hidden h-9 w-auto object-contain opacity-95 sm:block"
+            />
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[11px] font-semibold text-yellow-300">
+              {isLiveApi ? "Conectado a API Distrital" : "Dataset Oficial 14 Zonas"}
             </span>
           </div>
         </div>
       </section>
 
-      {/* Alertas vigentes por lluvia sobre umbral (estado vacío si no hay vigentes) */}
+      {/* Estado de alertas vigentes (distingue ok vacío vs unavailable) */}
       <ActiveAlertsBanner
-        alerts={activeAlerts}
-        onSelectZone={(idZona) => setSelectedZonaId(idZona)}
+        alertsResult={alertsResult}
+        onSelectZone={(idZona) => {
+          onSelectZonaId(idZona);
+          onNavigate("/consulta");
+        }}
       />
 
-      {/* Mapa 2.5D Zonal (mode="consulta" -> omite estrictamente predios individuales) + Panel/Sheet */}
-      <section
-        id="seccion-mapa"
-        className="grid gap-4 lg:grid-cols-[1fr_340px]"
-      >
-        <div className="relative h-[400px] sm:h-[470px]">
-          <Map25D
-            mode="consulta"
-            zonasGeoJson={enrichedZonasGeoJson}
-            filters={mapFilters}
-            selectedZonaId={selectedZonaId}
-            onSelectZona={handleMapSelectZona}
-            height="100%"
-          />
-        </div>
+      {/* Vista 1: Mapa 2.5D + Vegetación + Inspector Zonal */}
+      {view === "mapa" && (
+        <div className="animate-gentle-enter space-y-5">
+          <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="card-alcaldia p-4">
+              <p className="text-xs font-medium text-ink-soft">
+                Zonas Monitoreadas
+              </p>
+              <p className="mt-1 font-display text-3xl font-bold text-navy-600">
+                {summary.totales.zonas}
+              </p>
+              <p className="mt-1 text-[11px] font-medium text-green-700">
+                7 inundación · 5 ladera · 2 vegetal
+              </p>
+            </div>
 
-        {/* Detalle agregado de zona seleccionada (Bottom card en móvil / lateral en desktop) */}
-        <aside className="flex flex-col justify-between rounded-2xl border border-slate-800 bg-slate-900/90 p-4">
-          {selectedZoneDetail ? (
-            <div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="rounded-lg bg-emerald-500/20 px-2.5 py-1 font-mono text-xs font-bold text-emerald-300">
-                  {selectedZoneDetail.id_zona}
-                </span>
+            <div className="card-alcaldia p-4">
+              <p className="text-xs font-medium text-ink-soft">
+                Viviendas Evaluadas (Agregado)
+              </p>
+              <p className="mt-1 font-display text-3xl font-bold text-navy-600">
+                {summary.totales.inmuebles}
+              </p>
+              <p className="mt-1 text-[11px] text-ink-soft">
+                Cero datos personales ni coordenadas prediales
+              </p>
+            </div>
+
+            <div className="card-alcaldia p-4">
+              <p className="text-xs font-medium text-ink-soft">
+                Prioridad Crítica Zonal
+              </p>
+              <p className="mt-1 font-display text-3xl font-bold text-red-600">
+                {summary.totales.criticos}
+              </p>
+              <p className="mt-1 text-[11px] text-ink-soft">
+                +{summary.totales.altos} en nivel alto bajo vigilancia
+              </p>
+            </div>
+          </section>
+
+          <section
+            id="seccion-mapa"
+            className="grid gap-4 lg:grid-cols-[1fr_340px]"
+          >
+            <div className="relative h-[430px] sm:h-[500px]">
+              <Map25D
+                mode="consulta"
+                zonasGeoJson={enrichedZonasGeoJson}
+                filters={mapFilters}
+                selectedZonaId={selectedZonaId}
+                onSelectZona={handleMapSelectZona}
+                height="100%"
+              />
+            </div>
+
+            <aside className="card-alcaldia flex flex-col justify-between p-5">
+              {selectedZoneDetail ? (
+                <div className="animate-gentle-enter">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="rounded-lg bg-navy-600 px-2.5 py-1 font-mono text-xs font-bold text-yellow-400">
+                      {selectedZoneDetail.id_zona}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onSelectZonaId(null)}
+                      className="text-xs font-semibold text-ink-soft hover:text-navy-600"
+                    >
+                      Limpiar
+                    </button>
+                  </div>
+
+                  <h3 className="mt-2.5 font-display text-lg font-bold text-navy-600">
+                    {selectedZoneDetail.nombre_zona}
+                  </h3>
+                  <p className="mt-1 text-xs text-ink-soft">
+                    {selectedZoneDetail.localidad} · Barrios:{" "}
+                    <strong className="text-navy-600">
+                      {selectedZoneDetail.barrios.join(", ")}
+                    </strong>
+                  </p>
+
+                  <div className="mt-4 grid grid-cols-2 gap-2 text-xs">
+                    <div className="rounded-xl border border-navy-100 bg-[#f8f9fa] p-3">
+                      <span className="block text-[10px] text-ink-muted">
+                        Viviendas en zona
+                      </span>
+                      <strong className="font-display text-lg text-navy-600">
+                        {selectedZoneDetail.total_inmuebles}
+                      </strong>
+                    </div>
+                    <div className="rounded-xl border border-navy-100 bg-[#f8f9fa] p-3">
+                      <span className="block text-[10px] text-ink-muted">
+                        Umbral lluvia
+                      </span>
+                      <strong className="font-display text-lg text-green-700">
+                        {selectedZoneDetail.umbral_lluvia_mm_h !== null
+                          ? `${selectedZoneDetail.umbral_lluvia_mm_h} mm/h`
+                          : "Temp. seca"}
+                      </strong>
+                    </div>
+                  </div>
+
+                  <div className="mt-3 space-y-1.5 rounded-xl border border-navy-100 bg-[#f8f9fa] p-3 text-xs">
+                    <p className="font-semibold text-navy-600">
+                      Distribución agregada:
+                    </p>
+                    <div className="flex justify-between text-red-700">
+                      <span>Crítico (85–100):</span>
+                      <strong>
+                        {selectedZoneDetail.conteos_por_nivel.CRITICO}
+                      </strong>
+                    </div>
+                    <div className="flex justify-between text-orange-700">
+                      <span>Alto (70–84):</span>
+                      <strong>
+                        {selectedZoneDetail.conteos_por_nivel.ALTO}
+                      </strong>
+                    </div>
+                    <div className="flex justify-between text-yellow-700">
+                      <span>Moderado (40–69):</span>
+                      <strong>
+                        {selectedZoneDetail.conteos_por_nivel.MODERADO}
+                      </strong>
+                    </div>
+                    <div className="flex justify-between text-green-700">
+                      <span>Bajo (0–39):</span>
+                      <strong>
+                        {selectedZoneDetail.conteos_por_nivel.BAJO}
+                      </strong>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div>
+                  <div className="flex items-center gap-2.5">
+                    <PulsoBrand variant="symbol" livePulse />
+                    <span className="badge-clean bg-green-50 text-green-700">
+                      Mapa 2.5D Interactivo
+                    </span>
+                  </div>
+                  <h3 className="mt-3 font-display text-lg font-bold text-navy-600">
+                    Selecciona una zona o barrio
+                  </h3>
+                  <p className="mt-1.5 text-xs leading-relaxed text-ink-soft">
+                    Toca cualquier polígono de inundación, deslizamiento o
+                    cobertura vegetal en el mapa 2.5D para revisar el resumen
+                    agregado de tu sector y su umbral de lluvia.
+                  </p>
+                </div>
+              )}
+
+              <div className="mt-4 space-y-2.5">
                 <button
                   type="button"
-                  onClick={() => setSelectedZonaId(null)}
-                  className="min-h-[36px] rounded-lg px-2.5 text-xs text-slate-400 hover:bg-slate-800 hover:text-white"
+                  onClick={() => onNavigate("/zonas")}
+                  className="btn-pulso btn-pulso-outline w-full"
                 >
-                  Limpiar selección
+                  <PulsoIcon name="grid" className="h-4 w-4 text-navy-600" />
+                  <span>Ver 14 Zonas y Barrios</span>
                 </button>
-              </div>
 
-              <h3 className="mt-2.5 text-base font-bold text-white">
-                {selectedZoneDetail.nombre_zona}
-              </h3>
-              <p className="mt-1 text-xs text-slate-300">
-                {selectedZoneDetail.localidad} · Barrios:{" "}
-                <strong>{selectedZoneDetail.barrios.join(", ")}</strong>
-              </p>
-
-              <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
-                <div className="rounded-xl border border-slate-800 bg-slate-950 p-2.5">
-                  <span className="block text-[10px] text-slate-400">
-                    Viviendas en la zona
-                  </span>
-                  <strong className="text-base text-white">
-                    {selectedZoneDetail.total_inmuebles}
-                  </strong>
-                </div>
-                <div className="rounded-xl border border-slate-800 bg-slate-950 p-2.5">
-                  <span className="block text-[10px] text-slate-400">
-                    Umbral lluvia
-                  </span>
-                  <strong className="text-base text-sky-300">
-                    {selectedZoneDetail.umbral_lluvia_mm_h !== null
-                      ? `${selectedZoneDetail.umbral_lluvia_mm_h} mm/h`
-                      : "Temporada seca"}
-                  </strong>
+                <div className="rounded-xl border border-green-200 bg-green-50/70 p-3 text-[11px] leading-relaxed text-navy-600">
+                  <strong className="text-green-700">Garantía Ley 1581:</strong>{" "}
+                  En el mapa público nunca se muestran predios individuales,
+                  grupos SISBÉN ni teléfonos.
                 </div>
               </div>
+            </aside>
+          </section>
+        </div>
+      )}
 
-              <div className="mt-3 space-y-1.5 rounded-xl border border-slate-800 bg-slate-950 p-3 text-xs">
-                <p className="font-semibold text-slate-200">
-                  Resumen por nivel de riesgo:
-                </p>
-                <div className="flex justify-between text-rose-300">
-                  <span>Crítico (85–100):</span>
-                  <strong>
-                    {selectedZoneDetail.conteos_por_nivel.CRITICO}
-                  </strong>
-                </div>
-                <div className="flex justify-between text-orange-300">
-                  <span>Alto (70–84):</span>
-                  <strong>{selectedZoneDetail.conteos_por_nivel.ALTO}</strong>
-                </div>
-                <div className="flex justify-between text-yellow-200">
-                  <span>Moderado (40–69):</span>
-                  <strong>
-                    {selectedZoneDetail.conteos_por_nivel.MODERADO}
-                  </strong>
-                </div>
-                <div className="flex justify-between text-emerald-300">
-                  <span>Bajo (0–39):</span>
-                  <strong>{selectedZoneDetail.conteos_por_nivel.BAJO}</strong>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div>
-              <span className="rounded-full bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-300">
-                Mapa Zonal 2.5D Interactivo
-              </span>
-              <h3 className="mt-3 text-base font-bold text-white">
-                Selecciona un polígono o tarjeta de zona
-              </h3>
-              <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
-                Toca cualquier polígono de amenaza en el mapa 2.5D (o cambia
-                entre vista Vectorial y Satelital Esri en la leyenda) para
-                revisar el diagnóstico agregado de tu barrio y umbral de alerta.
-              </p>
-            </div>
-          )}
+      {/* Vista 2: Vista propia e independiente de Zonas y Barrios Monitoreados */}
+      {view === "zonas" && (
+        <ZoneAggregateCards
+          zones={filteredZones}
+          searchQuery={searchQuery}
+          selectedThreat={selectedThreat}
+          selectedZonaId={selectedZonaId}
+          onChangeSearch={setSearchQuery}
+          onChangeThreat={setSelectedThreat}
+          onSelectZona={(id) => {
+            onSelectZonaId(id);
+            onNavigate("/consulta");
+          }}
+        />
+      )}
 
-          <div className="mt-4 rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3 text-[11px] leading-relaxed text-slate-300">
-            <strong className="text-emerald-300">Garantía Ley 1581:</strong> En
-            este visor público no se cargan predios individuales, grupos SISBÉN
-            ni teléfonos de hogares.
-          </div>
-        </aside>
-      </section>
+      {/* Vista 3: Guía Práctica Preventiva */}
+      {view === "guia" && <PreventionGuidePanel />}
 
-      {/* Tarjetas agregadas filtrables */}
-      <ZoneAggregateCards
-        zones={filteredZones}
-        searchQuery={searchQuery}
-        selectedThreat={selectedThreat}
-        selectedZonaId={selectedZonaId}
-        onChangeSearch={setSearchQuery}
-        onChangeThreat={setSelectedThreat}
-        onSelectZona={(id) => setSelectedZonaId(id)}
-      />
-
-      {/* Guía práctica preventiva */}
-      <PreventionGuidePanel />
-
-      {/* Consulta controlada de ficha familiar + Habeas Data */}
-      <FichaControladaCard initialCodigo={initialFichaCode} />
+      {/* Vista 4: Consulta Controlada de Ficha Familiar */}
+      {view === "ficha" && (
+        <FichaControladaCard initialCodigo={initialFichaCode} />
+      )}
     </div>
   );
 }

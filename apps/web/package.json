@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@material/web": "^2.5.0",
     "better-auth": "^1.2.12",
     "maplibre-gl": "^6.21.0",
     "react": "^19.1.0",

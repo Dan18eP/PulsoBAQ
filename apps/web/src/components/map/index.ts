@@ -16,7 +16,9 @@ export {
   RISK_COLORS,
   RISK_LABELS,
   THREAT_COLORS,
+  VEGETATION_COLOR_EXPR,
 } from "./styles";
+export { BARRANQUILLA_VEGETATION_GEOJSON, type VegetationProperties } from "./vegetationGeoJson";
 export type {
   Inmueble25DCollection,
   Inmueble25DFeature,

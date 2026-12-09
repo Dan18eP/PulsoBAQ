@@ -1,7 +1,7 @@
 import type { ExpressionSpecification, FilterSpecification, StyleSpecification } from "maplibre-gl";
 import type { Map25DFilters, Map25DMode, RiskLevel, TipoAmenaza } from "./types";
 
-export const BARRANQUILLA_CENTER: [number, number] = [-74.8274, 10.9671];
+export const BARRANQUILLA_CENTER: [number, number] = [-74.822, 10.972];
 
 export const DEFAULT_CAMERA = {
   center: BARRANQUILLA_CENTER,
@@ -37,8 +37,8 @@ export const ESRI_SATELLITE_STYLE: StyleSpecification = {
 };
 
 /**
- * Estilo offline mínimo para Barranquilla (adaptado de VíaQuilla sin capas de tráfico/semáforos),
- * garantizando que las zonas y los inmuebles 2.5D siempre sean legibles sin conexión.
+ * Estilo offline ligero con tono botánico natural (cero zonas blancas planas)
+ * y polígono del Río Magdalena para operar incluso sin conexión.
  */
 export function createOfflineBarranquillaStyle(isDark: boolean): StyleSpecification {
   return {
@@ -76,7 +76,7 @@ export function createOfflineBarranquillaStyle(isDark: boolean): StyleSpecificat
         id: "offline-background",
         type: "background",
         paint: {
-          "background-color": isDark ? "#0b1220" : "#eef2f6",
+          "background-color": isDark ? "#0b1220" : "#eef3eb",
         },
       },
       {
@@ -84,7 +84,7 @@ export function createOfflineBarranquillaStyle(isDark: boolean): StyleSpecificat
         type: "fill",
         source: "offline-magdalena",
         paint: {
-          "fill-color": isDark ? "#0f172a" : "#bae6fd",
+          "fill-color": isDark ? "#0f172a" : "#93c5fd",
         },
       },
     ],
@@ -145,6 +145,18 @@ export const EXTRUSION_HEIGHT_EXPR: ExpressionSpecification = [
   "coalesce",
   ["get", "altura"],
   ["*", ["coalesce", ["get", "num_pisos"], 1], 3.2],
+];
+
+export const VEGETATION_COLOR_EXPR: ExpressionSpecification = [
+  "match",
+  ["get", "tono"],
+  "deep",
+  "#1f7d3a",
+  "mid",
+  "#279b48",
+  "bright",
+  "#4ade80",
+  "#279b48",
 ];
 
 export function buildZonasFilter(

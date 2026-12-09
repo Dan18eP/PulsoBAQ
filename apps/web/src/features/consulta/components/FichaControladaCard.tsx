@@ -28,24 +28,24 @@ const SEMAFORO_STYLES: Record<
   { badge: string; label: string; border: string }
 > = {
   ROJO: {
-    badge: "bg-rose-500 text-slate-950",
+    badge: "bg-red-600 text-white",
     label: "Semáforo Rojo · Riesgo Crítico",
-    border: "border-rose-500/40",
+    border: "border-red-200",
   },
   NARANJA: {
-    badge: "bg-orange-500 text-slate-950",
+    badge: "bg-orange-500 text-white",
     label: "Semáforo Naranja · Riesgo Alto",
-    border: "border-orange-500/40",
+    border: "border-orange-200",
   },
   AMARILLO: {
-    badge: "bg-yellow-400 text-slate-950",
+    badge: "bg-yellow-400 text-navy-700",
     label: "Semáforo Amarillo · Riesgo Moderado",
-    border: "border-yellow-500/40",
+    border: "border-yellow-200",
   },
   VERDE: {
-    badge: "bg-emerald-500 text-slate-950",
+    badge: "bg-green-500 text-white",
     label: "Semáforo Verde · Riesgo Bajo",
-    border: "border-emerald-500/40",
+    border: "border-green-200",
   },
 };
 
@@ -154,53 +154,49 @@ export function FichaControladaCard({
   const semStyle = ficha ? SEMAFORO_STYLES[ficha.semaforo] : null;
 
   return (
-    <section
-      id="seccion-ficha"
-      className="rounded-2xl border border-slate-800 bg-slate-900/85 p-4 sm:p-5"
-    >
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-sky-400">
-            Acceso Controlado · Habeas Data (Ley 1581 de 2012)
-          </span>
-          <h2 className="mt-0.5 text-base font-bold text-white sm:text-lg">
-            Consultar Mi Ficha Familiar por Código
-          </h2>
-          <p className="mt-1 text-xs text-slate-400">
-            Ingresa el código entregado en visita técnica para conocer el
-            semáforo de tu vivienda, qué hacer y gestionar tu autorización de
-            notificaciones sin exponer datos personales.
-          </p>
-        </div>
+    <section id="seccion-ficha" className="card-alcaldia animate-gentle-enter">
+      <div>
+        <span className="badge-clean bg-navy-50 text-navy-600">
+          Acceso Controlado · Habeas Data (Ley 1581 de 2012)
+        </span>
+        <h2 className="mt-1.5 font-display text-lg font-bold text-navy-600">
+          Consultar Mi Ficha Familiar por Código
+        </h2>
+        <p className="mt-1 text-xs text-ink-soft">
+          Ingresa el código entregado en visita técnica para revisar tu semáforo
+          de riesgo, qué hacer y gestionar tu consentimiento de alertas sin
+          exponer datos personales.
+        </p>
       </div>
 
       <form
         onSubmit={handleSubmit}
-        className="mt-4 flex flex-col gap-2 sm:flex-row"
+        className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center"
       >
-        <label htmlFor="input-ficha-codigo" className="sr-only">
-          Código de ficha familiar
-        </label>
-        <input
-          id="input-ficha-codigo"
-          type="text"
-          value={codigo}
-          onChange={(e) => setCodigo(e.target.value)}
-          placeholder="Ej. código entregado en visita o FICHA-ZD01-DEMO"
-          className="min-h-[46px] flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2.5 font-mono text-xs text-white placeholder-slate-500 focus:border-sky-400"
-        />
-        <button
+        <div className="flex-1">
+          <md-outlined-text-field
+            label="Código de ficha familiar"
+            type="text"
+            value={codigo}
+            onInput={(e) =>
+              setCodigo((e.currentTarget as HTMLInputElement).value)
+            }
+            placeholder="Ej. código exacto o FICHA-ZD01-DEMO"
+            class="w-full"
+          />
+        </div>
+        <md-filled-button
           type="submit"
           disabled={loading || !codigo.trim()}
-          className="min-h-[46px] rounded-xl bg-emerald-500 px-5 py-2.5 text-xs font-bold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {loading ? "Consultando..." : "Consultar Ficha"}
-        </button>
+        </md-filled-button>
       </form>
 
-      {/* Chips táctiles de prueba sin PII */}
-      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-        <span className="text-[11px] text-slate-400">Códigos de prueba:</span>
+      <div className="mt-3 flex flex-wrap items-center gap-1.5">
+        <span className="text-[11px] font-medium text-ink-soft">
+          Códigos de prueba:
+        </span>
         {DEMO_CODES.map((item) => (
           <button
             key={item.code}
@@ -209,7 +205,7 @@ export function FichaControladaCard({
               setCodigo(item.code);
               void lookupCode(item.code);
             }}
-            className="min-h-[36px] rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-[11px] font-medium text-slate-300 transition hover:border-emerald-500/40 hover:text-emerald-300"
+            className="min-h-[34px] rounded-full border border-navy-100 bg-[#f8f9fa] px-3 py-1 text-[11px] font-semibold text-navy-600 transition hover:border-green-400 hover:bg-green-50"
           >
             {item.label}
           </button>
@@ -219,7 +215,7 @@ export function FichaControladaCard({
       {errorMsg && (
         <div
           role="alert"
-          className="mt-3 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-200"
+          className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-medium text-red-700"
         >
           {errorMsg}
         </div>
@@ -227,134 +223,126 @@ export function FichaControladaCard({
 
       {ficha && semStyle && (
         <div
-          className={`mt-4 rounded-2xl border bg-slate-950/90 p-4 ${semStyle.border}`}
+          className={`animate-gentle-enter mt-5 rounded-2xl border bg-[#f8f9fa] p-4 ${semStyle.border}`}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span
-              className={`rounded-full px-3 py-1 text-xs font-extrabold ${semStyle.badge}`}
+              className={`rounded-full px-3 py-1 text-xs font-bold ${semStyle.badge}`}
             >
               {semStyle.label} ({ficha.puntaje_riesgo}/100)
             </span>
-            <span className="rounded-full border border-slate-700 bg-slate-900 px-2.5 py-0.5 text-[10px] text-emerald-300">
-              Ley 1581: Cero PII expuesta ({source === "api" ? "BD" : "Demo"})
+            <span className="badge-clean bg-green-100 text-green-700">
+              Ley 1581: Cero PII ({source === "api" ? "BD" : "Demo"})
             </span>
           </div>
 
-          <div className="mt-3 grid gap-2 text-xs text-slate-200 sm:grid-cols-3">
-            <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-2.5">
-              <span className="block text-[10px] text-slate-400">
+          <div className="mt-3 grid gap-2.5 text-xs sm:grid-cols-3">
+            <div className="rounded-xl border border-navy-100 bg-white p-3">
+              <span className="block text-[10px] font-medium text-ink-muted">
                 Zona y Barrio
               </span>
-              <strong>
+              <strong className="text-navy-600">
                 {ficha.id_zona} · {ficha.barrio}
               </strong>
-              <span className="block text-[11px] text-slate-400">
+              <span className="block text-[11px] text-ink-soft">
                 {ficha.localidad}
               </span>
             </div>
 
-            <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-2.5">
-              <span className="block text-[10px] text-slate-400">
+            <div className="rounded-xl border border-navy-100 bg-white p-3">
+              <span className="block text-[10px] font-medium text-ink-muted">
                 Amenaza Principal
               </span>
-              <strong className="capitalize">
+              <strong className="capitalize text-navy-600">
                 {ficha.tipo_amenaza.replace("_", " ")}
               </strong>
-              <span className="block text-[11px] text-slate-400">
+              <span className="block text-[11px] text-ink-soft">
                 {ficha.nombre_zona}
               </span>
             </div>
 
-            <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-2.5">
-              <span className="block text-[10px] text-slate-400">
-                Medida Institucional Recomendada
+            <div className="rounded-xl border border-navy-100 bg-white p-3">
+              <span className="block text-[10px] font-medium text-ink-muted">
+                Medida Institucional
               </span>
-              <strong className="text-sky-300">
+              <strong className="text-green-700">
                 {ficha.medida_recomendada}
               </strong>
             </div>
           </div>
 
-          <div className="mt-3 rounded-xl border border-slate-800 bg-slate-900/60 p-3">
-            <p className="text-xs font-bold text-white">
+          <div className="mt-3 rounded-xl border border-navy-100 bg-white p-3.5">
+            <p className="text-xs font-bold text-navy-600">
               Recomendaciones inmediatas para tu hogar:
             </p>
-            <ul className="mt-2 space-y-1.5 text-xs text-slate-200">
+            <ul className="mt-2 space-y-1.5 text-xs text-navy-600">
               {ficha.que_hacer.map((item) => (
                 <li key={item} className="flex gap-2">
-                  <span className="text-emerald-400">✓</span>
+                  <span className="font-bold text-green-600">✓</span>
                   <span>{item}</span>
                 </li>
               ))}
             </ul>
           </div>
 
-          {/* Gestión de Habeas Data: acepta_notificaciones y canal_contacto_preferido */}
-          <div className="mt-4 rounded-xl border border-sky-500/25 bg-sky-500/5 p-3.5">
-            <p className="text-xs font-bold text-sky-200">
-              Preferencias de Alerta Temprana (Autorización Ley 1581)
+          {/* Preferencias Habeas Data con Material 3 Switch & Select */}
+          <div className="mt-4 rounded-xl border border-navy-100 bg-white p-4">
+            <p className="text-xs font-bold text-navy-600">
+              Preferencias de Alerta Temprana (Ley 1581)
             </p>
-            <p className="mt-0.5 text-[11px] text-slate-300">
-              PulsoBQ envía mensajes directos (SMS/WhatsApp/Llamada) únicamente
-              a hogares con consentimiento expreso activo.
+            <p className="mt-0.5 text-[11px] text-ink-soft">
+              Solo enviamos avisos directos a hogares con autorización expresa.
             </p>
 
             <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-xs font-semibold text-slate-100">
-                <input
-                  type="checkbox"
-                  checked={aceptaNotif}
-                  onChange={(e) => setAceptaNotif(e.target.checked)}
-                  className="h-4 w-4 accent-emerald-500"
-                />
-                <span>Autorizo recibir alertas preventivas (`acepta_notificaciones`)</span>
-              </label>
-
-              <div className="flex items-center gap-2">
-                <label
-                  htmlFor="select-canal-preferido"
-                  className="text-xs font-medium text-slate-300"
-                >
-                  Canal:
-                </label>
-                <select
-                  id="select-canal-preferido"
-                  value={canalPreferido}
+              <label className="flex min-h-[44px] cursor-pointer items-center gap-3 text-xs font-semibold text-navy-600">
+                <md-switch
+                  selected={aceptaNotif || undefined}
                   onChange={(e) =>
-                    setCanalPreferido(
-                      e.target.value as PreferredContactChannel,
+                    setAceptaNotif(
+                      Boolean(
+                        (e.currentTarget as HTMLElement & { selected?: boolean })
+                          .selected,
+                      ),
                     )
                   }
-                  className="min-h-[44px] rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-semibold text-white"
-                >
-                  {CONTACT_CHANNELS.map((ch) => (
-                    <option key={ch} value={ch}>
-                      {ch}
-                    </option>
-                  ))}
-                </select>
-              </div>
+                />
+                <span>Autorizo recibir alertas preventivas</span>
+              </label>
+
+              <md-outlined-select
+                label="Canal preferido"
+                value={canalPreferido}
+                onChange={(e) =>
+                  setCanalPreferido(
+                    (e.currentTarget as unknown as HTMLSelectElement)
+                      .value as PreferredContactChannel,
+                  )
+                }
+              >
+                {CONTACT_CHANNELS.map((ch) => (
+                  <md-select-option key={ch} value={ch}>
+                    <div slot="headline">{ch}</div>
+                  </md-select-option>
+                ))}
+              </md-outlined-select>
             </div>
 
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-              <button
-                type="button"
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+              <md-filled-tonal-button
                 disabled={savingPref}
                 onClick={() => void handleSavePreferences()}
-                className="min-h-[44px] rounded-xl bg-sky-500 px-4 py-2 text-xs font-bold text-slate-950 transition hover:bg-sky-400 disabled:opacity-60"
               >
-                {savingPref
-                  ? "Guardando preferencia..."
-                  : "Guardar Preferencias Habeas Data"}
-              </button>
+                {savingPref ? "Guardando..." : "Guardar Preferencias"}
+              </md-filled-tonal-button>
 
               {savedNotice && (
-                <span className="text-xs font-medium text-emerald-300">
+                <span className="text-xs font-semibold text-green-700">
                   {savedNotice}
                 </span>
               )}
               {prefErrorMsg && (
-                <span role="alert" className="text-xs font-medium text-rose-300">
+                <span role="alert" className="text-xs font-semibold text-red-600">
                   {prefErrorMsg}
                 </span>
               )}
