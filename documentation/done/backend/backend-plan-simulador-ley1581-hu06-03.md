@@ -41,4 +41,7 @@ pnpm --filter @pulsobq/api typecheck; pnpm --filter @pulsobq/api test; pnpm --fi
   * `pnpm --filter @pulsobq/api typecheck`: código de salida `0`.
   * `pnpm --filter @pulsobq/api test`: `15/15` pruebas aprobadas (incluye conteo por inmueble que sale/entra en simulador, resumen por zona y barrio, y ficha exacta case-sensitive limitada a semáforo + instrucciones + preferencia).
   * `pnpm --filter @pulsobq/api build`: código de salida `0`.
-  * **Pendiente operativo (Docker Desktop apagado en máquina local):** ejecutar `docker compose up -d`, `pnpm --filter @pulsobq/api db:push`, `pnpm --filter @pulsobq/api db:seed-users`, `python scripts/seed_postgres.py --verify-idempotency` y `pnpm --filter @pulsobq/api exec tsx --test tests/e2e-postgres.integration.ts` para adjuntar la corrida E2E contra PostgreSQL poblado.
+  * **Pendiente operativo (resuelto):**
+    * `docker compose up -d`, `pnpm --filter @pulsobq/api db:push` y `pnpm --filter @pulsobq/api db:seed-users`: **OK** (`pulsobq-postgres` arriba, esquema aplicado y usuarios RBAC sembrados).
+    * `python scripts/seed_postgres.py --verify-idempotency`: **OK** (`14` zonas, `910` inmuebles, `1220` hogares, `140` eventos, `4` estaciones, `2880` lecturas y `8` costos, idempotencia verificada).
+    * `pnpm --filter @pulsobq/api exec tsx --test tests/e2e-postgres.integration.ts`: **1/1 aprobada** (`14` zonas numeradas `1..14`, `audit-quality` desde BD, `summary` por zona/barrio sin PII y `ficha/:codigo` con código real mixto de PostgreSQL devolviendo `200` exacto y `404` en mayúsculas).
