@@ -1,36 +1,36 @@
 # Guía de Implementación: Sample Oficial, Limpieza ETL, Contratos y Flujo End-to-End
 
 **Proyecto:** Pulso Barranquilla Previene (`PulsoBQ`) — Reto *"Territorio Previene"*  
-**Documentos Relacionados:** [arquitectura-tether-caribe-hack-2026.md](./arquitectura-tether-caribe-hack-2026.md) · [documento-integracion-institucional.md](./documento-integracion-institucional.md)  
-**Última actualización:** 09 de diciembre de 2026 (alineado 100% al `.docx` oficial y `sample_datos_reto_prevencion (1).zip`)  
+**Documentos Relacionados:** [producto-casos-de-uso-y-ux.md](./producto-casos-de-uso-y-ux.md) · [arquitectura-tether-caribe-hack-2026.md](./arquitectura-tether-caribe-hack-2026.md) · [documento-integracion-institucional.md](./documento-integracion-institucional.md)  
+**Última actualización:** 09 de diciembre de 2026 (alineado 100% al `.docx` oficial, `sample_datos_reto_prevencion (1).zip`, RBAC con `better-auth` y diseño responsive mobile-first)  
 
 ---
 
-## 1. Arquitectura de Roles (Ley 1581 de 2012) y Circuito End-to-End
+## 1. Arquitectura de Roles (Ley 1581 de 2012), Autenticación Real y Circuito End-to-End
 
-La plataforma web opera con **tres vistas separadas por rol** sobre el mismo núcleo de datos limpios:
+La plataforma web es **100 % responsive mobile-first** y opera con **tres roles separados por RBAC real (`better-auth`)** sobre una base persistente (ver casos de uso completos en [producto-casos-de-uso-y-ux.md](./producto-casos-de-uso-y-ux.md)):
 
-### 1.1 Rol Consulta Pública (`/consulta` — Ley 1581 de 2012)
-* **Agregación estricta:** Muestra únicamente indicadores agregados por **zona (`id_zona`) o barrio** (nivel de riesgo zonal, recomendaciones preventivas y alertas de lluvia abiertas tipo *"lluvia sobre el umbral en ZI-04"*).
-* **Privacidad:** Nunca expone `id_inmueble`, coordenadas de viviendas, `grupo_sisben`, `tenencia`, `telefono_enmascarado` ni datos de `hogares.csv`.
+### 1.1 Rol Familia / Consulta Pública (`/` y `/consulta` — Público, Ley 1581 de 2012)
+* **Agregación estricta:** Acceso sin login obligatorio; muestra únicamente indicadores agregados por **zona (`id_zona`) o barrio** (nivel de riesgo zonal, recomendaciones preventivas y alertas de lluvia abiertas tipo *"lluvia sobre el umbral en ZI-04"*).
+* **Situación familiar controlada y privacidad:** Nunca expone `id_inmueble` en el mapa público, coordenadas de viviendas, `grupo_sisben`, `tenencia`, `telefono_enmascarado` ni datos de `hogares.csv`. La consulta individual de ficha familiar opera únicamente por código/enlace de ficha controlado sin exponer datos de terceros.
 
-### 1.2 Rol Funcionario / Gestión del Riesgo (`/alcaldia` — Desktop Centro de Comando)
+### 1.2 Rol Equipo de Gestión del Riesgo (`/gestion` — Protegido `better-auth`, rol `gestor_riesgo`)
 * **Auditoría de Calidad de Datos:** Muestra el reporte automático de limpieza del sample (`5` duplicados eliminados, `3` lat/lon corregidas, `6` barrios normalizados, `37` vacíos tratados y `41` construcciones `2026`).
-* **Gemelo Digital 2.5D + Lista Priorizada:** MapLibre GL JS con `zonas_amenaza.geojson` (`14` zonas, `35` features) y `910` inmuebles extruidos desde `(latitud, longitud, area_construida_m2, num_pisos)` junto con **lista priorizada de inmuebles** y filtros por `localidad`, `barrio`, `id_zona`, `tipo_amenaza` y construcciones `2026`.
+* **Gemelo Digital 2.5D + Lista Priorizada:** MapLibre GL JS con `zonas_amenaza.geojson` (`14` zonas, `35` features) y `910` inmuebles extruidos desde `(latitud, longitud, area_construida_m2, num_pisos)` junto con **lista priorizada de inmuebles** y filtros por `localidad`, `barrio`, `id_zona`, `tipo_amenaza` y construcciones `2026` (con *bottom sheet* en móvil y panel lateral en desktop).
 * **Motor Multiplicativo Explicable (0–100) + Indicadores Vulnerables + Exportable:** Desglose de variables reales del sample que elevaron el puntaje al abrir un inmueble, ficha familiar imprimible, conteo crítico de **`menores_5`, `adultos_mayores` y `personas_discapacidad`**, y descarga CSV (`id_inmueble, puntaje, nivel, posicion_priorizacion`).
 * **Plan por Zona (`14` zonas) + Simulador Antes vs. Después + Costeo:** Ranking `#1..#14`, medida (**Mitigar**, **Reubicar**, **Vigilar y controlar ocupación**, **Comunicar**), reglas justificables, comparación de costos COP (`costos_referencia.csv`) y simulador por zona, **Fase 48h**, **Fase Estructural** o **Plan Completo**.
-* **Motor de Alertas de Lluvia y Notificaciones:** Reproducción de `lluvia_horaria_sep2026.csv` sobre `estaciones_lluvia.csv` vs. `umbral_lluvia_mm_h`, y envío simulado de mensajes directos solo a hogares con **`acepta_notificaciones = True`** (`992` de `1.220` hogares).
+* **Motor de Alertas de Lluvia y Notificaciones:** Reproducción de `lluvia_horaria_sep2026.csv` sobre `estaciones_lluvia.csv` vs. `umbral_lluvia_mm_h`, y bitácora/cola auditable de envíos directos solo a hogares con **`acepta_notificaciones = True`** (`992` de `1.220` hogares).
 
-### 1.3 Rol Funcionario de Campo / Vigía (`/vigia` — Mobile-First / PWA, Extensión Modular)
-* **Visitas Técnicas en Campo:** Registro georreferenciado desde el celular para inspeccionar construcciones nuevas (`anio_construccion_aprox = 2026`, `30` sin visita) o reportar novedades en zona.
-* **Escudo y Billetera Modular (`device_uuid` + Tether WDK):** Módulo opcional para acumular reportes validados y liquidar incentivos por lote en **USD₮** en testnet EVM sin comprometer la operación autónoma de `/alcaldia`.
+### 1.3 Rol Funcionario de Campo (`/campo` — Protegido `better-auth`, rol `funcionario_campo`)
+* **Visitas Técnicas en Campo (Persistencia real en BD):** Vista móvil ergonómica de una mano para inspeccionar construcciones nuevas (`anio_construccion_aprox = 2026`, `30` sin visita), actualizar `fecha_ultima_visita` y `estado_estructural`, y recalcular en tiempo real el puntaje y ranking en `/gestion`.
+* **Extensión Modular (`device_uuid` + Tether WDK, opcional):** Módulo desacoplado para reportar novedades geolocalizadas y liquidar incentivos por lote en **USD₮** en testnet EVM sin comprometer la operación autónoma de `/gestion`.
 
 ### 1.4 Flujo del Circuito Cerrado (5 Pasos Integrados)
-1. **Ingesta y Limpieza Auditada (`scripts/clean_sample.py` → `data/clean/`):** Carga los 10 archivos de `sample_datos_reto_prevencion (1).zip`, corrige los 5 tipos de errores intencionales y deja el dataset listo.
-2. **Cálculo Explicable 0–100 (`apps/api` → `/alcaldia` y `/consulta`):** Evalúa Amenaza, Vulnerabilidad Física, Vulnerabilidad Social/Exposición por inmueble y agrega métricas por zona para `/consulta` (sin PII).
-3. **Plan por Zona y Costeo (`apps/api` → `/alcaldia`):** Ordena las `14` zonas (`ZI-01..07`, `ZD-01..05`, `ZF-01..02`), asigna la medida oficial con su *por qué* y compara costos COP **Mitigar vs. Reubicar**.
-4. **Simulación Antes vs. Después (`/alcaldia`):** Recalcula en vivo los componentes afectados por cada medida, recolorea el mapa 2.5D y cuantifica cuántos **inmuebles críticos, menores de 5, adultos mayores y personas con discapacidad** bajan de nivel.
-5. **Alertas, Visitas de Campo y Liquidación Opcional (`/alcaldia` ↔ `/vigia` + WDK):** Dispara alertas de lluvia sobre umbral (`lluvia_horaria_sep2026.csv`) y notificaciones a hogares con `acepta_notificaciones = True`, registra visitas de campo desde `/vigia` y opcionalmente liquida lotes en **USD₮**.
+1. **Ingesta y Limpieza Auditada (`scripts/clean_sample.py` → `data/clean/`):** Carga los 10 archivos de `sample_datos_reto_prevencion (1).zip`, corrige los 5 tipos de errores intencionales y deja el dataset listo (separado de cualquier dato abierto externo).
+2. **Cálculo Explicable 0–100 (`apps/api` → `/gestion` y `/consulta`):** Evalúa Amenaza, Vulnerabilidad Física, Vulnerabilidad Social y Exposición por inmueble y agrega métricas por zona para `/consulta` (sin PII).
+3. **Plan por Zona y Costeo (`apps/api` → `/gestion`):** Ordena las `14` zonas (`ZI-01..07`, `ZD-01..05`, `ZF-01..02`), asigna la medida oficial con su *por qué* y compara costos COP **Mitigar vs. Reubicar**.
+4. **Simulación Antes vs. Después (`/gestion`):** Recalcula en vivo los componentes afectados por cada medida, recolorea el mapa 2.5D y cuantifica cuántos **inmuebles críticos, menores de 5, adultos mayores y personas con discapacidad** bajan de nivel.
+5. **Alertas, Visitas de Campo Reales y Liquidación Opcional (`/gestion` ↔ `/campo`):** Dispara alertas de lluvia sobre umbral (`lluvia_horaria_sep2026.csv`) y registra envíos autorizados a `acepta_notificaciones = True`; cada visita guardada en `/campo` actualiza la BD y recalcula el riesgo en `/gestion`.
 
 ---
 
@@ -40,12 +40,12 @@ La plataforma web opera con **tres vistas separadas por rol** sobre el mismo nú
 PulsoBQ/
 ├── challenge/      # Especificación oficial (.docx) y sample_datos_reto_prevencion (1).zip
 ├── apps/
-│   ├── web/        # React + Vite + MapLibre GL JS (/alcaldia, /consulta y /vigia)
-│   ├── api/        # Backend Node.js/TypeScript o FastAPI (ETL, motor 0–100, plan, costeo, alertas, WDK opcional)
+│   ├── web/        # React + Vite + MapLibre GL JS (Mobile-First: /, /consulta, /gestion, /campo)
+│   ├── api/        # Backend Node.js/TypeScript + better-auth (ETL, motor 0–100, plan, visitas reales, WDK opcional)
 │   └── vision/     # Worker Python FastAPI (:8090) opcional para módulo de campo/cámara
 ├── scripts/        # clean_sample.py: limpieza auditada del ZIP hacia data/clean/
 ├── data/           # Archivos extraídos y datasets limpios generados por scripts/
-└── docs/           # Arquitectura, contratos, flujo e integración institucional
+└── docs/           # Producto/UX, arquitectura, contratos, flujo e integración institucional
 ```
 
 ---
@@ -64,7 +64,7 @@ PulsoBQ/
 | :--- | :--- | :--- | :--- |
 | **MITIGAR** *(Estructural)* | Canalización (`$18M/ml`), limpieza de cauce (`$120k/ml/año`) y mejoramiento estructural (`$28M/viv`). | Muro de contención (`$3.2M/ml`), drenaje en ladera (`$650k/ml`) y mejoramiento (`$28M/viv`). | Franja cortafuego y limpieza de vegetación (`$4.5M/ha`) + mejoramiento de cerramientos (`$28M/viv`). |
 | **REUBICAR** *(Estructural)* | Reubicación VIP/VIS (`$135M/viv`) para predios en ronda de cauce con ocupación informal y estado `Malo`. | Reubicación VIP/VIS (`$135M/viv`) sobre talud crítico informal sin muro y alta vulnerabilidad social. | Reubicación (`$135M/viv`) en estructuras de materiales recuperados/madera dentro del borde forestal crítico. |
-| **VIGILAR** *(Control ocupación + 48h)* | Visitas técnicas (`$350k/visita`) a construcciones `2026` sin inspección + monitoreo de lluvia vs. `umbral_lluvia_mm_h`. | Visitas técnicas (`$350k/visita`) a obras nuevas en ladera + patrullaje `/vigia` de grietas y lluvia. | Control de expansión en bordes de vegetación (`2026`) + vigilancia en días secos/ventosos. |
+| **VIGILAR** *(Control ocupación + 48h)* | Visitas técnicas (`$350k/visita`) a construcciones `2026` sin inspección + monitoreo de lluvia vs. `umbral_lluvia_mm_h`. | Visitas técnicas (`$350k/visita`) a obras nuevas en ladera + patrullaje `/campo` de grietas y lluvia. | Control de expansión en bordes de vegetación (`2026`) + vigilancia en días secos/ventosos. |
 | **COMUNICAR** *(Operativa 48h)* | Alertas tempranas por `canal_contacto_preferido` solo a `acepta_notificaciones = True` + alerta abierta zonal + ficha familiar. | Alertas de lluvia/evacuación por zona + ficha imprimible familiar con señales de alerta de grietas. | Alerta vecinal preventiva y ficha familiar con rutas de salida y prohibición de quemas. |
 
 ### 3.3 Árbol de Decisión Transparente (`assignMeasure`)
@@ -90,8 +90,8 @@ Todos los archivos están en **WGS84 (`EPSG:4326`)**, UTF-8, separados por coma:
 | **`lluvia_horaria_sep2026.csv`** | `2.880` | Serie horaria septiembre 2026 (máximo `47.0 mm/h` en `EST-04`; `25` registros `>= 20 mm/h`). |
 | **`costos_referencia.csv`** | `8` | Costos ficticios en COP para costear el plan y comparar **Mitigar vs. Reubicar**. |
 
-### 4.2 Fuentes Abiertas Verificadas para Integración Institucional Futura (`miciudad` y `datos.gov.co`)
-*(Documentadas en [documento-integracion-institucional.md](./documento-integracion-institucional.md) como ruta de escalamiento en producción sobre Barranquilla; no sustituyen al sample en la evaluación del reto).*
+### 4.2 Fuentes Abiertas Verificadas — Contexto Separado del Sample (`miciudad` y `datos.gov.co`)
+> *(Regla estricta de separación: estas fuentes reales de Barranquilla **nunca se mezclan** con los `910` inmuebles, `1.220` hogares ni `14` zonas sintéticas del ZIP oficial ni alteran los KPIs o el CSV entregable. Si se visualizan en la web, aparecen en una capa/espacio de contexto externo claramente citado; ver [documento-integracion-institucional.md](./documento-integracion-institucional.md)).*
 * **MiCiudad Barranquilla (`miciudad.barranquilla.gov.co/gis/rest/services/`):** `catastro/datosabiertos/MapServer/310` (`298,817` polígonos 2.5D), `catastro/concentracioninformalidad/MapServer/1` (`101,908`), `riesgos/amenazas/MapServer/1` (`2,301`), `riesgos/amenazas/MapServer/2` (`10,474`), `ambiente/hidrografia/MapServer/3` (`417` arroyos), `riesgos/atencionemergencias/MapServer/1` (`5` bomberos). *(Descartados `geopendata.barranquilla.gov.co` por error 400 y `overpass` por 502).*
 * **`datos.gov.co` y Open-Meteo:** Barrios POT (`qui6-qeux`), Manzanas (`ui69-dga8`), Planes Comunitarios (`9hmq-wa9y`), UNGRD (`2343-nuqp`, `rgre-6ak4`) y pronóstico en vivo Open-Meteo (`10.9685, -74.7813`).
 
@@ -125,7 +125,7 @@ export interface RiskEvent {
     vehicles: number;
   };
   sensor_hash: string;          // Hash criptográfico de evidencia/ventana de sensores
-  evidence_url?: string;        // Imagen/frame temporal para inspección en /alcaldia
+  evidence_url?: string;        // Imagen/frame temporal para inspección en /gestion
   reward_usdt: number;          // Ej. 0.15 USD₮
   status: 'PENDING' | 'DEDUPLICATED' | 'PAID';
   tx_hash?: string;             // Hash del lote horario que liquidó este evento
@@ -134,7 +134,7 @@ export interface RiskEvent {
 ```
 
 * **Regla Anti-Spam / Deduplicación:** Si el mismo `device_uuid` reporta la misma `threat_type` a menos de **50 metros** y en los últimos **5 minutos**, se marca como `DEDUPLICATED` (suma confianza al evento original sin duplicar `pending_usdt`).
-* **Regla de Consenso:** Si un segundo `device_uuid` distinto confirma el mismo evento en la misma zona, pasa a **Validado por Consenso** y escala automáticamente el riesgo en `/alcaldia`.
+* **Regla de Consenso:** Si un segundo `device_uuid` distinto confirma el mismo evento en la misma zona, pasa a **Validado por Consenso** y escala automáticamente el riesgo en `/gestion`.
 
 ### 5.2 Contrato GeoJSON Estandarizado para Inmuebles 2.5D (Alineado al Sample Oficial)
 Como `inmuebles.csv` entrega puntos `(latitud, longitud)` con `area_construida_m2` y `num_pisos`, el ETL genera un polígono rectangular 2.5D centrado en la coordenada corregida:
@@ -286,7 +286,7 @@ export interface PrioritizedInmuebleExport {
 Verificaciones realizadas en la máquina de desarrollo (`08/12/2026`):
 
 * **Runtimes y Túneles:** `Node v24.18.0`, `npm 11.16.0`, `pnpm 11.20.0`, `Python 3.14.6`, `cloudflared` y `adb` instalados.
-* **Conectividad Móvil (`/vigia` en Android real):** Configurar `server.proxy` en Vite (puerto `5173`) para enrutar `/api` (Node) y `/vision` (FastAPI `8090`) bajo el mismo origen, evitando errores de CORS y *Mixed Content* al exponer con `cloudflared tunnel --url http://localhost:5173` o `adb reverse tcp:5173 tcp:5173`.
+* **Conectividad Móvil (`/campo` en Android real):** Configurar `server.proxy` en Vite (puerto `5173`) para enrutar `/api` (Node) y `/vision` (FastAPI `8090`) bajo el mismo origen, evitando errores de CORS y *Mixed Content* al exponer con `cloudflared tunnel --url http://localhost:5173` o `adb reverse tcp:5173 tcp:5173`.
 * **Visión Python (`ViaQuilla/backend/vision_worker.py` como base sin `FastALPR`):**
   * Librerías instaladas globalmente: `cv2 5.0.0`, `ultralytics 8.4.220`, `fastapi 0.141.1`, `uvicorn 0.53.0`, `torch 2.15.0+cpu`, `supervision 0.32.3`, `shapely 2.1.2`, `requests 2.34.2`.
   * **Benchmark `yolov8n.pt` en CPU (`imgsz=640`):** carga `0.21s`, primera inferencia (*warm-up*) `6.31s`, inferencia estable **`106 ms` por frame (~9.4 FPS)**.
@@ -301,8 +301,8 @@ Verificaciones realizadas en la máquina de desarrollo (`08/12/2026`):
 
 > *(Nota de alcance: Ninguno de los módulos de esta sección sustituye el dataset oficial `sample_datos_reto_prevencion (1).zip` ni es obligatorio para el 100 % de la calificación base del jurado. El escalamiento institucional de MiCiudad y el Río Magdalena se detalla en [documento-integracion-institucional.md](./documento-integracion-institucional.md)).*
 
-### 7.1 Capa Perceptiva de Campo y Visión (`YOLOv8n` + `/vigia`) — *Opcional / Bonus*
-* **Visitas Técnicas (`/vigia`):** Registro móvil para inspeccionar las `30` construcciones `2026` sin `fecha_ultima_visita`.
+### 7.1 Capa Perceptiva de Campo y Visión (`YOLOv8n` + `/campo`) — *Opcional / Bonus*
+* **Visitas Técnicas (`/campo`):** Registro móvil para inspeccionar las `30` construcciones `2026` sin `fecha_ultima_visita`.
 * **Visión en Borde (`vision_worker.py`):** Conteo de exposición (`YOLOv8n + ByteTrack`) y detección ligera de humo, espejo de agua o cota de ribera.
 
 ### 7.2 Escalamiento Climático e Hidrológico (`Open-Meteo` + Río Magdalena) — *Roadmap Institucional*
