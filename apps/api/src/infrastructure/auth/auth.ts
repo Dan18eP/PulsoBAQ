@@ -14,6 +14,7 @@ export const auth = betterAuth({
   secret: env.betterAuthSecret,
   baseURL: env.betterAuthUrl,
   trustedOrigins: env.trustedOrigins,
+  disabledPaths: ["/sign-up/email"],
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: false,

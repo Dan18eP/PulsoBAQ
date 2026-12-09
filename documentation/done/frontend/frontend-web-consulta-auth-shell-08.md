@@ -22,7 +22,7 @@
 * `apps/web/src/components/layout/BottomNav.tsx` — navegación inferior móvil táctil (`>=44px`).
 * `apps/web/src/components/layout/AppShell.tsx` — cabecera institucional, navegación por rol y estado de sesión `better-auth`.
 * `apps/web/src/features/auth/authHelpers.ts` — helpers puros de rol, redirección pos-login y autorización RBAC.
-* `apps/web/src/features/auth/LoginPage.tsx` — login real `signIn.email` de `better-auth` con autocompletado de cuentas semilla oficiales (`seed-users.ts`).
+* `apps/web/src/features/auth/LoginPage.tsx` — login real `signIn.email` de `better-auth`, sin credenciales precargadas en el cliente.
 * `apps/web/src/features/auth/RoleGuard.tsx` — guarda RBAC de cliente para `/gestion` y `/campo`.
 * `apps/web/src/features/consulta/types.ts` — contratos alineados 100 % con `apps/api/src/domain/privacy/ley1581.ts` (HU-06).
 * `apps/web/src/features/consulta/verifiedZonasGeoJson.ts` — `35` features oficiales de `data/clean/zonas_amenaza.geojson` sin PII para el mapa público 2.5D.

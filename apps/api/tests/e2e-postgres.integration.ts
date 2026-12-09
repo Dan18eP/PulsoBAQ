@@ -19,6 +19,13 @@ test("E2E contra PostgreSQL poblado: 14 zonas, audit-quality, summary por zona/b
   ).rows as Array<{ count: number }>;
   assert.equal(inmueblesCount, 910);
 
+  const signupRes = await app.request("/api/auth/sign-up/email", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({}),
+  });
+  assert.equal(signupRes.status, 404);
+
   // 2. Obtener cookie real de sesion gestor_riesgo (seed-users)
   const email = process.env.SEED_GESTOR_EMAIL ?? "gestor@pulsobq.gov.co";
   const password = process.env.SEED_GESTOR_PASSWORD ?? "PulsoGestion2026!";

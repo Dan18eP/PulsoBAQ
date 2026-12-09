@@ -7,23 +7,6 @@ interface LoginPageProps {
   onNavigate: (to: string, options?: { replace?: boolean }) => void;
 }
 
-const DEMO_SEED_ACCOUNTS = [
-  {
-    label: "Gestor del Riesgo (/gestion)",
-    email: "gestor@pulsobq.gov.co",
-    password: "PulsoGestion2026!",
-    roleBadge: "gestor_riesgo",
-    description: "Centro de mando, Mapa 2.5D, Plan 14 zonas, simulador y CSV.",
-  },
-  {
-    label: "Funcionario de Campo (/campo)",
-    email: "campo@pulsobq.gov.co",
-    password: "PulsoCampo2026!",
-    roleBadge: "funcionario_campo",
-    description: "Cola priorizada de 30 obras 2026 sin visita y ficha familiar.",
-  },
-] as const;
-
 export function LoginPage({ onNavigate }: LoginPageProps) {
   const { data: sessionData } = useSession();
   const [email, setEmail] = useState("");
@@ -189,41 +172,6 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
         </div>
       </div>
 
-      {/* Autocompletado de cuentas semilla reales (seed-users.ts) para jurados */}
-      <section
-        aria-label="Cuentas semilla de evaluación"
-        className="rounded-2xl border border-slate-800/80 bg-slate-900/60 p-4"
-      >
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-          Cuentas Semilla Oficiales (Autocompletar 1 toque)
-        </p>
-        <div className="mt-2.5 space-y-2">
-          {DEMO_SEED_ACCOUNTS.map((acc) => (
-            <button
-              key={acc.email}
-              type="button"
-              onClick={() => {
-                setEmail(acc.email);
-                setPassword(acc.password);
-                setErrorMsg(null);
-              }}
-              className="flex min-h-[48px] w-full flex-col items-start rounded-xl border border-slate-800 bg-slate-950/90 px-3.5 py-2.5 text-left transition hover:border-sky-500/40 hover:bg-slate-900"
-            >
-              <div className="flex w-full items-center justify-between gap-2">
-                <span className="text-xs font-bold text-slate-100">
-                  {acc.label}
-                </span>
-                <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-[10px] text-emerald-300">
-                  {acc.roleBadge}
-                </span>
-              </div>
-              <span className="mt-0.5 text-[11px] text-slate-400">
-                {acc.description}
-              </span>
-            </button>
-          ))}
-        </div>
-      </section>
     </div>
   );
 }
