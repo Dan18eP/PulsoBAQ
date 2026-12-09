@@ -187,11 +187,20 @@ export function createAndroidGatewaySmsAdapter(
           );
         }
 
+        const id = payload?.id;
+        if (typeof id !== "string" || !/^[A-Za-z0-9_-]+$/.test(id)) {
+          return createErrorResult(
+            "android_gateway",
+            target,
+            "ERROR_SMS_GATEWAY_ID",
+            "El gateway no devolvió un ID de mensaje válido.",
+          );
+        }
+
         return {
           ok: true,
           provider: "android_gateway",
-          messageId:
-            payload?.id ?? `AGW-${Date.now().toString(36).toUpperCase()}`,
+          messageId: id,
           to: maskPhoneForLog(target),
           status: payload?.state ?? "Pending",
         };

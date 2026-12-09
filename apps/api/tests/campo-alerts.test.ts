@@ -110,6 +110,30 @@ test("createAndroidGatewaySmsAdapter simula sin configuracion y envia JSON Basic
   });
 });
 
+test("Android Gateway no acepta respuestas exitosas sin un ID válido", async () => {
+  for (const responseBody of [
+    null,
+    "No es JSON",
+    "{}",
+    '{"id":42}',
+    '{"id":" "}',
+    '{"id":"../messages"}',
+  ]) {
+    const adapter = createAndroidGatewaySmsAdapter(
+      {
+        url: "http://127.0.0.1:8080/message",
+        username: "u",
+        password: "p",
+        defaultTestRecipient: "+573001234567",
+      },
+      async () => new Response(responseBody, { status: 200 }),
+    );
+    const result = await adapter.sendTestSms({ body: "Prueba" });
+    assert.equal(result.ok, false);
+    assert.equal(result.status, "ERROR_SMS_GATEWAY_ID");
+  }
+});
+
 test("createAndroidGatewaySmsAdapter reporta errores HTTP y de red sin lanzar excepcion", async () => {
   const httpFailAdapter = createAndroidGatewaySmsAdapter(
     {
