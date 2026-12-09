@@ -1,7 +1,7 @@
 # Guía de Implementación: Sample Oficial, Limpieza ETL, Contratos y Flujo End-to-End
 
 **Proyecto:** Pulso Barranquilla Previene (`PulsoBQ`) — Reto *"Territorio Previene"*  
-**Documentos Relacionados:** [producto-casos-de-uso-y-ux.md](./producto-casos-de-uso-y-ux.md) · [arquitectura-tether-caribe-hack-2026.md](./arquitectura-tether-caribe-hack-2026.md) · [documento-integracion-institucional.md](./documento-integracion-institucional.md)  
+**Documentos Relacionados:** [producto-casos-de-uso-y-ux.md](./producto-casos-de-uso-y-ux.md) · [arquitectura-tecnica-stack.md](./arquitectura-tecnica-stack.md) · [arquitectura-tether-caribe-hack-2026.md](./arquitectura-tether-caribe-hack-2026.md) · [documento-integracion-institucional.md](./documento-integracion-institucional.md)  
 **Última actualización:** 09 de diciembre de 2026 (alineado 100% al `.docx` oficial, `sample_datos_reto_prevencion (1).zip`, RBAC con `better-auth` y diseño responsive mobile-first)  
 
 ---
@@ -38,14 +38,16 @@ La plataforma web es **100 % responsive mobile-first** y opera con **tres roles 
 
 ```text
 PulsoBQ/
-├── challenge/      # Especificación oficial (.docx) y sample_datos_reto_prevencion (1).zip
+├── docker-compose.yml # PostgreSQL 16 local (Docker Desktop)
+├── .env.example       # DATABASE_URL, BETTER_AUTH_*, QVAC_API_*, TELEGRAM_BOT_TOKEN, SMS_*
+├── challenge/         # Especificación oficial (.docx) y sample_datos_reto_prevencion (1).zip
 ├── apps/
-│   ├── web/        # React + Vite + MapLibre GL JS (Mobile-First: /, /consulta, /gestion, /campo)
-│   ├── api/        # Backend Node.js/TypeScript + better-auth (ETL, motor 0–100, plan, visitas reales, WDK opcional)
-│   └── vision/     # Worker Python FastAPI (:8090) opcional para módulo de campo/cámara
-├── scripts/        # clean_sample.py: limpieza auditada del ZIP hacia data/clean/
-├── data/           # Archivos extraídos y datasets limpios generados por scripts/
-└── docs/           # Producto/UX, arquitectura, contratos, flujo e integración institucional
+│   ├── web/           # React + Vite + Tailwind + MapLibre GL JS (Mobile-First: /, /consulta, /gestion, /campo)
+│   ├── api/           # Node.js + TypeScript (capas limpias + Drizzle/PostgreSQL + better-auth + QVAC + Telegram/SMS + P2P)
+│   └── vision/        # Worker Python FastAPI (:8090) opcional para módulo de campo/cámara
+├── scripts/           # Workers Python: clean_sample.py (ZIP -> data/clean/) y seed_postgres.py (-> PostgreSQL)
+├── data/              # Archivos extraídos y datasets limpios generados por scripts/
+└── docs/              # Producto/UX, arquitectura técnica, contratos, flujo e integración institucional
 ```
 
 ---
