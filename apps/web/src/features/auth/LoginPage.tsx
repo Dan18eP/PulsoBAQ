@@ -9,23 +9,6 @@ interface LoginPageProps {
   onNavigate: (to: string, options?: { replace?: boolean }) => void;
 }
 
-const DEMO_SEED_ACCOUNTS = [
-  {
-    label: "Gestor del Riesgo (/gestion)",
-    email: "gestor@pulsobq.gov.co",
-    password: "PulsoGestion2026!",
-    roleBadge: "gestor_riesgo",
-    description: "Mapa 2.5D completo, Plan 14 zonas, simulador y exportación CSV.",
-  },
-  {
-    label: "Funcionario de Campo (/campo)",
-    email: "campo@pulsobq.gov.co",
-    password: "PulsoCampo2026!",
-    roleBadge: "funcionario_campo",
-    description: "Cola priorizada de 30 obras 2026 sin visita y ficha familiar.",
-  },
-] as const;
-
 const INSTITUTIONAL_PILLARS = [
   {
     icon: "layers" as const,
@@ -267,37 +250,6 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
                 <PulsoIcon name="chevronRight" className="h-4 w-4" />
               </button>
             </form>
-
-            {/* Cuentas semilla de 1 toque */}
-            <div className="mt-5 space-y-2 border-t border-navy-100 pt-4">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                Cuentas Semilla Oficiales (1 toque)
-              </p>
-              {DEMO_SEED_ACCOUNTS.map((acc) => (
-                <button
-                  key={acc.email}
-                  type="button"
-                  onClick={() => {
-                    setEmail(acc.email);
-                    setPassword(acc.password);
-                    setErrorMsg(null);
-                  }}
-                  className="flex min-h-[46px] w-full flex-col items-start rounded-xl border border-navy-100 bg-[#f8f9fa] px-3 py-2 text-left transition hover:border-green-400 hover:bg-green-50/50"
-                >
-                  <div className="flex w-full items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-navy-600">
-                      {acc.label}
-                    </span>
-                    <span className="rounded-full bg-green-100 px-2 py-0.5 font-mono text-[10px] font-semibold text-green-700">
-                      {acc.roleBadge}
-                    </span>
-                  </div>
-                  <span className="mt-0.5 text-[11px] text-ink-soft">
-                    {acc.description}
-                  </span>
-                </button>
-              ))}
-            </div>
 
             {/* Co-branding Alcaldía de Barranquilla (estilo Login.js del ZIP) */}
             <div className="mt-6 border-t border-navy-100 pt-5">

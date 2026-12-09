@@ -19,6 +19,13 @@ test("E2E contra PostgreSQL poblado: 14 zonas, audit-quality, summary por zona/b
   ).rows as Array<{ count: number }>;
   assert.equal(inmueblesCount, 910);
 
+  const signupRes = await app.request("/api/auth/sign-up/email", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({}),
+  });
+  assert.equal(signupRes.status, 404);
+
   // 2. Obtener cookie real de sesion gestor_riesgo (seed-users)
   const email = process.env.SEED_GESTOR_EMAIL ?? "gestor@pulsobq.gov.co";
   const password = process.env.SEED_GESTOR_PASSWORD ?? "PulsoGestion2026!";
@@ -107,6 +114,34 @@ test("E2E contra PostgreSQL poblado: 14 zonas, audit-quality, summary por zona/b
     `/api/public/ficha/${encodeURIComponent(mixed.fichaCodigo.toUpperCase())}`,
   );
   assert.equal(fichaWrongCaseRes.status, 404);
+
+  const preferencesPath = `/api/public/ficha/${encodeURIComponent(mixed.fichaCodigo)}/preferences`;
+  const patchPreferences = (accepts: boolean, channel: string) =>
+    app.request(preferencesPath, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        acepta_notificaciones: accepts,
+        canal_contacto_preferido: channel,
+      }),
+    });
+  const originalConsent = fichaBody.acepta_notificaciones === true;
+  const originalChannel = String(fichaBody.canal_contacto_preferido);
+  const newChannel = originalChannel === "SMS" ? "Llamada" : "SMS";
+  assert.ok(["WhatsApp", "SMS", "Llamada", "Visita presencial"].includes(originalChannel));
+  try {
+    assert.equal((await patchPreferences(!originalConsent, newChannel)).status, 200);
+    const reread = await app.request(`/api/public/ficha/${encodeURIComponent(mixed.fichaCodigo)}`);
+    assert.equal(reread.status, 200);
+    const updated = await reread.json();
+    assert.equal(updated.acepta_notificaciones, !originalConsent);
+    assert.equal(updated.canal_contacto_preferido, newChannel);
+  } finally {
+    assert.equal((await patchPreferences(originalConsent, originalChannel)).status, 200);
+  }
+
+  const alertsRes = await app.request("/api/public/alerts");
+  assert.equal(alertsRes.status, 503);
 
   await pool.end();
 });
