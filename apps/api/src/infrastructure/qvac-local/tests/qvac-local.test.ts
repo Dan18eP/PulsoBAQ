@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import test from "node:test";
@@ -8,7 +9,8 @@ import {
   rankChunksByEmbedding,
   rankChunksLexical,
 } from "../src/rag.js";
-import type { LocalQvacRuntime } from "../src/sdk-runtime.js";
+import { createQvacSdkRuntime, type LocalQvacRuntime } from "../src/sdk-runtime.js";
+import { decodeSpeechAudio } from "../src/speech-audio.js";
 import { createQvacLocalServer } from "../src/server.js";
 import { encodePcmToWav } from "../src/wav.js";
 
@@ -134,4 +136,83 @@ test("Servidor HTTP qvac-local enruta chat, TTS WAV, Whisper y RAG sin pesos rea
     server.close();
     await mockRuntime.dispose();
   }
+});
+
+test("Whisper recibe PCM en memoria y el chat espera antes de descargar su modelo", async () => {
+  let startVoice!: () => void;
+  let rejectVoice!: (error: Error) => void;
+  const voiceStarted = new Promise<void>((resolve) => { startVoice = resolve; });
+  const voiceFinished = new Promise<string>((_resolve, reject) => { rejectVoice = reject; });
+  const events: string[] = [];
+  const note = Uint8Array.of(1, 2, 3);
+  const pcm = Buffer.from([0, 0, 127, 0]);
+  const sdk = {
+    WHISPER_SPANISH_TINY_Q8_0: "whisper",
+    LLAMA_3_2_1B_INST_Q4_0: "llama",
+    async loadModel({ modelSrc }: { modelSrc: string }) {
+      events.push("load:" + modelSrc);
+      return modelSrc;
+    },
+    async unloadModel({ modelId }: { modelId: string }) {
+      events.push("unload:" + modelId);
+    },
+    async transcribe({ audioChunk }: { audioChunk: Buffer }) {
+      assert.equal(audioChunk, pcm);
+      events.push("voice");
+      startVoice();
+      return voiceFinished;
+    },
+    completion() {
+      events.push("chat");
+      return { final: Promise.resolve({ contentText: "Hola", toolCalls: Promise.resolve([]) }) };
+    },
+    async close() {
+      events.push("close");
+    },
+  };
+  const runtime = createQvacSdkRuntime({
+    singleHeavyModel: true,
+    loadSdk: async () => sdk as unknown as typeof import("@qvac/sdk"),
+    decodeAudio: async (audio) => {
+      assert.equal(audio, note);
+      return pcm;
+    },
+  });
+
+  const voice = runtime.transcribeBytes(note, "audio/ogg");
+  const voiceRejected = assert.rejects(voice, /Whisper interrumpido/);
+  const chat = runtime.complete([{ role: "user", content: "Hola" }]);
+  await voiceStarted;
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.deepEqual(events, ["load:whisper", "voice"]);
+
+  // A failed operation must release the queue for the next request.
+  rejectVoice(new Error("Whisper interrumpido"));
+  await voiceRejected;
+  assert.deepEqual(await chat, { content: "Hola", toolCalls: [] });
+  await runtime.dispose();
+  assert.deepEqual(events, [
+    "load:whisper", "voice", "unload:whisper", "load:llama", "chat", "unload:llama", "close",
+  ]);
+});
+
+const ffmpegAvailable = spawnSync("ffmpeg", ["-version"], { windowsHide: true }).status === 0;
+
+test("FFmpeg decodifica WAV, Ogg/Opus y WebM/Opus a PCM por tuberías", {
+  skip: !ffmpegAvailable && "FFmpeg no está en PATH",
+}, async () => {
+  const wav = encodePcmToWav(Array.from({ length: 1600 }, (_, i) => Math.sin(i / 20) * 0.5), 16000);
+  const pcm = await decodeSpeechAudio(wav);
+  assert.deepEqual(pcm, wav.subarray(44));
+  for (const container of ["ogg", "webm"]) {
+    const encoded = spawnSync("ffmpeg", [
+      "-nostdin", "-hide_banner", "-loglevel", "error", "-i", "pipe:0",
+      "-c:a", "libopus", "-f", container, "pipe:1",
+    ], { input: wav, windowsHide: true });
+    assert.equal(encoded.status, 0, encoded.stderr.toString());
+    const decoded = await decodeSpeechAudio(encoded.stdout);
+    assert.equal(decoded.length, pcm.length, container);
+    assert.ok(decoded.some((byte) => byte !== 0), container);
+  }
+  await assert.rejects(decodeSpeechAudio(Buffer.from("invalid")), /No se pudo decodificar/);
 });

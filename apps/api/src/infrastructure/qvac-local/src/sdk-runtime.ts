@@ -1,6 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { decodeSpeechAudio } from "./speech-audio.js";
 import {
   loadTerritorialKnowledgeChunks,
   rankChunksByEmbedding,
@@ -54,10 +52,13 @@ export interface LocalQvacRuntime {
 }
 
 type RoleSlot = "llm" | "embed" | "tts" | "stt";
+type QvacSdk = typeof import("@qvac/sdk");
 
 export function createQvacSdkRuntime(options: {
   repoRoot?: string;
   singleHeavyModel?: boolean;
+  loadSdk?: () => Promise<QvacSdk>;
+  decodeAudio?: typeof decodeSpeechAudio;
 } = {}): LocalQvacRuntime {
   const singleHeavyModel =
     options.singleHeavyModel ?? process.env.QVAC_LOCAL_SINGLE_HEAVY_MODEL !== "false";
@@ -66,15 +67,20 @@ export function createQvacSdkRuntime(options: {
   let chunksCache: KnowledgeChunk[] | null = null;
   let chunkVectorsCache: number[][] | null = null;
 
-  async function getSdk() {
-    return import("@qvac/sdk");
+  const getSdk = options.loadSdk ?? (() => import("@qvac/sdk"));
+  const decodeAudio = options.decodeAudio ?? decodeSpeechAudio;
+  let tail: Promise<void> = Promise.resolve();
+
+  // Keep the slot until inference finishes so another request cannot unload it.
+  function enqueue<T>(task: () => Promise<T>): Promise<T> {
+    const result = tail.then(task);
+    tail = result.then(() => undefined, () => undefined);
+    return result;
   }
 
-  async function ensureSlotLoaded(slot: RoleSlot): Promise<string> {
+  async function ensureSlotLoaded(sdk: QvacSdk, slot: RoleSlot): Promise<string> {
     const existing = loadedIds.get(slot);
     if (existing) return existing;
-
-    const sdk = await getSdk();
 
     // En equipos de 20 GB RAM + GPU integrada (Vega 7), descargamos otro modelo pesado previo
     if (singleHeavyModel && slot !== "embed") {
@@ -82,7 +88,7 @@ export function createQvacSdkRuntime(options: {
         if (other === slot) continue;
         const otherId = loadedIds.get(other);
         if (otherId) {
-          await sdk.unloadModel({ modelId: otherId }).catch(() => {});
+          await sdk.unloadModel({ modelId: otherId });
           loadedIds.delete(other);
         }
       }
@@ -153,128 +159,128 @@ export function createQvacSdkRuntime(options: {
       };
     },
 
-    async complete(messages, tools = []) {
-      const sdk = await getSdk();
-      const modelId = await ensureSlotLoaded("llm");
-      const history = messages.map((m) => ({
-        role: m.role === "tool" ? ("user" as const) : m.role,
-        content: m.content ?? "",
-      }));
+    complete(messages, tools = []) {
+      return enqueue(async () => {
+        const sdk = await getSdk();
+        const modelId = await ensureSlotLoaded(sdk, "llm");
+        const history = messages.map((m) => ({
+          role: m.role === "tool" ? ("user" as const) : m.role,
+          content: m.content ?? "",
+        }));
 
-      const sdkTools = tools.map((t) => ({
-        type: "function" as const,
-        name: t.function.name,
-        description: t.function.description,
-        parameters: {
-          type: "object" as const,
-          properties:
-            (t.function.parameters.properties as Record<string, Record<string, unknown>> | undefined) ??
-            {},
-          ...(Array.isArray(t.function.parameters.required)
-            ? { required: t.function.parameters.required as string[] }
-            : {}),
-        },
-      }));
-
-      const run = sdk.completion({
-        modelId,
-        history,
-        stream: false,
-        ...(sdkTools.length ? { tools: sdkTools as unknown as Parameters<typeof sdk.completion>[0]["tools"] } : {}),
-      });
-
-      const final = await run.final;
-      const calls = (await final.toolCalls).map(
-        (tc: { id?: string; name: string; arguments: unknown }, index: number) => ({
-          id: tc.id || `qvac-local-call-${index + 1}`,
+        const sdkTools = tools.map((t) => ({
           type: "function" as const,
-          function: {
-            name: tc.name,
-            arguments:
-              typeof tc.arguments === "string"
-                ? tc.arguments
-                : JSON.stringify(tc.arguments ?? {}),
+          name: t.function.name,
+          description: t.function.description,
+          parameters: {
+            type: "object" as const,
+            properties:
+              (t.function.parameters.properties as Record<string, Record<string, unknown>> | undefined) ??
+              {},
+            ...(Array.isArray(t.function.parameters.required)
+              ? { required: t.function.parameters.required as string[] }
+              : {}),
           },
-        }),
-      );
+        }));
 
-      return {
-        content: typeof final.contentText === "string" && final.contentText.length > 0
-          ? final.contentText
-          : null,
-        toolCalls: calls,
-      };
-    },
+        const run = sdk.completion({
+          modelId,
+          history,
+          stream: false,
+          ...(sdkTools.length ? { tools: sdkTools as unknown as Parameters<typeof sdk.completion>[0]["tools"] } : {}),
+        });
 
-    async synthesizeWav(text: string): Promise<Buffer> {
-      const sdk = await getSdk();
-      const modelId = await ensureSlotLoaded("tts");
-      const tts = sdk.textToSpeech({
-        modelId,
-        text: text.trim().slice(0, 600),
-        stream: false,
+        const final = await run.final;
+        const calls = (await final.toolCalls).map(
+          (tc: { id?: string; name: string; arguments: unknown }, index: number) => ({
+            id: tc.id || `qvac-local-call-${index + 1}`,
+            type: "function" as const,
+            function: {
+              name: tc.name,
+              arguments:
+                typeof tc.arguments === "string"
+                  ? tc.arguments
+                  : JSON.stringify(tc.arguments ?? {}),
+            },
+          }),
+        );
+
+        return {
+          content: typeof final.contentText === "string" && final.contentText.length > 0
+            ? final.contentText
+            : null,
+          toolCalls: calls,
+        };
       });
-      const [samples, sampleRate] = await Promise.all([tts.buffer, tts.sampleRate]);
-      await tts.done;
-      return encodePcmToWav(samples, sampleRate ?? 24000);
     },
 
-    async transcribeBytes(audio: Uint8Array, mimeType = "audio/wav"): Promise<string> {
-      const sdk = await getSdk();
-      const modelId = await ensureSlotLoaded("stt");
-      const ext = mimeType.includes("ogg")
-        ? ".ogg"
-        : mimeType.includes("webm")
-          ? ".webm"
-          : ".wav";
-      const tempDir = await mkdtemp(join(tmpdir(), "pulso-qvac-stt-"));
-      const tempFile = join(tempDir, `note${ext}`);
-      try {
-        await writeFile(tempFile, audio);
-        const text = await sdk.transcribe({ modelId, audioChunk: tempFile });
-        return typeof text === "string" ? text.trim() : "";
-      } finally {
-        await rm(tempDir, { recursive: true, force: true }).catch(() => {});
-      }
-    },
-
-    async searchRag(query: string, topK = 3): Promise<RagHit[]> {
-      if (!chunksCache) {
-        chunksCache = await loadTerritorialKnowledgeChunks(options.repoRoot);
-      }
-      if (!chunksCache.length) return [];
-
-      try {
+    synthesizeWav(text) {
+      return enqueue(async () => {
         const sdk = await getSdk();
-        const modelId = await ensureSlotLoaded("embed");
-        let vectors = chunkVectorsCache;
-        if (!vectors) {
-          const batched = await sdk.embedBatch({
-            modelId,
-            inputs: chunksCache.map((c) => `${c.title}. ${c.text}`),
-          });
-          vectors = batched.embedding;
-          chunkVectorsCache = vectors;
-        }
-        const qVec = await sdk.embed({ modelId, text: query });
-        return rankChunksByEmbedding(chunksCache, vectors, qVec.embedding, topK);
-      } catch {
-        // Fallback léxico determinístico si los pesos de embedding aún no están descargados
-        return rankChunksLexical(chunksCache, query, topK);
-      }
+        const modelId = await ensureSlotLoaded(sdk, "tts");
+        const tts = sdk.textToSpeech({
+          modelId,
+          text: text.trim().slice(0, 600),
+          stream: false,
+        });
+        const [samples, sampleRate] = await Promise.all([tts.buffer, tts.sampleRate]);
+        await tts.done;
+        return encodePcmToWav(samples, sampleRate ?? 24000);
+      });
     },
 
-    async dispose(): Promise<void> {
-      try {
+    transcribeBytes(audio) {
+      return enqueue(async () => {
+        const pcm = await decodeAudio(audio);
         const sdk = await getSdk();
-        for (const id of loadedIds.values()) {
-          await sdk.unloadModel({ modelId: id }).catch(() => {});
+        const modelId = await ensureSlotLoaded(sdk, "stt");
+        // The SDK types use Bare Buffer, but the client only calls toString("base64").
+        const audioChunk = pcm as unknown as Parameters<QvacSdk["transcribe"]>[0]["audioChunk"];
+        return (await sdk.transcribe({ modelId, audioChunk })).trim();
+      });
+    },
+
+    searchRag(query, topK = 3) {
+      return enqueue(async () => {
+        if (!chunksCache) {
+          chunksCache = await loadTerritorialKnowledgeChunks(options.repoRoot);
         }
-        loadedIds.clear();
-        await sdk.close();
-      } catch {
-        // Ignora si el SDK no llegó a inicializar worker
-      }
+        if (!chunksCache.length) return [];
+
+        try {
+          const sdk = await getSdk();
+          const modelId = await ensureSlotLoaded(sdk, "embed");
+          let vectors = chunkVectorsCache;
+          if (!vectors) {
+            const batched = await sdk.embedBatch({
+              modelId,
+              inputs: chunksCache.map((c) => `${c.title}. ${c.text}`),
+            });
+            vectors = batched.embedding;
+            chunkVectorsCache = vectors;
+          }
+          const qVec = await sdk.embed({ modelId, text: query });
+          return rankChunksByEmbedding(chunksCache, vectors, qVec.embedding, topK);
+        } catch {
+          // Fallback léxico determinístico si los pesos de embedding aún no están descargados
+          return rankChunksLexical(chunksCache, query, topK);
+        }
+      });
+    },
+
+    dispose() {
+      return enqueue(async () => {
+        try {
+          const sdk = await getSdk();
+          for (const id of loadedIds.values()) {
+            await sdk.unloadModel({ modelId: id }).catch(() => {});
+          }
+          loadedIds.clear();
+          await sdk.close();
+        } catch {
+          // Ignora si el SDK no llegó a inicializar worker
+        }
+      });
     },
   };
 }

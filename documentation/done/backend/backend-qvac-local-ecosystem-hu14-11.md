@@ -37,3 +37,10 @@ Comando ejecutado: `node scripts/verify_all.mjs`
 * `[PASS] optional-qvac-local-tests — 3 passed, 0 failed, 0 skipped` + `tsc --noEmit` en `qvac-local` (`0` errores)
 * `[PASS] optional-vision-tests — 1 passed`
 * `[FAIL] api-typecheck` — únicamente errores preexistentes en `apps/api/src/infrastructure/wdk/*` por no tener `wdk/node_modules` instalado localmente.
+
+## Seguimiento de la revisión del PR #77
+
+- Docker incluye los planes comunitarios. La API devuelve el plan de SIAPE por búsqueda léxica con el worker desactivado.
+- FFmpeg decodifica WAV, Ogg y WebM por tuberías. Whisper recibe PCM en memoria. La cola conserva el modelo cargado hasta que termine la inferencia, incluso si la solicitud falla.
+- La suite de API pasó 46 pruebas y omitió una integración de PostgreSQL. La suite QVAC pasó 5 pruebas, incluidas concurrencia y decodificación con FFmpeg. TypeScript del worker pasó.
+- La prueba aislada de Docker confirmó el archivo de planes en la imagen. El build completo sigue bloqueado por el lockfile del frontend. La suite web conserva cinco fallos de aserción previos y el typecheck de la API sigue informando errores heredados en el contrato del plan y las dependencias locales de WDK.

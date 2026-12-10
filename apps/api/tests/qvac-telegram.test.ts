@@ -228,12 +228,21 @@ test("POST /api/public/assistant pasa por citizenAssistant y /tts respeta Ley 15
   const openRes = await app.request("/api/public/assistant", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ tool: "buscar_orientacion_abierta", query: "arroyo inundacion" }),
+    body: JSON.stringify({ tool: "buscar_orientacion_abierta", query: "SIAPE" }),
   });
   assert.equal(openRes.status, 200);
-  const openJson = (await openRes.json()) as { rag_source: string; assistant_source: string };
+  const openJson = (await openRes.json()) as {
+    data: string[];
+    rag_source: string;
+    assistant_source: string;
+  };
   assert.equal(openJson.rag_source, "lexical");
   assert.equal(openJson.assistant_source, "qvac");
+  assert.ok(openJson.data.some((line) =>
+    line.includes("Plan comunitario SIAPE") &&
+    line.includes("Cancha de futbol") &&
+    !line.includes("ruta por confirmar"),
+  ));
 
   const ttsDisabledRes = await app.request("/api/public/assistant/tts", {
     method: "POST",
