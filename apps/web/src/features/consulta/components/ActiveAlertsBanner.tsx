@@ -15,6 +15,7 @@ export function ActiveAlertsBanner({
   if (status === "unavailable") {
     return (
       <section
+        id="seccion-alertas"
         aria-label="Estado del servicio público de alertas"
         className="animate-gentle-enter flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-navy-100 bg-white px-4 py-3 shadow-sm"
       >
@@ -34,6 +35,7 @@ export function ActiveAlertsBanner({
   if (alerts.length === 0) {
     return (
       <section
+        id="seccion-alertas"
         aria-label="Estado de alertas comunitarias vigentes"
         className="animate-gentle-enter flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-green-200 bg-green-50 px-4 py-3"
       >
@@ -52,6 +54,7 @@ export function ActiveAlertsBanner({
 
   return (
     <section
+      id="seccion-alertas"
       aria-label="Alertas comunitarias vigentes por zona"
       className="card-alcaldia border-red-200 bg-white p-4"
     >

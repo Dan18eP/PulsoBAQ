@@ -1,15 +1,20 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { extractUserRole } from "../../features/auth/authHelpers";
 import { signOut, useSession, type AppRole } from "../../lib/auth-client";
 import { PulsoBrand } from "../ui/PulsoBrand";
 import { PulsoIcon, type PulsoIconName } from "../ui/PulsoIcon";
+import { AmbientBackdrop } from "./AmbientBackdrop";
 import { BottomNav } from "./BottomNav";
+import { EtlAuditBadgeModal } from "./EtlAuditBadgeModal";
 import { InstitutionalFooter } from "./InstitutionalFooter";
 import type { AppRoutePath } from "./navigation";
 
 interface AppShellProps {
   pathname: AppRoutePath;
   onNavigate: (to: string) => void;
+  activeAlertsCount?: number;
+  alertsStatus?: "ok" | "unavailable";
+  onClickAlertsBell?: () => void;
   children: ReactNode;
 }
 
@@ -50,10 +55,18 @@ const PUBLIC_NAV_ITEMS: Array<{
   },
 ];
 
-export function AppShell({ pathname, onNavigate, children }: AppShellProps) {
+export function AppShell({
+  pathname,
+  onNavigate,
+  activeAlertsCount = 0,
+  alertsStatus = "ok",
+  onClickAlertsBell,
+  children,
+}: AppShellProps) {
   const { data: sessionData, isPending } = useSession();
   const user = sessionData?.user ?? null;
   const userRole = extractUserRole(user);
+  const [etlModalOpen, setEtlModalOpen] = useState(false);
 
   const handleSignOut = async () => {
     try {
@@ -65,20 +78,7 @@ export function AppShell({ pathname, onNavigate, children }: AppShellProps) {
 
   return (
     <div className="relative isolate flex min-h-dvh flex-col text-navy-600">
-      {/* Marco arquitectónico y marca de agua MIV Alcaldía */}
-      <div className="miv-frame no-print" aria-hidden="true" />
-      <img
-        src="/brand/alcaldia-barranquilla.png"
-        alt=""
-        aria-hidden="true"
-        className="miv-watermark no-print hidden lg:block"
-      />
-      <span
-        aria-hidden="true"
-        className="miv-vertical-caption no-print pointer-events-none fixed bottom-24 left-2 z-0 hidden text-[10px] font-bold tracking-[0.35em] text-navy-600/40 xl:block"
-      >
-        BARRANQUILLA.GOV.CO
-      </span>
+      <AmbientBackdrop />
       {/* Cabecera Institucional Alcaldía de Barranquilla */}
       <header className="no-print sticky top-0 z-30">
         {/* Franja tricolor bandera de Barranquilla */}
@@ -90,13 +90,17 @@ export function AppShell({ pathname, onNavigate, children }: AppShellProps) {
 
         <div className="border-b border-navy-100 bg-white/95 backdrop-blur-md">
           <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
-            {/* Logo PulsoBQ en Header (sin punto pulsante) */}
+            {/* Logo PulsoBQ + Subtítulo Institucional */}
             <button
               type="button"
               onClick={() => onNavigate("/consulta")}
-              className="flex min-h-[44px] shrink-0 items-center rounded-xl px-1.5 text-left transition hover:bg-navy-50"
+              className="flex min-h-[44px] shrink-0 items-center gap-2.5 rounded-xl px-1.5 text-left transition hover:bg-navy-50"
             >
               <PulsoBrand variant="full" />
+              <span className="hidden border-l border-navy-100 pl-2.5 text-[10px] font-semibold leading-tight text-ink-soft xl:block">
+                Alcaldía de Barranquilla
+                <span className="block text-green-700">Gestión del Riesgo</span>
+              </span>
             </button>
 
             {/* Vistas separadas seleccionables directamente desde el Header */}
@@ -157,8 +161,51 @@ export function AppShell({ pathname, onNavigate, children }: AppShellProps) {
               )}
             </nav>
 
-            {/* Control de sesión limpio (cero recorte/desborde en botones) */}
+            {/* Auditoría ETL 5/5 + Campana + Control de sesión */}
             <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setEtlModalOpen(true)}
+                title="Ver 5 verificaciones de integridad ETL y Ley 1581"
+                className="hidden min-h-[36px] items-center gap-1.5 rounded-full bg-green-500 px-3 py-1.5 text-[11px] font-bold text-white shadow-xs transition hover:bg-green-600 active:scale-95 sm:inline-flex"
+              >
+                <PulsoIcon name="checkCircle" className="h-3.5 w-3.5" />
+                <span>Auditoría ETL 5/5</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (onClickAlertsBell) {
+                    onClickAlertsBell();
+                  } else {
+                    onNavigate("/consulta");
+                  }
+                }}
+                aria-label="Ver alertas vigentes"
+                title={
+                  alertsStatus === "unavailable"
+                    ? "Servicio de alertas en espera de conexión"
+                    : activeAlertsCount > 0
+                      ? `${activeAlertsCount} alertas vigentes`
+                      : "Sin alertas vigentes"
+                }
+                className="relative inline-flex h-10 w-10 items-center justify-center rounded-xl border border-navy-100 bg-white text-navy-600 transition hover:bg-navy-50"
+              >
+                <PulsoIcon name="bell" className="h-4 w-4" />
+                {activeAlertsCount > 0 ? (
+                  <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">
+                    {activeAlertsCount}
+                  </span>
+                ) : (
+                  <span
+                    className={`absolute right-2 top-2 h-2 w-2 rounded-full ${
+                      alertsStatus === "unavailable" ? "bg-amber-400" : "bg-green-500"
+                    }`}
+                  />
+                )}
+              </button>
+
               {isPending ? (
                 <span className="rounded-full bg-navy-50 px-3 py-1.5 text-xs font-medium text-ink-soft">
                   Verificando...
@@ -209,6 +256,11 @@ export function AppShell({ pathname, onNavigate, children }: AppShellProps) {
         pathname={pathname}
         userRole={userRole}
         onNavigate={onNavigate}
+      />
+
+      <EtlAuditBadgeModal
+        open={etlModalOpen}
+        onClose={() => setEtlModalOpen(false)}
       />
     </div>
   );

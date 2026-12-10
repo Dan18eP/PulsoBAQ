@@ -1,12 +1,12 @@
 import type { ExpressionSpecification, FilterSpecification, StyleSpecification } from "maplibre-gl";
 import type { Map25DFilters, Map25DMode, RiskLevel, TipoAmenaza } from "./types";
 
-export const BARRANQUILLA_CENTER: [number, number] = [-74.822, 10.972];
+export const BARRANQUILLA_CENTER: [number, number] = [-74.8299, 10.976];
 
 export const DEFAULT_CAMERA = {
   center: BARRANQUILLA_CENTER,
-  zoom: 12.6,
-  pitch: 45,
+  zoom: 14.3,
+  pitch: 48,
   bearing: -15,
 } as const;
 
@@ -106,9 +106,9 @@ export const RISK_LABELS: Record<RiskLevel, { label: string; range: string; colo
 };
 
 export const THREAT_COLORS: Record<TipoAmenaza, string> = {
-  inundacion: "#0284c7",
-  deslizamiento: "#d97706",
-  incendio_forestal: "#dc2626",
+  inundacion: "#ef4444",
+  deslizamiento: "#f97316",
+  incendio_forestal: "#eab308",
 };
 
 export function getRiskLevelFromScore(score: number): RiskLevel {
@@ -181,6 +181,20 @@ export function buildZonasFilter(
   return conditions.length === 1
     ? conditions[0]
     : (["all", ...conditions] as FilterSpecification);
+}
+
+export function buildCriticalRedZonaFilter(
+  filters: Map25DFilters | undefined,
+): FilterSpecification {
+  return [
+    "all",
+    buildZonasFilter(filters, "zona"),
+    [
+      "any",
+      ["==", ["get", "nivel_amenaza"], "alta"],
+      [">", ["coalesce", ["get", "inmuebles_criticos"], 0], 0],
+    ],
+  ] as FilterSpecification;
 }
 
 export function buildInmueblesFilter(

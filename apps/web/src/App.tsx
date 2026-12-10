@@ -1,15 +1,33 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AppShell } from "./components/layout/AppShell";
 import { useNavigation } from "./components/layout/navigation";
 import { Map25D } from "./components/map";
 import { LoginPage } from "./features/auth/LoginPage";
 import { RoleGuard } from "./features/auth/RoleGuard";
 import { ConsultaPage } from "./features/consulta/ConsultaPage";
+import {
+  fetchActivePublicAlerts,
+  type PublicAlertsFetchResult,
+} from "./features/consulta/consultaApi";
 import { GestionPage } from "./features/gestion/GestionPage";
 
 export default function App() {
   const { pathname, search, isPublicPortal, navigate } = useNavigation();
   const [focusedZonaId, setFocusedZonaId] = useState<string | null>(null);
+  const [alertsResult, setAlertsResult] = useState<PublicAlertsFetchResult>({
+    alerts: [],
+    status: "ok",
+  });
+
+  useEffect(() => {
+    let active = true;
+    fetchActivePublicAlerts().then((res) => {
+      if (active) setAlertsResult(res);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const fichaFromQuery = useMemo(() => {
     if (!search) return "";
@@ -27,13 +45,29 @@ export default function App() {
     return "mapa" as const;
   }, [pathname, fichaFromQuery]);
 
+  const handleClickAlertsBell = () => {
+    if (!isPublicPortal) {
+      navigate("/consulta");
+      return;
+    }
+    const el = document.getElementById("seccion-alertas");
+    el?.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
+
   return (
-    <AppShell pathname={pathname} onNavigate={navigate}>
+    <AppShell
+      pathname={pathname}
+      onNavigate={navigate}
+      activeAlertsCount={alertsResult.alerts.length}
+      alertsStatus={alertsResult.status}
+      onClickAlertsBell={handleClickAlertsBell}
+    >
       {isPublicPortal && (
         <ConsultaPage
           view={activePublicView}
           initialFichaCode={fichaFromQuery}
           selectedZonaId={focusedZonaId}
+          initialAlertsResult={alertsResult}
           onSelectZonaId={setFocusedZonaId}
           onNavigate={navigate}
         />

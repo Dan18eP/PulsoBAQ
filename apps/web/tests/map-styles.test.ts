@@ -80,7 +80,8 @@ describe("Map25D styles, filters & 2.5D vegetation", () => {
       BARRANQUILLA_CITY_DETAILS_GEOJSON.features.map((f) => f.properties.tipo),
     );
     assert.ok(kinds.has("rio"));
-    assert.ok(kinds.has("piscina"));
+    assert.ok(kinds.has("piscina_agua") && kinds.has("piscina_borde"));
+    assert.ok(kinds.has("clinica") && kinds.has("cerca_linea") && kinds.has("banca_asiento"));
     assert.ok(kinds.has("estructura_publica"));
     assert.ok(kinds.has("poste"));
 

@@ -84,13 +84,12 @@
   body {
     min-width: 360px;
     min-height: 100dvh;
-    background-color: #e9edf2;
-    /* Lienzo institucional MIV Alcaldía de Barranquilla (P.15 fondo claro no blanco):
-       retícula de puntos navy + diagonales finas "Puerta de Oro" */
+    background-color: #dce6ee;
+    /* Patrón ambiental MIV Alcaldía de Barranquilla: curvas topográficas y follaje geométrico sutil sin saturación */
     background-image:
-      radial-gradient(rgb(20 35 52 / 0.09) 1px, transparent 1.2px),
-      repeating-linear-gradient(135deg, rgb(20 35 52 / 0.028) 0 1px, transparent 1px 28px);
-    background-size: 22px 22px, auto;
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' viewBox='0 0 220 220'%3E%3Cg fill='none' stroke-linecap='round'%3E%3Cpath d='M0 55 C55 25, 110 85, 165 55 S220 35, 220 55' stroke='%23142334' stroke-opacity='0.065' stroke-width='1.1'/%3E%3Cpath d='M0 145 C55 115, 110 175, 165 145 S220 125, 220 145' stroke='%23279B48' stroke-opacity='0.085' stroke-width='1.1'/%3E%3Cpath d='M38 102 Q52 88 66 102 Q52 116 38 102 Z' stroke='%23279B48' stroke-opacity='0.095' stroke-width='1'/%3E%3Cpath d='M154 24 Q166 14 178 24 Q166 34 154 24 Z' stroke='%23279B48' stroke-opacity='0.085' stroke-width='1'/%3E%3C/g%3E%3Ccircle cx='110' cy='110' r='1.5' fill='%23142334' fill-opacity='0.11'/%3E%3Ccircle cx='192' cy='186' r='1.6' fill='%23279B48' fill-opacity='0.12'/%3E%3C/svg%3E"),
+      linear-gradient(155deg, #dce6ee 0%, #e4ede8 52%, #dae4ec 100%);
+    background-size: 220px 220px, 100% 100%;
     background-attachment: fixed;
     color: var(--color-ink);
     overflow-x: hidden;
@@ -195,52 +194,26 @@
   animation: bar-grow 600ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* Marco arquitectónico escalonado MIV (P.74 / P.80): fijo, no interactivo */
-.miv-frame {
-  pointer-events: none;
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  overflow: hidden;
+/* Animación ambiental lenta para halos de fondo (desactivada en reduced-motion) */
+@keyframes ambient-drift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(18px, -14px, 0) scale(1.06);
+  }
 }
-.miv-frame::before,
-.miv-frame::after {
-  content: "";
-  position: absolute;
+
+.ambient-blob-green {
+  animation: ambient-drift 22s ease-in-out infinite;
 }
-.miv-frame::before {
-  left: 0;
-  bottom: 0;
-  width: 220px;
-  height: 160px;
-  background:
-    linear-gradient(#279b48, #279b48) left bottom / 100% 14px no-repeat,
-    linear-gradient(#279b48, #279b48) left bottom / 14px 100% no-repeat,
-    linear-gradient(#142334, #142334) 28px calc(100% - 28px) / 60% 8px no-repeat,
-    linear-gradient(#142334, #142334) 28px calc(100% - 28px) / 8px 55% no-repeat;
-  opacity: 0.22;
+.ambient-blob-sky {
+  animation: ambient-drift 28s ease-in-out infinite reverse;
 }
-.miv-frame::after {
-  right: 0;
-  top: 70px;
-  width: 260px;
-  height: 180px;
-  background:
-    linear-gradient(#142334, #142334) right top / 100% 14px no-repeat,
-    linear-gradient(#142334, #142334) right top / 14px 100% no-repeat,
-    linear-gradient(#ffea00, #ffea00) calc(100% - 28px) 28px / 30% 6px no-repeat;
-  opacity: 0.14;
+.ambient-blob-sun {
+  animation: ambient-drift 26s ease-in-out infinite;
 }
-.miv-watermark {
-  pointer-events: none;
-  position: fixed;
-  right: 2rem;
-  bottom: 2rem;
-  z-index: -1;
-  width: 300px;
-  opacity: 0.05;
-  filter: grayscale(1);
-}
+
 .miv-vertical-caption {
   writing-mode: vertical-rl;
   transform: rotate(180deg);
@@ -249,7 +222,10 @@
 @media (prefers-reduced-motion: reduce) {
   .animate-gentle-enter,
   .stagger > *,
-  .animate-bar {
+  .animate-bar,
+  .ambient-blob-green,
+  .ambient-blob-sky,
+  .ambient-blob-sun {
     animation: none;
   }
   *,
@@ -281,7 +257,13 @@
 }
 
 @media print {
+  body {
+    background: #ffffff !important;
+  }
   .no-print {
     display: none !important;
+  }
+  .print-only {
+    display: block !important;
   }
 }
