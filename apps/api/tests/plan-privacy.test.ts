@@ -10,7 +10,9 @@ import {
   type ZonaCatalogItem,
 } from "../src/domain/plan/types.js";
 import {
+  applyResidualMeasure,
   buildZonePreventionPlans,
+  resolveAppliedMeasureForItem,
   simulateMitigationPlan,
 } from "../src/domain/plan/zone-planner.js";
 import { sanitizePublicFicha } from "../src/domain/privacy/ley1581.js";
@@ -336,4 +338,125 @@ test("Rutas publicas Ley 1581 exponen zonas y barrios sin PII y respetan mayuscu
     `/api/public/ficha/${mixedCaseToken.toUpperCase()}`,
   );
   assert.equal(resFichaUpper.status, 404);
+});
+
+test("Plan mixto REUBICAR/MITIGAR no aplica factorE=0 a viviendas MITIGAR y separa costos de fase 48h y estructural", () => {
+  const mixedZone: ZonaCatalogItem[] = [
+    {
+      idZona: "ZD-MIX",
+      nombreZona: "Ladera Mixta",
+      tipoAmenaza: "deslizamiento",
+      localidad: "Localidad Suroccidente",
+      barrios: ["Loma Verde"],
+      umbralLluviaMmH: 30,
+    },
+  ];
+  const mixedItems: InmueblePlanItem[] = [
+    {
+      ...MOCK_INMUEBLES[0],
+      idInmueble: "INM-CRIT-90",
+      idZona: "ZD-MIX",
+      puntajeRiesgo: 90,
+      nivelRiesgo: "CRITICO",
+      medidaRecomendada: "REUBICAR",
+      anioConstruccionAprox: 2018,
+      sinVisitaTecnica: false,
+    },
+    {
+      ...MOCK_INMUEBLES[0],
+      idInmueble: "INM-ALT-75",
+      idZona: "ZD-MIX",
+      tipoOcupacion: "Formal",
+      estadoEstructural: "Regular",
+      scoreAmenaza: 0.9,
+      vulnFisica: 0.78,
+      vulnSocial: 0.78,
+      exposicionFactor: 1.07,
+      puntajeRiesgo: 75,
+      nivelRiesgo: "ALTO",
+      medidaRecomendada: "MITIGAR",
+      anioConstruccionAprox: 2020,
+      sinVisitaTecnica: false,
+    },
+  ];
+
+  const plans = buildZonePreventionPlans(mixedItems, mixedZone, [], MOCK_COSTOS);
+  assert.equal(plans.length, 1);
+  const plan = plans[0];
+
+  assert.equal(plan.medida_principal, "REUBICAR");
+  assert.ok(plan.medidas_complementarias.includes("MITIGAR"));
+  assert.deepEqual(plan.intervenciones_por_medida, {
+    REUBICAR: 1,
+    MITIGAR: 1,
+    VIGILAR: 0,
+    COMUNICAR: 0,
+  });
+
+  // El inmueble MITIGAR no recibe factorE=0 aunque la medida principal de la zona sea REUBICAR
+  const altApplied = resolveAppliedMeasureForItem(mixedItems[1], "plan_completo");
+  assert.equal(altApplied, "MITIGAR");
+  const altResidual = applyResidualMeasure(mixedItems[1], "MITIGAR");
+  assert.ok(altResidual.exposicionFactor > 0);
+  assert.ok(altResidual.puntaje > 0);
+
+  // Presupuesto contempla 1 reubicación ($135M) + 1 mejoramiento ($28M) = $163M
+  assert.equal(plan.costo_fase_48h_cop, 0);
+  assert.equal(plan.costo_fase_estructural_cop, 163_000_000);
+  assert.equal(plan.costo_plan_recomendado_cop, 163_000_000);
+  assert.equal(plan.costo_reubicar_cop, 270_000_000);
+  assert.equal(plan.costo_mitigar_cop, 56_000_000);
+
+  // Fase 48h NO conserva costo estructural y NO aplica factorE=0
+  const sim48h = simulateMitigationPlan(mixedItems, plans, "fase_48h", []);
+  assert.equal(sim48h.costo_total_plan_cop, 0);
+  assert.equal(sim48h.costo_fase_48h_cop, 0);
+  assert.equal(sim48h.costo_fase_estructural_cop, 0);
+  assert.equal(sim48h.desglose_intervenciones.REUBICAR, 0);
+
+  const simStruct = simulateMitigationPlan(mixedItems, plans, "fase_estructural", []);
+  assert.equal(simStruct.costo_total_plan_cop, 163_000_000);
+  assert.equal(simStruct.costo_fase_estructural_cop, 163_000_000);
+  assert.equal(simStruct.costo_fase_48h_cop, 0);
+  assert.deepEqual(simStruct.desglose_intervenciones, {
+    REUBICAR: 1,
+    MITIGAR: 1,
+    VIGILAR: 0,
+    COMUNICAR: 0,
+  });
+
+  const simFull = simulateMitigationPlan(mixedItems, plans, "plan_completo", []);
+  assert.equal(simFull.costo_total_plan_cop, 163_000_000);
+  assert.ok(simFull.supuestos_costeo.length > 0);
+  assert.ok(simFull.limitaciones.length > 0);
+});
+
+test("Dataset vacio produce resultados vacios y costos cero sin inventar linea base", () => {
+  const emptyPlans = buildZonePreventionPlans([], [], [], MOCK_COSTOS);
+  assert.equal(emptyPlans.length, 0);
+
+  const emptySim = simulateMitigationPlan([], [], "plan_completo", []);
+  assert.deepEqual(emptySim.zonas_activas, []);
+  assert.equal(emptySim.antes.criticos, 0);
+  assert.equal(emptySim.antes.bajos, 0);
+  assert.equal(emptySim.despues.criticos, 0);
+  assert.equal(emptySim.despues.bajos, 0);
+  assert.equal(emptySim.costo_total_plan_cop, 0);
+  assert.deepEqual(emptySim.desglose_intervenciones, {
+    REUBICAR: 0,
+    MITIGAR: 0,
+    VIGILAR: 0,
+    COMUNICAR: 0,
+  });
+});
+
+test("Zona sin criticos ni altos no inventa costos de reubicacion ni mejoramiento", () => {
+  const plans = buildZonePreventionPlans(MOCK_INMUEBLES, MOCK_ZONAS, MOCK_HOGARES, MOCK_COSTOS);
+  const zi01 = plans.find((z) => z.id_zona === "ZI-01")!;
+  assert.equal(zi01.inmuebles_criticos_antes, 0);
+  assert.equal(zi01.inmuebles_altos_antes, 0);
+  assert.equal(zi01.costo_reubicar_cop, 0);
+  assert.equal(zi01.costo_fase_estructural_cop, 0);
+  assert.equal(zi01.costo_fase_48h_cop, 350_000);
+  assert.equal(zi01.costo_plan_recomendado_cop, 350_000);
 });
