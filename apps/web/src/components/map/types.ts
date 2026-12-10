@@ -1,3 +1,8 @@
+export interface GeoJSONPoint {
+  type: "Point";
+  coordinates: number[];
+}
+
 export interface GeoJSONPolygon {
   type: "Polygon";
   coordinates: number[][][];
@@ -151,4 +156,6 @@ export interface Map25DProps {
   onSelectZona?: (zona: ZonaAmenazaProperties) => void;
   /** Callback al seleccionar un inmueble 2.5D (solo en 'gestion' y 'campo'). */
   onSelectInmueble?: (inmueble: Inmueble25DProperties) => void;
+  /** Permite aislar únicamente la zona en foco en el mapa (por defecto true en 'consulta'). */
+  defaultIsolateZone?: boolean;
 }

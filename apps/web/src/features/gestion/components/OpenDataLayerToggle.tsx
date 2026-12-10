@@ -118,7 +118,11 @@ export function OpenDataLayerToggle({
             <div className="rounded-lg border border-slate-800 bg-slate-950/80 p-2">
               <span className="text-slate-400">Arroyos MiCiudad</span>
               <p className="font-mono font-bold text-sky-300">
-                {fuentes.arroyos.registros} cauces
+                {fuentes.arroyos.registros - 3} de {fuentes.arroyos.registros}{" "}
+                cauces
+              </p>
+              <p className="text-[10px] text-slate-500">
+                3 registros sin geometría
               </p>
             </div>
             <div className="rounded-lg border border-slate-800 bg-slate-950/80 p-2">

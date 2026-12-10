@@ -16,7 +16,19 @@ export {
   RISK_COLORS,
   RISK_LABELS,
   THREAT_COLORS,
+  VEGETATION_COLOR_EXPR,
 } from "./styles";
+export {
+  BARRANQUILLA_VEGETATION_GEOJSON,
+  type VegetationProperties,
+} from "./vegetationGeoJson";
+export {
+  computeFeatureCenter,
+  filterFeaturesInBounds,
+  filterZonasForViewport,
+  resolveFocusedZoneId,
+  type ViewportBounds,
+} from "./geoFilter";
 export type {
   Inmueble25DCollection,
   Inmueble25DFeature,
@@ -25,8 +37,8 @@ export type {
   InmuebleSimulationOverride,
   Map25DBaseStyle,
   Map25DFilters,
-  Map25DMode,
   Map25DProps,
+  MapContextLayer,
   NivelAmenaza,
   OfficialMeasure,
   RiskLevel,

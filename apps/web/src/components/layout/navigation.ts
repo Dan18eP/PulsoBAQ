@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 
-export type AppRoutePath = "/" | "/consulta" | "/login" | "/gestion" | "/campo";
+export type AppRoutePath =
+  | "/"
+  | "/consulta"
+  | "/zonas"
+  | "/guia"
+  | "/ficha"
+  | "/login"
+  | "/gestion"
+  | "/campo";
 
 const NAV_EVENT = "pulsobq:navigate";
 
@@ -8,6 +16,9 @@ export function normalizePathname(rawPath: string): AppRoutePath {
   const clean = rawPath.split("?")[0]?.replace(/\/+$/, "") || "/";
   if (clean === "" || clean === "/") return "/";
   if (clean === "/consulta") return "/consulta";
+  if (clean === "/zonas") return "/zonas";
+  if (clean === "/guia") return "/guia";
+  if (clean === "/ficha") return "/ficha";
   if (clean === "/login") return "/login";
   if (clean === "/gestion") return "/gestion";
   if (clean === "/campo") return "/campo";
@@ -19,12 +30,26 @@ export function navigateTo(to: string, options?: { replace?: boolean }): void {
   const current = window.location.pathname + window.location.search;
   if (current === to) return;
 
-  if (options?.replace) {
-    window.history.replaceState(null, "", to);
+  const commit = () => {
+    if (options?.replace) {
+      window.history.replaceState(null, "", to);
+    } else {
+      window.history.pushState(null, "", to);
+    }
+    window.dispatchEvent(new CustomEvent(NAV_EVENT));
+  };
+
+  const docWithTransition = document as Document & {
+    startViewTransition?: (cb: () => void) => void;
+  };
+  if (
+    typeof docWithTransition.startViewTransition === "function" &&
+    !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  ) {
+    docWithTransition.startViewTransition(commit);
   } else {
-    window.history.pushState(null, "", to);
+    commit();
   }
-  window.dispatchEvent(new CustomEvent(NAV_EVENT));
 }
 
 export function useNavigation() {
@@ -57,10 +82,17 @@ export function useNavigation() {
     [],
   );
 
+  const isPublicPortal =
+    pathname === "/" ||
+    pathname === "/consulta" ||
+    pathname === "/zonas" ||
+    pathname === "/guia" ||
+    pathname === "/ficha";
+
   return {
     pathname,
     search,
-    isPublicPortal: pathname === "/" || pathname === "/consulta",
+    isPublicPortal,
     navigate,
   };
 }

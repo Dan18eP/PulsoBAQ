@@ -10,7 +10,7 @@
  * - `POST /api/gestion/alerts/dispatch` (HU-07)
  */
 
-import { apiFetch } from "../../lib/api";
+import { apiFetch } from "../../lib/api.ts";
 import {
   MEASURE_RESIDUAL_FACTORS,
   type MitigationSimulationResult,
@@ -21,7 +21,7 @@ import {
   type SimulationMode,
   type VulnerableKpisSummary,
   type ZonePreventionPlan,
-} from "./planTypes";
+} from "./planTypes.ts";
 import type { InmueblePriorizadoDto, OfficialMeasure, RiskLevel } from "./types";
 
 export const VERIFIED_REFERENCE_COSTS: ReferenceCostItem[] = [

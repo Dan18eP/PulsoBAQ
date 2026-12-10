@@ -1,34 +1,149 @@
 import { useEffect, useMemo, useState } from "react";
-import { Map25D, type TipoAmenaza, type ZonaAmenazaProperties } from "../../components/map";
+import {
+  Map25D,
+  type TipoAmenaza,
+  type ZonaAmenazaProperties,
+} from "../../components/map";
+import type { PulsoIconName } from "../../components/ui/PulsoIcon";
+import { PulsoIconBadge } from "../../components/ui/PulsoIconBadge";
+import type { BadgeTone } from "../../components/ui/iconBadgeTokens.ts";
+import { useCountUp } from "../../components/ui/useCountUp";
 import { ActiveAlertsBanner } from "./components/ActiveAlertsBanner";
 import { FichaControladaCard } from "./components/FichaControladaCard";
 import { PreventionGuidePanel } from "./components/PreventionGuidePanel";
 import { ZoneAggregateCards } from "./components/ZoneAggregateCards";
-import { fetchActivePublicAlerts, fetchPublicSummary } from "./consultaApi";
-import type {
-  PublicOpenRainAlert,
-  PublicSummaryResponse,
-  PublicZoneAggregate,
-} from "./types";
+import { ZoneExplainabilityPanel } from "./components/ZoneExplainabilityPanel";
+import {
+  fetchActivePublicAlerts,
+  fetchPublicSummary,
+  type PublicAlertsFetchResult,
+} from "./consultaApi";
+import type { PublicSummaryResponse, PublicZoneAggregate } from "./types";
 import {
   filterPublicZones,
   VERIFIED_PUBLIC_SUMMARY,
 } from "./verifiedPublicData";
 import { VERIFIED_ZONAS_GEOJSON } from "./verifiedZonasGeoJson";
+import {
+  buildZoneExplainability,
+  VERIFIED_PUBLIC_VULNERABLES_CRITICOS,
+} from "./zoneExplainability";
 
-interface ConsultaPageProps {
-  initialFichaCode?: string;
+export type PublicPortalView = "mapa" | "zonas" | "guia" | "ficha";
+
+function KpiCard({
+  label,
+  value,
+  hint,
+  icon,
+  tone,
+  valueClass,
+  hintClass,
+  activeDot = false,
+  onClick,
+}: {
+  label: string;
+  value: number;
+  hint: string;
+  icon: PulsoIconName;
+  tone: BadgeTone;
+  valueClass: string;
+  hintClass: string;
+  activeDot?: boolean;
+  onClick: () => void;
+}) {
+  const animated = useCountUp(value);
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="card-alcaldia interactive-card group flex items-start justify-between gap-3 p-4 text-left"
+    >
+      <div>
+        <div className="flex items-center gap-2">
+          <p className="font-display text-2xl font-bold tabular-nums text-navy-600 sm:text-3xl">
+            <span className={valueClass}>{animated}</span>
+          </p>
+          {activeDot && (
+            <span
+              className="h-2.5 w-2.5 rounded-full bg-green-500 ring-4 ring-green-100"
+              title="Monitoreo territorial activo"
+            />
+          )}
+        </div>
+        <p className="mt-0.5 text-xs font-bold text-navy-600">{label}</p>
+        <p className={`mt-0.5 text-[11px] font-medium ${hintClass}`}>{hint}</p>
+      </div>
+      <PulsoIconBadge icon={icon} tone={tone} variant="solid" size="md" />
+    </button>
+  );
 }
 
-export function ConsultaPage({ initialFichaCode = "" }: ConsultaPageProps) {
+const VIEW_ICON: Record<PublicPortalView, PulsoIconName> = {
+  mapa: "mapPin",
+  zonas: "grid",
+  guia: "shield",
+  ficha: "idCard",
+};
+
+const VIEW_BANNER_SUMMARY: Record<
+  PublicPortalView,
+  { title: string; description: string }
+> = {
+  mapa: {
+    title: "Centro de Gestión del Riesgo",
+    description:
+      "Portal de monitoreo 2.5D/2D, prevención y explicabilidad Ley 1523 de vulnerabilidades territoriales · Alcaldía de Barranquilla.",
+  },
+  zonas: {
+    title: "Zonas y Barrios Monitoreados",
+    description:
+      "Consulta los conteos agregados por zona (ZI, ZD, ZF) sin datos personales y salta directo a su ubicación en el mapa.",
+  },
+  guia: {
+    title: "Guía Práctica de Prevención",
+    description:
+      "Conoce qué hacer antes, durante y después ante inundaciones, deslizamientos en ladera e incendios de cobertura vegetal.",
+  },
+  ficha: {
+    title: "Consulta Controlada de Ficha Familiar",
+    description:
+      "Revisa tu semáforo de riesgo por código y gestiona tus preferencias de alerta temprana conforme a la Ley 1581 de 2012.",
+  },
+};
+
+interface ConsultaPageProps {
+  view: PublicPortalView;
+  initialFichaCode?: string;
+  selectedZonaId: string | null;
+  initialAlertsResult?: PublicAlertsFetchResult;
+  onSelectZonaId: (idZona: string | null) => void;
+  onNavigate: (to: string) => void;
+}
+
+export function ConsultaPage({
+  view,
+  initialFichaCode = "",
+  selectedZonaId,
+  initialAlertsResult,
+  onSelectZonaId,
+  onNavigate,
+}: ConsultaPageProps) {
   const [summary, setSummary] = useState<PublicSummaryResponse>(
     VERIFIED_PUBLIC_SUMMARY,
   );
-  const [activeAlerts, setActiveAlerts] = useState<PublicOpenRainAlert[] | null>(null);
+  const [alertsResult, setAlertsResult] = useState<PublicAlertsFetchResult>(
+    initialAlertsResult ?? { alerts: [], status: "ok" },
+  );
   const [isLiveApi, setIsLiveApi] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedThreat, setSelectedThreat] = useState<string>("todas");
-  const [selectedZonaId, setSelectedZonaId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (initialAlertsResult) {
+      setAlertsResult(initialAlertsResult);
+    }
+  }, [initialAlertsResult]);
 
   useEffect(() => {
     let active = true;
@@ -37,7 +152,7 @@ export function ConsultaPage({ initialFichaCode = "" }: ConsultaPageProps) {
         if (!active) return;
         setSummary(summaryRes.summary);
         setIsLiveApi(summaryRes.isLiveApi);
-        setActiveAlerts(alertsRes);
+        setAlertsResult(alertsRes);
       },
     );
     return () => {
@@ -50,12 +165,21 @@ export function ConsultaPage({ initialFichaCode = "" }: ConsultaPageProps) {
     [summary.zonas, searchQuery, selectedThreat],
   );
 
-  const selectedZoneDetail: PublicZoneAggregate | null = useMemo(
-    () => summary.zonas.find((z) => z.id_zona === selectedZonaId) ?? null,
-    [summary.zonas, selectedZonaId],
+  const defaultPriorityZone = useMemo(
+    () =>
+      summary.zonas.find((z) => z.id_zona === "ZD-01") ??
+      summary.zonas[0] ??
+      VERIFIED_PUBLIC_SUMMARY.zonas[0],
+    [summary.zonas],
   );
 
-  // Enriquecemos las propiedades agregadas del GeoJSON zonal (cero predios / cero PII)
+  const activeZoneDetail: PublicZoneAggregate = useMemo(
+    () =>
+      summary.zonas.find((z) => z.id_zona === selectedZonaId) ??
+      defaultPriorityZone,
+    [summary.zonas, selectedZonaId, defaultPriorityZone],
+  );
+
   const enrichedZonasGeoJson = useMemo(() => {
     const byId = new Map(summary.zonas.map((z) => [z.id_zona, z]));
     return {
@@ -87,218 +211,226 @@ export function ConsultaPage({ initialFichaCode = "" }: ConsultaPageProps) {
 
   const handleMapSelectZona = (zonaProps: ZonaAmenazaProperties) => {
     if (zonaProps.id_zona) {
-      setSelectedZonaId(zonaProps.id_zona);
+      onSelectZonaId(zonaProps.id_zona);
     }
   };
 
+  const bannerCopy = VIEW_BANNER_SUMMARY[view];
+  const activeExplain = buildZoneExplainability(activeZoneDetail);
+
   return (
-    <div className="mx-auto max-w-7xl space-y-5 px-3 py-4 sm:px-6 sm:py-6">
-      {/* Encabezado y KPIs agregados sin PII */}
-      <section className="rounded-2xl border border-slate-800 bg-slate-900/85 p-4 shadow-lg sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
-              Protección Ley 1581 · Cero Datos de Hogares
-            </span>
-            <span className="rounded-full border border-slate-700 bg-slate-950 px-2.5 py-0.5 text-[11px] text-slate-300">
+    <div className="mx-auto max-w-7xl space-y-5 px-4 py-5 sm:px-6 sm:py-6">
+      {/* Tarjeta institucional Navy (#142334), estilo Centro de Gestión del Riesgo */}
+      <section className="no-print relative overflow-hidden rounded-2xl bg-navy-600 p-5 text-white shadow-sm sm:p-6">
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute bottom-0 right-0 h-3 w-1/3 bg-green-500"
+        />
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute bottom-3 right-0 h-1.5 w-1/6 bg-yellow-400"
+        />
+        <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-4">
+            <PulsoIconBadge
+              icon={VIEW_ICON[view]}
+              tone="yellow"
+              variant="solid"
+              size="lg"
+              className="hidden sm:inline-flex"
+            />
+            <div key={view} className="animate-gentle-enter">
+              <span
+                className="mb-3 flex h-1.5 w-20 overflow-hidden rounded-full"
+                aria-hidden="true"
+              >
+                <span className="flex-1 bg-red-500" />
+                <span className="flex-1 bg-yellow-400" />
+                <span className="flex-1 bg-green-500" />
+              </span>
+              <h1 className="font-display text-2xl font-bold sm:text-3xl">
+                {bannerCopy.title}
+              </h1>
+              <p className="mt-1 max-w-2xl text-xs leading-relaxed text-navy-100 sm:text-sm">
+                {bannerCopy.description}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
+            <img
+              src="/brand/alcaldia-barranquilla-blanco.png"
+              alt="Alcaldía de Barranquilla"
+              className="hidden h-9 w-auto object-contain opacity-95 sm:block"
+            />
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[11px] font-semibold text-yellow-300">
               {isLiveApi
-                ? "Conectado a /api/public/summary"
-                : "Dataset Oficial Auditado (14 zonas)"}
-            </span>
-          </div>
-          <a
-            href="#seccion-ficha"
-            className="inline-flex min-h-[40px] items-center rounded-xl border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-bold text-sky-300 transition hover:bg-sky-500/25"
-          >
-            Tengo un código de Ficha Familiar →
-          </a>
-        </div>
-
-        <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-          <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-3">
-            <span className="text-[11px] text-slate-400">
-              Zonas Monitoreadas
-            </span>
-            <p className="mt-0.5 text-xl font-black text-white">
-              {summary.totales.zonas}
-            </p>
-            <span className="text-[10px] text-slate-400">
-              7 inundación · 5 ladera · 2 vegetal
-            </span>
-          </div>
-
-          <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-3">
-            <span className="text-[11px] text-slate-400">
-              Viviendas Evaluadas
-            </span>
-            <p className="mt-0.5 text-xl font-black text-white">
-              {summary.totales.inmuebles}
-            </p>
-            <span className="text-[10px] text-slate-400">
-              Agregado territorial sin coordenadas
-            </span>
-          </div>
-
-          <div className="rounded-xl border border-rose-500/25 bg-rose-500/10 p-3">
-            <span className="text-[11px] text-rose-200">
-              Riesgo Crítico Zonal
-            </span>
-            <p className="mt-0.5 text-xl font-black text-rose-300">
-              {summary.totales.criticos}
-            </p>
-            <span className="text-[10px] text-rose-200/80">
-              Prioridad inmediata de prevención
-            </span>
-          </div>
-
-          <div className="rounded-xl border border-orange-500/25 bg-orange-500/10 p-3">
-            <span className="text-[11px] text-orange-200">
-              Riesgo Alto Zonal
-            </span>
-            <p className="mt-0.5 text-xl font-black text-orange-300">
-              {summary.totales.altos}
-            </p>
-            <span className="text-[10px] text-orange-200/80">
-              Mitigación y vigilancia activa
+                ? "Dataset Oficial 14 Zonas · API en vivo"
+                : "Dataset Oficial 14 Zonas · Verificado"}
             </span>
           </div>
         </div>
       </section>
 
-      {/* Alertas vigentes por lluvia sobre umbral (estado vacío si no hay vigentes) */}
-      <ActiveAlertsBanner
-        alerts={activeAlerts}
-        onSelectZone={(idZona) => setSelectedZonaId(idZona)}
-      />
+      {/* Estado de alertas vigentes (distingue ok vacío vs unavailable) */}
+      <div className="no-print">
+        <ActiveAlertsBanner
+          alertsResult={alertsResult}
+          onSelectZone={(idZona) => {
+            onSelectZonaId(idZona);
+            onNavigate("/consulta");
+          }}
+        />
+      </div>
 
-      {/* Mapa 2.5D Zonal (mode="consulta" -> omite estrictamente predios individuales) + Panel/Sheet */}
-      <section
-        id="seccion-mapa"
-        className="grid gap-4 lg:grid-cols-[1fr_340px]"
-      >
-        <div className="relative h-[400px] sm:h-[470px]">
-          <Map25D
-            mode="consulta"
-            zonasGeoJson={enrichedZonasGeoJson}
-            filters={mapFilters}
+      {/* Vista 1: Mapa 2.5D/2D + 4 KPIs + Panel Explicabilidad Ley 1523 */}
+      {view === "mapa" && (
+        <div key="mapa" className="no-print animate-gentle-enter space-y-5">
+          <section className="stagger grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <KpiCard
+              label="Zonas Monitoreadas"
+              value={summary.totales.zonas}
+              hint="Ladera, arroyos y cobertura vegetal"
+              icon="layers"
+              tone="navy"
+              valueClass="text-navy-600"
+              hintClass="text-green-700"
+              activeDot
+              onClick={() => onNavigate("/zonas")}
+            />
+            <KpiCard
+              label="Inmuebles Evaluados"
+              value={summary.totales.inmuebles}
+              hint="Predios bajo supervisión agregada"
+              icon="home"
+              tone="green"
+              valueClass="text-navy-600"
+              hintClass="text-ink-soft"
+              onClick={() => onNavigate("/zonas")}
+            />
+            <KpiCard
+              label="Puntos Críticos"
+              value={summary.totales.criticos}
+              hint={`+${summary.totales.altos} en nivel alto bajo vigilancia`}
+              icon="alertTriangle"
+              tone="red"
+              valueClass="text-red-600"
+              hintClass="text-ink-soft"
+              onClick={() => onNavigate("/zonas")}
+            />
+            <KpiCard
+              label="Vulnerables"
+              value={VERIFIED_PUBLIC_VULNERABLES_CRITICOS}
+              hint="Personas en exposición crítica (Ley 1581)"
+              icon="users"
+              tone="amber"
+              valueClass="text-navy-600"
+              hintClass="text-ink-soft"
+              onClick={() => onNavigate("/ficha")}
+            />
+          </section>
+
+          <section
+            id="seccion-mapa"
+            className="grid gap-4 lg:grid-cols-[1fr_360px]"
+          >
+            <div className="relative h-[450px] sm:h-[520px]">
+              <Map25D
+                mode="consulta"
+                zonasGeoJson={enrichedZonasGeoJson}
+                filters={mapFilters}
+                selectedZonaId={selectedZonaId ?? activeZoneDetail.id_zona}
+                defaultIsolateZone
+                onSelectZona={handleMapSelectZona}
+                height="100%"
+              />
+            </div>
+
+            <ZoneExplainabilityPanel
+              zone={activeZoneDetail}
+              isExplicitSelection={selectedZonaId !== null}
+              onResetSelection={() => onSelectZonaId(null)}
+              onOpenFicha={(code) =>
+                onNavigate(`/ficha?ficha=${encodeURIComponent(code)}`)
+              }
+              onPrintReport={() => window.print()}
+            />
+          </section>
+        </div>
+      )}
+
+      {/* Hoja imprimible limpia para "Descargar Reporte PDF" (Ley 1523 + Ley 1581 sin PII) */}
+      <article className="print-only hidden rounded-2xl border border-navy-200 bg-white p-8 text-navy-600">
+        <div className="flex items-center justify-between border-b border-navy-200 pb-4">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-widest text-green-700">
+              Alcaldía Distrital de Barranquilla · Oficina de Gestión del Riesgo
+            </p>
+            <h1 className="mt-1 font-display text-2xl font-bold">
+              Reporte Zonal Ley 1523 — {activeZoneDetail.id_zona} ({activeZoneDetail.nombre_zona})
+            </h1>
+          </div>
+          <span className="rounded-lg border border-navy-200 px-3 py-1 text-xs font-bold">
+            Índice: {activeExplain.indice_riesgo}/100 ({activeExplain.nivel})
+          </span>
+        </div>
+        <p className="mt-4 text-xs text-ink-soft">
+          {activeZoneDetail.localidad} · Barrios: {activeZoneDetail.barrios.join(", ")} · Medida recomendada:{" "}
+          <strong>{activeExplain.medida}</strong>.
+        </p>
+        <div className="mt-4 grid grid-cols-3 gap-3 text-xs">
+          <div className="rounded-xl border border-navy-100 p-3">
+            <strong>Amenaza:</strong> {activeExplain.amenaza_pct}%
+          </div>
+          <div className="rounded-xl border border-navy-100 p-3">
+            <strong>Vulnerabilidad Física:</strong> {activeExplain.vuln_fisica_pct}%
+          </div>
+          <div className="rounded-xl border border-navy-100 p-3">
+            <strong>Vulnerabilidad Social:</strong> {activeExplain.vuln_social_pct}%
+          </div>
+        </div>
+        <ul className="mt-4 list-disc space-y-1 pl-5 text-xs">
+          {activeExplain.detalles_ley1523.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+        <p className="mt-6 border-t border-navy-100 pt-3 text-[11px] text-ink-soft">
+          Documento generado en cumplimiento estricto de la Ley 1581 de 2012: datos agregados
+          territorialmente sin nombres, cédulas, teléfonos ni coordenadas prediales individuales.
+        </p>
+      </article>
+
+      {/* Vista 2: Zonas y Barrios Monitoreados */}
+      {view === "zonas" && (
+        <div className="no-print">
+          <ZoneAggregateCards
+            zones={filteredZones}
+            searchQuery={searchQuery}
+            selectedThreat={selectedThreat}
             selectedZonaId={selectedZonaId}
-            onSelectZona={handleMapSelectZona}
-            height="100%"
+            onChangeSearch={setSearchQuery}
+            onChangeThreat={setSelectedThreat}
+            onSelectZona={(id) => {
+              onSelectZonaId(id);
+              onNavigate("/consulta");
+            }}
           />
         </div>
+      )}
 
-        {/* Detalle agregado de zona seleccionada (Bottom card en móvil / lateral en desktop) */}
-        <aside className="flex flex-col justify-between rounded-2xl border border-slate-800 bg-slate-900/90 p-4">
-          {selectedZoneDetail ? (
-            <div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="rounded-lg bg-emerald-500/20 px-2.5 py-1 font-mono text-xs font-bold text-emerald-300">
-                  {selectedZoneDetail.id_zona}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setSelectedZonaId(null)}
-                  className="min-h-[36px] rounded-lg px-2.5 text-xs text-slate-400 hover:bg-slate-800 hover:text-white"
-                >
-                  Limpiar selección
-                </button>
-              </div>
+      {/* Vista 3: Guía Práctica Preventiva */}
+      {view === "guia" && (
+        <div className="no-print">
+          <PreventionGuidePanel />
+        </div>
+      )}
 
-              <h3 className="mt-2.5 text-base font-bold text-white">
-                {selectedZoneDetail.nombre_zona}
-              </h3>
-              <p className="mt-1 text-xs text-slate-300">
-                {selectedZoneDetail.localidad} · Barrios:{" "}
-                <strong>{selectedZoneDetail.barrios.join(", ")}</strong>
-              </p>
-
-              <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
-                <div className="rounded-xl border border-slate-800 bg-slate-950 p-2.5">
-                  <span className="block text-[10px] text-slate-400">
-                    Viviendas en la zona
-                  </span>
-                  <strong className="text-base text-white">
-                    {selectedZoneDetail.total_inmuebles}
-                  </strong>
-                </div>
-                <div className="rounded-xl border border-slate-800 bg-slate-950 p-2.5">
-                  <span className="block text-[10px] text-slate-400">
-                    Umbral lluvia
-                  </span>
-                  <strong className="text-base text-sky-300">
-                    {selectedZoneDetail.umbral_lluvia_mm_h !== null
-                      ? `${selectedZoneDetail.umbral_lluvia_mm_h} mm/h`
-                      : "Temporada seca"}
-                  </strong>
-                </div>
-              </div>
-
-              <div className="mt-3 space-y-1.5 rounded-xl border border-slate-800 bg-slate-950 p-3 text-xs">
-                <p className="font-semibold text-slate-200">
-                  Resumen por nivel de riesgo:
-                </p>
-                <div className="flex justify-between text-rose-300">
-                  <span>Crítico (85–100):</span>
-                  <strong>
-                    {selectedZoneDetail.conteos_por_nivel.CRITICO}
-                  </strong>
-                </div>
-                <div className="flex justify-between text-orange-300">
-                  <span>Alto (70–84):</span>
-                  <strong>{selectedZoneDetail.conteos_por_nivel.ALTO}</strong>
-                </div>
-                <div className="flex justify-between text-yellow-200">
-                  <span>Moderado (40–69):</span>
-                  <strong>
-                    {selectedZoneDetail.conteos_por_nivel.MODERADO}
-                  </strong>
-                </div>
-                <div className="flex justify-between text-emerald-300">
-                  <span>Bajo (0–39):</span>
-                  <strong>{selectedZoneDetail.conteos_por_nivel.BAJO}</strong>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div>
-              <span className="rounded-full bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-300">
-                Mapa Zonal 2.5D Interactivo
-              </span>
-              <h3 className="mt-3 text-base font-bold text-white">
-                Selecciona un polígono o tarjeta de zona
-              </h3>
-              <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
-                Toca cualquier polígono de amenaza en el mapa 2.5D (o cambia
-                entre vista Vectorial y Satelital Esri en la leyenda) para
-                revisar el diagnóstico agregado de tu barrio y umbral de alerta.
-              </p>
-            </div>
-          )}
-
-          <div className="mt-4 rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3 text-[11px] leading-relaxed text-slate-300">
-            <strong className="text-emerald-300">Garantía Ley 1581:</strong> En
-            este visor público no se cargan predios individuales, grupos SISBÉN
-            ni teléfonos de hogares.
-          </div>
-        </aside>
-      </section>
-
-      {/* Tarjetas agregadas filtrables */}
-      <ZoneAggregateCards
-        zones={filteredZones}
-        searchQuery={searchQuery}
-        selectedThreat={selectedThreat}
-        selectedZonaId={selectedZonaId}
-        onChangeSearch={setSearchQuery}
-        onChangeThreat={setSelectedThreat}
-        onSelectZona={(id) => setSelectedZonaId(id)}
-      />
-
-      {/* Guía práctica preventiva */}
-      <PreventionGuidePanel />
-
-      {/* Consulta controlada de ficha familiar + Habeas Data */}
-      <FichaControladaCard initialCodigo={initialFichaCode} />
+      {/* Vista 4: Consulta Controlada de Ficha Familiar */}
+      {view === "ficha" && (
+        <div className="no-print">
+          <FichaControladaCard initialCodigo={initialFichaCode} />
+        </div>
+      )}
     </div>
   );
 }
