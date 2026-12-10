@@ -58,6 +58,7 @@ export function createCampoRoutes(
       observaciones?: unknown;
       latitud_campo?: unknown;
       longitud_campo?: unknown;
+      idempotency_key?: unknown;
     };
 
     try {
@@ -86,6 +87,12 @@ export function createCampoRoutes(
       );
     }
 
+    const idempotencyKey =
+      c.req.header("x-idempotency-key")?.trim() ||
+      (typeof body.idempotency_key === "string"
+        ? body.idempotency_key.trim()
+        : undefined);
+
     const user = c.get("user");
     const result = await service.registerCampoVisita(
       {
@@ -102,6 +109,7 @@ export function createCampoRoutes(
           typeof body.longitud_campo === "number"
             ? body.longitud_campo
             : undefined,
+        idempotency_key: idempotencyKey,
       },
       user.id,
     );
@@ -110,7 +118,7 @@ export function createCampoRoutes(
       return c.json({ error: "Inmueble no encontrado" }, 404);
     }
 
-    return c.json(result, 201);
+    return c.json(result, result.deduplicado ? 200 : 201);
   });
 
   return router;
