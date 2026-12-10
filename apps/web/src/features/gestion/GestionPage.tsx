@@ -39,7 +39,9 @@ import {
   type OpenDataLayerOption,
 } from "./types";
 
-type GestionTab = "mapa_predios" | "plan_simulador" | "lluvia_alertas";
+import { GestionVigias } from "../vigia/GestionVigias";
+
+type GestionTab = "mapa_predios" | "plan_simulador" | "lluvia_alertas" | "vigias";
 
 const INITIAL_FILTERS: GestionFiltersState = {
   localidad: "",
@@ -439,9 +441,13 @@ export function GestionPage() {
           >
             3. Alertas Lluvia y SMS Habeas Data ({rainAlerts.length})
           </button>
+          <button type="button" aria-pressed={activeTab === "vigias"} onClick={() => setActiveTab("vigias")} className="btn-pulso btn-pulso-tonal shrink-0">Vigías</button>
         </div>
       </header>
 
+      {activeTab === "vigias" ? (
+        <div className="bg-surface text-navy-600"><GestionVigias /></div>
+      ) : (
       <main className="mx-auto max-w-7xl space-y-4 px-4 py-4">
         {isFallbackApi && (
           <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
@@ -740,6 +746,7 @@ export function GestionPage() {
           />
         )}
       </main>
+      )}
 
       <QualityAuditModal
         open={auditModalOpen}

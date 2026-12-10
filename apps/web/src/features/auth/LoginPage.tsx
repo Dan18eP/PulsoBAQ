@@ -120,8 +120,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
               Sistema Distrital de Prevención del Riesgo Territorial
             </h1>
             <p className="mt-3 max-w-md text-sm leading-relaxed text-navy-100">
-              Acceso exclusivo para el equipo de Gestión del Riesgo y
-              funcionarios de campo de la Alcaldía Distrital de Barranquilla.
+              Acceso para colaboradores, Gestión del Riesgo y funcionarios de campo.
             </p>
           </div>
 
@@ -159,10 +158,10 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
 
             <div className="mt-5">
               <h2 className="font-display text-2xl font-bold text-navy-600">
-                Acceso Funcionarios
+                Inicia sesión en PulsoBQ
               </h2>
               <p className="mt-1 text-xs text-ink-soft">
-                Autenticación real RBAC con <code>better-auth</code>.
+                Usa el correo asociado a tu cuenta.
               </p>
             </div>
 
@@ -172,7 +171,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
                   htmlFor="login-email"
                   className="mb-1.5 block text-xs font-semibold text-navy-600"
                 >
-                  Correo institucional
+                  Correo electrónico
                 </label>
                 <div className="relative">
                   <span className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-navy-400">
@@ -185,7 +184,7 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
                     autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="gestor@pulsobq.gov.co"
+                    placeholder="nombre@ejemplo.com"
                     className="min-h-[46px] w-full rounded-xl border border-navy-200 bg-[#f8f9fa] py-2.5 pl-10 pr-3.5 text-sm text-navy-600 placeholder-ink-muted transition focus:border-green-500 focus:bg-white focus:outline-none"
                   />
                 </div>
