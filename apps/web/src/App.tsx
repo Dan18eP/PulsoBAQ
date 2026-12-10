@@ -11,6 +11,8 @@ import {
   type PublicAlertsFetchResult,
 } from "./features/consulta/consultaApi";
 import { GestionPage } from "./features/gestion/GestionPage";
+import { JoinVigia, EnrollVigia } from "./features/vigia/VigiaForms";
+import { VigiaPage } from "./features/vigia/VigiaPage";
 import { CampoPage } from "./features/campo/CampoPage";
 
 export default function App() {
@@ -85,6 +87,13 @@ export default function App() {
         />
       )}
 
+      {pathname === "/vigia/unete" && <JoinVigia onNavigate={navigate} />}
+      {pathname === "/vigia/alta" && <EnrollVigia onNavigate={navigate} />}
+      {pathname === "/vigia" && (
+        <RoleGuard allowedRoles={["colaborador_vigia"]} routeName="Mis vigías" onNavigate={navigate}>
+          <VigiaPage />
+        </RoleGuard>
+      )}
       {pathname === "/login" && <LoginPage onNavigate={navigate} />}
 
       {pathname === "/gestion" && (
