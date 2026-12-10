@@ -264,8 +264,7 @@ export function InmuebleDetailSheet({
               {record.num_personas} personas · {record.num_hogares} hogar(es)
             </p>
             <p className="text-[11px] text-slate-400">
-              {record.menores_5} &lt;5a · {record.adultos_mayores} 60+ ·{" "}
-              {record.personas_discapacidad} disc.
+              {record.personas_vulnerables} personas vulnerables
             </p>
           </div>
         </div>

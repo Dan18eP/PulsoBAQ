@@ -75,9 +75,14 @@ test("assessInmuebleRisk calcula puntaje Ley 1523 acotado y factores explicativo
   const factorTexts = critical.factoresExplicativos.map((f) => f.factor);
   assert.ok(factorTexts.some((t) => t.includes("distancia_cauce_m <= 25 m")));
   assert.ok(factorTexts.some((t) => t.includes("sin_alcantarillado")));
-  assert.ok(factorTexts.some((t) => t.includes("menores_5")));
-  assert.ok(factorTexts.some((t) => t.includes("adultos_mayores")));
-  assert.ok(factorTexts.some((t) => t.includes("personas_discapacidad")));
+  assert.ok(
+    factorTexts.some((t) =>
+      t.includes("Vulnerabilidad social prioritaria en la vivienda"),
+    ),
+  );
+  assert.ok(!factorTexts.some((t) => t.includes("menores_5")));
+  assert.ok(!factorTexts.some((t) => t.includes("adultos_mayores")));
+  assert.ok(!factorTexts.some((t) => t.includes("personas_discapacidad")));
   assert.ok(factorTexts.some((t) => t.includes("material_predominante")));
 });
 

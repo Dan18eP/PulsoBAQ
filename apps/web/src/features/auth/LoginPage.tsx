@@ -68,9 +68,12 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
       });
 
       if (result.error) {
+        const msg = (result.error.message ?? "").toLowerCase();
         setErrorMsg(
-          result.error.message ||
-            "Credenciales inválidas o usuario no registrado en PostgreSQL.",
+          msg.includes("invalid email or password") || msg.includes("invalid credentials")
+            ? "Correo o contraseña incorrectos. Verifica tus datos."
+            : result.error.message ||
+                "Credenciales inválidas o usuario no registrado en PostgreSQL.",
         );
         return;
       }
@@ -144,21 +147,13 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
           <div className="mx-auto w-full max-w-sm">
             <div className="flex items-center justify-between gap-2">
               <PulsoBrand variant="full" />
-              <span
-                className={`badge-clean ${
-                  health?.db === "connected"
-                    ? "bg-green-100 text-green-700"
-                    : apiOffline
-                      ? "bg-yellow-100 text-yellow-700"
-                      : "bg-navy-50 text-ink-soft"
-                }`}
+              <button
+                type="button"
+                onClick={() => onNavigate("/")}
+                className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
               >
-                {health?.db === "connected"
-                  ? "API + BD activos"
-                  : apiOffline
-                    ? "API apagada"
-                    : "Verificando..."}
-              </span>
+                ← Volver al Portal
+              </button>
             </div>
 
             <div className="mt-5">

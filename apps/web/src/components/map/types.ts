@@ -86,9 +86,7 @@ export interface Inmueble25DProperties {
   material_predominante?: string;
   num_hogares?: number;
   num_personas?: number;
-  menores_5?: number;
-  adultos_mayores?: number;
-  personas_discapacidad?: number;
+  personas_vulnerables?: number;
   score_amenaza?: number;
   vuln_fisica?: number;
   vuln_social?: number;

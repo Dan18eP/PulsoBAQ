@@ -245,12 +245,10 @@ export interface ZonePreventionPlan {
   inmuebles_criticos_despues: number;
   inmuebles_criticos_mitigados: number;
   personas_total: number;
-  menores_5_critico_antes: number;
-  menores_5_critico_despues: number;
-  adultos_mayores_critico_antes: number;
-  adultos_mayores_critico_despues: number;
-  discapacidad_critico_antes: number;
-  discapacidad_critico_despues: number;
+  personas_vulnerables_total: number;
+  personas_vulnerables_critico_antes: number | null;
+  personas_vulnerables_critico_despues: number | null;
+  k_anonimato_critico_suprimido: boolean; // true cuando 0 < inmuebles_criticos_antes < 3
   costo_mitigar_cop: number;             // Calculado con costos_referencia.csv
   costo_reubicar_cop: number;            // Calculado con $135M/vivienda
   umbral_lluvia_mm_h: number | null;

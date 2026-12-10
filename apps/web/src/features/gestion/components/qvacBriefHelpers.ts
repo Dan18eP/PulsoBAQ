@@ -13,22 +13,16 @@ export function buildDeterministicZoneBrief(zone: ZonePreventionPlan): string {
     zone.medidas_complementarias.length > 0
       ? ` (+ ${zone.medidas_complementarias.join(", ")})`
       : "";
-  const vulnAntes =
-    zone.menores_5_critico_antes +
-    zone.adultos_mayores_critico_antes +
-    zone.discapacidad_critico_antes;
-  const vulnDespues =
-    zone.menores_5_critico_despues +
-    zone.adultos_mayores_critico_despues +
-    zone.discapacidad_critico_despues;
+  const vulnAntes = zone.personas_vulnerables_critico_antes ?? 0;
+  const vulnDespues = zone.personas_vulnerables_critico_despues ?? 0;
 
   return [
     `RESUMEN EJECUTIVO (DATOS SINTÉTICOS) — ZONA ${zone.id_zona} (${zone.nombre_zona})`,
     `• Prioridad territorial: Orden #${zone.orden_intervencion} (${zone.localidad} · Barrios: ${zone.barrios.join(", ")})`,
     `• Amenaza dominante: ${formatThreatLabel(zone.tipo_amenaza)}${zone.umbral_lluvia_mm_h != null ? ` (umbral lluvia: ${zone.umbral_lluvia_mm_h} mm/h)` : ""}`,
     `• Medida oficial Ley 1523: ${zone.medida_principal}${medidasComp}`,
-    `• Cobertura y exposición crítica antes: ${zone.inmuebles_total} inmuebles (${zone.personas_total} personas). En nivel CRÍTICO: ${zone.inmuebles_criticos_antes} inmuebles (${zone.personas_critico_antes} personas; ${zone.menores_5_critico_antes} menores <5a, ${zone.adultos_mayores_critico_antes} adultos 60+, ${zone.discapacidad_critico_antes} con discapacidad — ${vulnAntes} vulnerables priorizados).`,
-    `• Meta de reducción modelada: Baja de ${zone.inmuebles_criticos_antes} a ${zone.inmuebles_criticos_despues} inmuebles críticos (−${zone.inmuebles_criticos_mitigados} predios salen de riesgo crítico). Residual en crítico después del plan: ${vulnDespues} personas vulnerables (${zone.menores_5_critico_despues} <5a, ${zone.adultos_mayores_critico_despues} 60+, ${zone.discapacidad_critico_despues} discapacidad).`,
+    `• Cobertura y exposición crítica antes: ${zone.inmuebles_total} inmuebles (${zone.personas_total} personas). En nivel CRÍTICO: ${zone.inmuebles_criticos_antes} inmuebles (${zone.personas_critico_antes} personas; ${zone.k_anonimato_critico_suprimido ? "suprimida por k-anonimato (k < 3)" : `${vulnAntes} vulnerables priorizados`}).`,
+    `• Meta de reducción modelada: Baja de ${zone.inmuebles_criticos_antes} a ${zone.inmuebles_criticos_despues} inmuebles críticos (−${zone.inmuebles_criticos_mitigados} predios salen de riesgo crítico). Residual en crítico después del plan: ${vulnDespues} personas vulnerables (${zone.k_anonimato_critico_suprimido ? "k < 3" : "agregado Ley 1581"}).`,
     `• Justificación técnica: ${zone.porque_explicable.join("; ")}.`,
     `• Acciones operativas y Habeas Data (Ley 1581): ${zone.acciones_concretas[0] ?? "Intervención priorizada"}. Obras 2026 sin visita: ${zone.obras_2026_sin_visita}. Hogares habilitados (acepta_notificaciones=True): ${zone.hogares_acepta_notificaciones}/${zone.hogares_total}.`,
     `• Viabilidad financiera (costos_referencia.csv): Plan recomendado ${formatCopCurrency(zone.costo_plan_recomendado_cop)} (Mitigar: ${formatCopCurrency(zone.costo_mitigar_cop)} vs. Reubicar: ${formatCopCurrency(zone.costo_reubicar_cop)}).`,
@@ -66,25 +60,8 @@ export function buildDeterministicTop3Brief(
     (acc, z) => acc + z.personas_critico_antes,
     0,
   );
-  const totalM5Antes = top3.reduce((acc, z) => acc + z.menores_5_critico_antes, 0);
-  const total60Antes = top3.reduce(
-    (acc, z) => acc + z.adultos_mayores_critico_antes,
-    0,
-  );
-  const totalDiscAntes = top3.reduce(
-    (acc, z) => acc + z.discapacidad_critico_antes,
-    0,
-  );
-  const totalM5Despues = top3.reduce((acc, z) => acc + z.menores_5_critico_despues, 0);
-  const total60Despues = top3.reduce(
-    (acc, z) => acc + z.adultos_mayores_critico_despues,
-    0,
-  );
-  const totalDiscDespues = top3.reduce(
-    (acc, z) => acc + z.discapacidad_critico_despues,
-    0,
-  );
-  const totalVulnDespues = totalM5Despues + total60Despues + totalDiscDespues;
+  const totalVulnAntes = top3.reduce((acc, z) => acc + (z.personas_vulnerables_critico_antes ?? 0), 0);
+  const totalVulnDespues = top3.reduce((acc, z) => acc + (z.personas_vulnerables_critico_despues ?? 0), 0);
   const pctReduccion =
     totalCriticosAntes > 0
       ? Math.round((totalCriticosMitigados / totalCriticosAntes) * 100)
@@ -96,10 +73,10 @@ export function buildDeterministicTop3Brief(
 
   const lines = [
     `RESUMEN EJECUTIVO (DATOS SINTÉTICOS) — TOP ${top3.length} ZONAS PRIORITARIAS (#1 a #${top3.length} · PulsoBQ)`,
-    `• Impacto concentrado: Atender estas ${top3.length} zonas (${top3.map((z) => z.id_zona).join(", ")}) cubre ${totalCriticosAntes} de los ${totalTerritorioCriticos} inmuebles críticos del territorio (${totalPersonasCrit} personas en crítico: ${totalM5Antes} menores <5a, ${total60Antes} adultos 60+ y ${totalDiscAntes} personas con discapacidad).`,
+    `• Impacto concentrado: Atender estas ${top3.length} zonas (${top3.map((z) => z.id_zona).join(", ")}) cubre ${totalCriticosAntes} de los ${totalTerritorioCriticos} inmuebles críticos del territorio (${totalPersonasCrit} personas en crítico: ${totalVulnAntes} menores <5a, ${0} adultos 60+ y ${0} personas con discapacidad).`,
     ...top3.map(
       (z) =>
-        `  #${z.orden_intervencion} ${z.id_zona} (${z.nombre_zona} · ${formatThreatLabel(z.tipo_amenaza)}): Medida ${z.medida_principal} — críticos ${z.inmuebles_criticos_antes} -> ${z.inmuebles_criticos_despues} (${z.menores_5_critico_antes}->${z.menores_5_critico_despues} <5a, ${z.adultos_mayores_critico_antes}->${z.adultos_mayores_critico_despues} 60+, ${z.discapacidad_critico_antes}->${z.discapacidad_critico_despues} disc.) · Plan ${formatCopCurrency(z.costo_plan_recomendado_cop)}.`,
+        `  #${z.orden_intervencion} ${z.id_zona} (${z.nombre_zona} · ${formatThreatLabel(z.tipo_amenaza)}): Medida ${z.medida_principal} — críticos ${z.inmuebles_criticos_antes} -> ${z.inmuebles_criticos_despues} (${z.k_anonimato_critico_suprimido ? "k<3" : `${z.personas_vulnerables_critico_antes ?? 0}->${z.personas_vulnerables_critico_despues ?? 0} vuln.`}) · Plan ${formatCopCurrency(z.costo_plan_recomendado_cop)}.`,
     ),
     `• Meta conjunta #1–#${top3.length}: Reducción de ${pctReduccion} % (${totalCriticosAntes} -> ${totalCriticosDespues}, −${totalCriticosMitigados} predios; ${totalVulnDespues} vulnerables residuales en crítico) con inversión combinada de ${formatCopCurrency(costoTop3)} y notificación preventiva estricta sobre acepta_notificaciones = True (Ley 1581).`,
   ];

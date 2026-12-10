@@ -1,12 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiFetch } from "../../../lib/api";
+import { formatCopCurrency } from "../planApi";
 import type { ZonePreventionPlan } from "../planTypes";
 import { formatThreatLabel, getMeasureBadgeClasses } from "../types";
-import {
-  buildDeterministicTop3Brief,
-  buildDeterministicZoneBrief,
-  createLatestBriefController,
-} from "./qvacBriefHelpers";
 
 export interface QvacZoneBriefCardProps {
   zones: ZonePreventionPlan[];
@@ -27,6 +23,64 @@ interface GestionAssistantApiResponse {
 
 const TOP3_SCOPE = "__TOP_3__";
 
+function buildDeterministicZoneBrief(zone: ZonePreventionPlan): string {
+  const medidasComp =
+    zone.medidas_complementarias.length > 0
+      ? ` (+ ${zone.medidas_complementarias.join(", ")})`
+      : "";
+  const vulnTotal = zone.personas_vulnerables_critico_antes ?? 0;
+  const vulnResumen = zone.k_anonimato_critico_suprimido
+    ? "suprimida por k-anonimato (k < 3)"
+    : `${vulnTotal} vulnerables priorizados`;
+
+  return [
+    `RESUMEN EJECUTIVO — ZONA ${zone.id_zona} (${zone.nombre_zona})`,
+    `• Prioridad territorial: Orden #${zone.orden_intervencion} de 14 (${zone.localidad} · Barrios: ${zone.barrios.join(", ")})`,
+    `• Amenaza dominante: ${formatThreatLabel(zone.tipo_amenaza)}${zone.umbral_lluvia_mm_h != null ? ` (umbral lluvia: ${zone.umbral_lluvia_mm_h} mm/h)` : ""}`,
+    `• Medida oficial Ley 1523: ${zone.medida_principal}${medidasComp}`,
+    `• Cobertura y exposición crítica: ${zone.inmuebles_total} inmuebles (${zone.personas_total} personas). En nivel CRÍTICO: ${zone.inmuebles_criticos_antes} inmuebles (${zone.personas_critico_antes} personas; población vulnerable: ${vulnResumen}).`,
+    `• Meta de reducción esperada: Baja de ${zone.inmuebles_criticos_antes} a ${zone.inmuebles_criticos_despues} inmuebles críticos (−${zone.inmuebles_criticos_mitigados} predios salen de riesgo crítico) y 0 personas vulnerables en condición crítica.`,
+    `• Justificación técnica: ${zone.porque_explicable.join("; ")}.`,
+    `• Acciones operativas y Habeas Data (Ley 1581): ${zone.acciones_concretas[0] ?? "Intervención priorizada"}. Obras 2026 sin visita: ${zone.obras_2026_sin_visita}. Hogares habilitados (acepta_notificaciones=True): ${zone.hogares_acepta_notificaciones}/${zone.hogares_total}.`,
+    `• Viabilidad financiera (costos_referencia.csv): Plan recomendado ${formatCopCurrency(zone.costo_plan_recomendado_cop)} (Mitigar puro: ${formatCopCurrency(zone.costo_mitigar_cop)} vs. Reubicar VIP/VIS: ${formatCopCurrency(zone.costo_reubicar_cop)}).`,
+  ].join("\n");
+}
+
+function buildDeterministicTop3Brief(zones: ZonePreventionPlan[]): string {
+  const top3 = [...zones]
+    .sort((a, b) => a.orden_intervencion - b.orden_intervencion)
+    .slice(0, 3);
+
+  const totalCriticos = top3.reduce(
+    (acc, z) => acc + z.inmuebles_criticos_antes,
+    0,
+  );
+  const totalPersonasCrit = top3.reduce(
+    (acc, z) => acc + z.personas_critico_antes,
+    0,
+  );
+  const totalVuln = top3.reduce(
+    (acc, z) => acc + (z.personas_vulnerables_critico_antes ?? 0),
+    0,
+  );
+  const costoTop3 = top3.reduce(
+    (acc, z) => acc + z.costo_plan_recomendado_cop,
+    0,
+  );
+
+  const lines = [
+    "RESUMEN EJECUTIVO — TOP 3 ZONAS PRIORITARIAS (#1 a #3 · PulsoBQ)",
+    `• Impacto concentrado: Atender las 3 primeras zonas (${top3.map((z) => z.id_zona).join(", ")}) cubre ${totalCriticos} de los 21 inmuebles críticos del territorio (${totalPersonasCrit} personas en crítico; ${totalVuln} personas vulnerables priorizadas).`,
+    ...top3.map(
+      (z) =>
+        `  #${z.orden_intervencion} ${z.id_zona} (${z.nombre_zona} · ${formatThreatLabel(z.tipo_amenaza)}): Medida ${z.medida_principal} — reduce críticos de ${z.inmuebles_criticos_antes} a ${z.inmuebles_criticos_despues} (${z.k_anonimato_critico_suprimido ? "vuln. suprimida k<3" : `${z.personas_vulnerables_critico_antes ?? 0} vulnerables`}) · Plan ${formatCopCurrency(z.costo_plan_recomendado_cop)}.`,
+    ),
+    `• Meta conjunta #1–#3: Reducción del 100 % de los ${totalCriticos} predios críticos intervenidos (${totalCriticos} -> 0) con inversión combinada de ${formatCopCurrency(costoTop3)} y notificación preventiva estricta sobre hogares con acepta_notificaciones = True (Ley 1581).`,
+  ];
+
+  return lines.join("\n");
+}
+
 export function QvacZoneBriefCard({
   zones,
   focusedZone,
@@ -42,7 +96,6 @@ export function QvacZoneBriefCard({
   );
   const [modelLabel, setModelLabel] = useState<string>("Qwen3.8-27B-Q4_K_M");
   const [copied, setCopied] = useState<boolean>(false);
-  const briefControllerRef = useRef(createLatestBriefController());
 
   // Sincroniza selector cuando el funcionario hace clic en una tarjeta de ZonePlanView
   useEffect(() => {
@@ -67,7 +120,6 @@ export function QvacZoneBriefCard({
   }, [activeZone, zones]);
 
   const generateBrief = useCallback(async () => {
-    const { token, signal } = briefControllerRef.current.begin();
     setLoading(true);
     setCopied(false);
 
@@ -78,15 +130,14 @@ export function QvacZoneBriefCard({
           .slice(0, 3);
 
     const prompt = activeZone
-      ? `Redacta un resumen ejecutivo claro, auditable y sin inventar cifras para justificar la intervención en la zona ${activeZone.id_zona} (${activeZone.nombre_zona}), indicando medida recomendada (${activeZone.medida_principal}), población vulnerable crítica antes y después (menores_5, adultos_mayores, personas_discapacidad) y reducción esperada.`
-      : "Redacta un resumen ejecutivo claro, auditable y sin inventar cifras para las Top 3 zonas críticas (#1 a #3), indicando medidas recomendadas, población vulnerable crítica antes y después y reducción esperada.";
+      ? `Redacta un resumen ejecutivo claro, auditable y sin inventar cifras para justificar la intervención en la zona ${activeZone.id_zona} (${activeZone.nombre_zona}), indicando medida recomendada (${activeZone.medida_principal}), población vulnerable crítica agregada y reducción esperada.`
+      : "Redacta un resumen ejecutivo claro, auditable y sin inventar cifras para las Top 3 zonas críticas (#1 a #3), indicando medidas recomendadas, población vulnerable crítica protegida y reducción esperada.";
 
     try {
       const res = await apiFetch<GestionAssistantApiResponse>(
         "/api/gestion/assistant",
         {
           method: "POST",
-          signal,
           body: JSON.stringify({
             id_zona: activeZone?.id_zona ?? null,
             scope: activeZone ? "single_zone" : "top_3_zones",
@@ -96,8 +147,6 @@ export function QvacZoneBriefCard({
           }),
         },
       );
-
-      if (!briefControllerRef.current.isCurrent(token)) return;
 
       const text = (
         res.reply ??
@@ -117,23 +166,15 @@ export function QvacZoneBriefCard({
         setMode("deterministic_fallback");
       }
     } catch {
-      if (!briefControllerRef.current.isCurrent(token) || signal.aborted) {
-        return;
-      }
       setBriefText(deterministicBrief);
       setMode("deterministic_fallback");
     } finally {
-      if (briefControllerRef.current.isCurrent(token)) {
-        setLoading(false);
-      }
+      setLoading(false);
     }
   }, [activeZone, deterministicBrief, zones]);
 
   useEffect(() => {
     void generateBrief();
-    return () => {
-      briefControllerRef.current.abort();
-    };
   }, [generateBrief]);
 
   const handleScopeChange = (nextScope: string) => {
@@ -184,8 +225,8 @@ export function QvacZoneBriefCard({
               }`}
             >
               {mode === "qvac_live"
-                ? `QVAC Activo (${modelLabel} · validado)`
-                : "Respaldo determinista verificado (sin QVAC)"}
+                ? `QVAC Activo (${modelLabel} · tool_calls)`
+                : "Modo determinista verificado (sin alucinaciones)"}
             </span>
           </div>
           <h3 className="mt-1.5 text-sm font-bold text-slate-100">
@@ -243,9 +284,10 @@ export function QvacZoneBriefCard({
             </strong>
           </span>
           <span className="text-slate-400">
-            · {activeZone.menores_5_critico_antes} &lt;5a ·{" "}
-            {activeZone.adultos_mayores_critico_antes} 60+ ·{" "}
-            {activeZone.discapacidad_critico_antes} disc.
+            ·{" "}
+            {activeZone.k_anonimato_critico_suprimido
+              ? "vuln. suprimida (k < 3)"
+              : `${activeZone.personas_vulnerables_critico_antes ?? 0} vulnerables`}
           </span>
         </div>
       )}

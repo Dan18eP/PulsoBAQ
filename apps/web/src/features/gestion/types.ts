@@ -45,9 +45,7 @@ export interface InmueblePriorizadoDto {
   sin_visita_tecnica: boolean;
   num_hogares: number;
   num_personas: number;
-  menores_5: number;
-  adultos_mayores: number;
-  personas_discapacidad: number;
+  personas_vulnerables: number;
   score_amenaza: number;
   vuln_fisica: number;
   vuln_social: number;
@@ -242,9 +240,7 @@ export const FALLBACK_INMUEBLES_SAMPLE: InmuebleDetalleDto[] = [
     sin_visita_tecnica: true,
     num_hogares: 2,
     num_personas: 7,
-    menores_5: 2,
-    adultos_mayores: 1,
-    personas_discapacidad: 1,
+    personas_vulnerables: 4,
     score_amenaza: 0.96,
     vuln_fisica: 0.98,
     vuln_social: 0.94,
@@ -275,7 +271,7 @@ export const FALLBACK_INMUEBLES_SAMPLE: InmuebleDetalleDto[] = [
         impacto: "+16 pts",
       },
       {
-        factor: "1 personas_discapacidad",
+        factor: "Vulnerabilidad social prioritaria en la vivienda",
         componente: "vuln_social",
         impacto: "+15 pts",
       },
@@ -318,9 +314,7 @@ export const FALLBACK_INMUEBLES_SAMPLE: InmuebleDetalleDto[] = [
     sin_visita_tecnica: true,
     num_hogares: 1,
     num_personas: 6,
-    menores_5: 2,
-    adultos_mayores: 1,
-    personas_discapacidad: 0,
+    personas_vulnerables: 3,
     score_amenaza: 0.96,
     vuln_fisica: 0.94,
     vuln_social: 0.84,
@@ -346,7 +340,7 @@ export const FALLBACK_INMUEBLES_SAMPLE: InmuebleDetalleDto[] = [
         impacto: "+18 pts",
       },
       {
-        factor: "2 menores_5 en el hogar",
+        factor: "Vulnerabilidad social prioritaria en la vivienda",
         componente: "vuln_social",
         impacto: "+16 pts",
       },
@@ -389,9 +383,7 @@ export const FALLBACK_INMUEBLES_SAMPLE: InmuebleDetalleDto[] = [
     sin_visita_tecnica: false,
     num_hogares: 1,
     num_personas: 5,
-    menores_5: 1,
-    adultos_mayores: 1,
-    personas_discapacidad: 0,
+    personas_vulnerables: 2,
     score_amenaza: 0.96,
     vuln_fisica: 0.69,
     vuln_social: 0.72,
@@ -417,7 +409,7 @@ export const FALLBACK_INMUEBLES_SAMPLE: InmuebleDetalleDto[] = [
         impacto: "+16 pts",
       },
       {
-        factor: "1 adultos_mayores en el hogar",
+        factor: "Vulnerabilidad social prioritaria en la vivienda",
         componente: "vuln_social",
         impacto: "+12 pts",
       },
@@ -455,9 +447,7 @@ export const FALLBACK_INMUEBLES_SAMPLE: InmuebleDetalleDto[] = [
     sin_visita_tecnica: true,
     num_hogares: 1,
     num_personas: 4,
-    menores_5: 0,
-    adultos_mayores: 0,
-    personas_discapacidad: 0,
+    personas_vulnerables: 0,
     score_amenaza: 0.98,
     vuln_fisica: 0.82,
     vuln_social: 0.25,
@@ -521,9 +511,7 @@ export const FALLBACK_INMUEBLES_SAMPLE: InmuebleDetalleDto[] = [
     sin_visita_tecnica: false,
     num_hogares: 1,
     num_personas: 3,
-    menores_5: 2,
-    adultos_mayores: 0,
-    personas_discapacidad: 0,
+    personas_vulnerables: 2,
     score_amenaza: 0.56,
     vuln_fisica: 0.43,
     vuln_social: 0.68,
@@ -534,7 +522,7 @@ export const FALLBACK_INMUEBLES_SAMPLE: InmuebleDetalleDto[] = [
     posicion_priorizacion: 5,
     factores_explicativos: [
       {
-        factor: "2 menores_5 en el hogar",
+        factor: "Vulnerabilidad social prioritaria en la vivienda",
         componente: "vuln_social",
         impacto: "+16 pts",
       },
