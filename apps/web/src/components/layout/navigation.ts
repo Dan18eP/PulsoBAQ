@@ -8,7 +8,10 @@ export type AppRoutePath =
   | "/ficha"
   | "/login"
   | "/gestion"
-  | "/campo";
+  | "/campo"
+  | "/vigia"
+  | "/vigia/unete"
+  | "/vigia/alta";
 
 const NAV_EVENT = "pulsobq:navigate";
 
@@ -22,6 +25,7 @@ export function normalizePathname(rawPath: string): AppRoutePath {
   if (clean === "/login") return "/login";
   if (clean === "/gestion") return "/gestion";
   if (clean === "/campo") return "/campo";
+  if (clean === "/vigia" || clean === "/vigia/unete" || clean === "/vigia/alta") return clean;
   return "/";
 }
 
