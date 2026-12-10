@@ -127,6 +127,12 @@ export function MapLegend({
           <span className="h-0.5 w-3.5 rounded-full bg-red-500" />
           <span>Línea crítica</span>
         </span>
+        {mode !== "consulta" && (
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+            <span className="h-0.5 w-3.5 rounded-full bg-[#22d3ee]" />
+            <span>Arroyo oficial</span>
+          </span>
+        )}
       </div>
     </>
   );

@@ -7,10 +7,7 @@ import {
   resolveFocusedZoneId,
   type ViewportBounds,
 } from "../src/components/map/geoFilter.ts";
-import {
-  BARRANQUILLA_CITY_DETAILS_GEOJSON,
-  BARRANQUILLA_VEGETATION_GEOJSON,
-} from "../src/components/map/vegetationGeoJson.ts";
+import { BARRANQUILLA_VEGETATION_GEOJSON } from "../src/components/map/vegetationGeoJson.ts";
 import { VERIFIED_ZONAS_GEOJSON } from "../src/features/consulta/verifiedZonasGeoJson.ts";
 
 const ALTO_BONITO_BOUNDS: ViewportBounds = {
@@ -42,32 +39,33 @@ test("resolveFocusedZoneId y filterZonasForViewport aíslan únicamente la zona 
   assert.ok(pins.features.every((p) => p.properties.id_zona === "ZD-01"));
 });
 
-test("escena urbana contiene árboles multi-nivel, parques, piscinas, bancas, cercas y clínicas dentro del viewport", () => {
+test("el arbolado 2.5D se recorta al viewport y conserva los parques reales", () => {
+  const SURI_SALCEDO_BOUNDS: ViewportBounds = {
+    west: -74.807,
+    south: 10.991,
+    east: -74.801,
+    north: 10.997,
+  };
+
   const vegVisible = filterFeaturesInBounds(
     BARRANQUILLA_VEGETATION_GEOJSON,
-    ALTO_BONITO_BOUNDS,
-  );
-  const cityVisible = filterFeaturesInBounds(
-    BARRANQUILLA_CITY_DETAILS_GEOJSON,
-    ALTO_BONITO_BOUNDS,
+    SURI_SALCEDO_BOUNDS,
   );
 
   const vegLayers = new Set(vegVisible.features.map((f) => f.properties.capa));
   assert.ok(vegLayers.has("parque_base"));
   assert.ok(vegLayers.has("tronco"));
   assert.ok(vegLayers.has("copa_baja"));
+  assert.ok(vegLayers.has("copa_media"));
   assert.ok(vegLayers.has("copa_alta"));
+  assert.ok(
+    vegVisible.features.some((f) =>
+      f.properties.nombre.includes("Parque Surí Salcedo"),
+    ),
+  );
 
-  const cityKinds = new Set(cityVisible.features.map((f) => f.properties.tipo));
-  assert.ok(cityKinds.has("zona_comun"));
-  assert.ok(cityKinds.has("piscina_agua"));
-  assert.ok(cityKinds.has("banca_asiento"));
-  assert.ok(cityKinds.has("cerca_linea"));
-  assert.ok(cityKinds.has("cerca_poste"));
-  assert.ok(cityKinds.has("clinica"));
-  assert.ok(cityKinds.has("clinica_cruz"));
-
-  // Culling descarta el resto de la ciudad fuera de Alto Bonito
-  assert.ok(vegVisible.features.length < BARRANQUILLA_VEGETATION_GEOJSON.features.length);
-  assert.ok(cityVisible.features.length < BARRANQUILLA_CITY_DETAILS_GEOJSON.features.length);
+  // Culling descarta el arbolado del resto de la ciudad.
+  assert.ok(
+    vegVisible.features.length < BARRANQUILLA_VEGETATION_GEOJSON.features.length,
+  );
 });

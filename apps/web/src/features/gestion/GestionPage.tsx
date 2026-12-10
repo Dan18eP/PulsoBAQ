@@ -75,7 +75,7 @@ const DEFAULT_OPEN_DATA_LAYERS: OpenDataLayerOption[] = [
     id: "arroyos_miciudad",
     label: "Arroyos Oficiales",
     source: "MiCiudad MapServer/3",
-    recordsHint: "417 cauces",
+    recordsHint: "414 de 417 cauces",
     enabled: true,
   },
   {
@@ -87,7 +87,7 @@ const DEFAULT_OPEN_DATA_LAYERS: OpenDataLayerOption[] = [
   },
   {
     id: "planes_comunitarios",
-    label: "Planes Comunitarios (9hmq-wa9y)",
+    label: "Planes Comunitarios · panel",
     source: "datos.gov.co",
     recordsHint: "Rutas y puntos",
     enabled: false,

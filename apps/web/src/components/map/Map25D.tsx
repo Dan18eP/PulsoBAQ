@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Map as MapLibreMap,
+  Popup,
   type GeoJSONSource,
+  type GeoJSONSourceSpecification,
   type LayerSpecification,
   type MapLayerMouseEvent,
 } from "maplibre-gl";
@@ -33,30 +35,21 @@ import type {
   Map25DProps,
   ZonaAmenazaProperties,
 } from "./types";
-import {
-  BARRANQUILLA_CITY_DETAILS_GEOJSON,
-  BARRANQUILLA_VEGETATION_GEOJSON,
-} from "./vegetationGeoJson";
+import { BARRANQUILLA_VEGETATION_GEOJSON } from "./vegetationGeoJson";
 
 const ZONAS_SOURCE_ID = "pulsobq-zonas";
 const ZONA_PINS_SOURCE_ID = "pulsobq-zona-pins";
 const INMUEBLES_SOURCE_ID = "pulsobq-inmuebles";
 const VEGETATION_SOURCE_ID = "pulsobq-vegetation";
-const CITY_DETAILS_SOURCE_ID = "pulsobq-city-details";
+const OPEN_LAYER_PREFIX = "pulsobq-open-";
 
 const LAYER_IDS = {
   contextBuildings2d: "pulsobq-context-buildings-2d",
   contextBuildings3d: "pulsobq-context-buildings-3d",
+  contextBuildingsOutline: "pulsobq-context-buildings-outline",
   vegetationParkFill: "pulsobq-vegetation-park-fill",
   vegetationCanopy2d: "pulsobq-vegetation-canopy-2d",
   vegetationTrees3d: "pulsobq-vegetation-trees-3d",
-  cityRiverFill: "pulsobq-city-river-fill",
-  cityRiverLine: "pulsobq-city-river-line",
-  cityPoolsAndCommonFill: "pulsobq-city-pools-common-fill",
-  cityFenceLine: "pulsobq-city-fence-line",
-  cityClinics2d: "pulsobq-city-clinics-2d",
-  cityFurniture3d: "pulsobq-city-furniture-3d",
-  cityBuildings3d: "pulsobq-city-buildings-3d",
   zonasFill: "pulsobq-zonas-fill",
   zonasOutline: "pulsobq-zonas-outline",
   zonasCriticalRedHalo: "pulsobq-zonas-red-halo",
@@ -69,6 +62,177 @@ const LAYER_IDS = {
 } as const;
 
 type ViewDimension = "2.5d" | "2d";
+
+interface ContextLayerStatus {
+  state: "loading" | "ready" | "error";
+  drawable?: number;
+  total?: number;
+  error?: string;
+}
+
+interface ContextFeature {
+  type: "Feature";
+  id?: string | number;
+  properties: Record<string, unknown>;
+  geometry: { type: string; coordinates: unknown };
+}
+
+interface ContextFeatureCollection {
+  type: "FeatureCollection";
+  features: ContextFeature[];
+}
+
+interface CleanContextData {
+  data: ContextFeatureCollection;
+  total: number;
+  drawable: number;
+}
+
+function escapeHtml(value: unknown): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function readableValue(value: unknown, fallback: string): string {
+  const text = String(value ?? "").trim();
+  return text || fallback;
+}
+
+const CONTEXT_LAYER_LABELS: Record<string, string> = {
+  arroyos_miciudad: "arroyos oficiales",
+  bomberos_miciudad: "estaciones de bomberos",
+  planes_comunitarios: "planes comunitarios",
+};
+
+function contextLayerLabel(id: string): string {
+  return CONTEXT_LAYER_LABELS[id] ?? id;
+}
+
+/**
+ * MapLibre/geojson-vt descarta silenciosamente las features sin geometría, pero
+ * además dejan el conteo de la UI desalineado. Limpiamos el GeoJSON antes de
+ * `addSource`, recortamos nombres vacíos y conservamos el total original para
+ * poder reportar "414 de 417" en el visor.
+ */
+function sanitizeContextGeoJson(raw: unknown): CleanContextData {
+  const source = raw as {
+    type?: string;
+    features?: Array<{
+      type?: string;
+      id?: string | number;
+      geometry?: { type?: string; coordinates?: unknown } | null;
+      properties?: Record<string, unknown>;
+    }>;
+  };
+  const features = Array.isArray(source?.features) ? source.features : [];
+  const cleaned: ContextFeature[] = [];
+
+  for (const feature of features) {
+    const geometry = feature?.geometry;
+    if (!geometry?.type || !Array.isArray(geometry.coordinates)) continue;
+    const properties = { ...(feature.properties ?? {}) };
+    for (const [key, value] of Object.entries(properties)) {
+      if (typeof value === "string") properties[key] = value.trim();
+    }
+    cleaned.push({
+      type: "Feature",
+      id: feature.id ?? (properties.objectid as string | number | undefined),
+      properties,
+      geometry: { type: geometry.type, coordinates: geometry.coordinates },
+    });
+  }
+
+  return {
+    data: { type: "FeatureCollection", features: cleaned },
+    total: features.length,
+    drawable: cleaned.length,
+  };
+}
+
+function findLabelInsertBeforeId(map: MapLibreMap): string | undefined {
+  const layers = map.getStyle()?.layers ?? [];
+  const hit = layers.find(
+    (layer) =>
+      layer.type === "symbol" &&
+      (layer.id.includes("label") || layer.id.includes("highway-name")),
+  );
+  return hit?.id;
+}
+
+function openLayerIds(layerId: string): { core: string; casing: string } {
+  return { core: layerId, casing: `${layerId}-casing` };
+}
+
+function removeOpenLayerGroup(map: MapLibreMap, layerId: string) {
+  const { core, casing } = openLayerIds(layerId);
+  for (const id of [core, casing]) {
+    if (map.getLayer(id)) {
+      try {
+        map.removeLayer(id);
+      } catch {
+        // La capa pudo desaparecer durante un cambio de estilo.
+      }
+    }
+  }
+  if (map.getSource(layerId)) {
+    try {
+      map.removeSource(layerId);
+    } catch {
+      // Fuente todavía en uso por otra capa.
+    }
+  }
+}
+
+function buildContextPopupHtml(
+  layerId: string,
+  properties: Record<string, unknown>,
+): string {
+  if (layerId.includes("arroyos")) {
+    const nombre = readableValue(properties.nombre, "Arroyo sin nombre");
+    const estado = readableValue(properties.estado, "Sin información").replace(
+      /_/g,
+      " ",
+    );
+    const cuenca = readableValue(properties.cuenca, "Cuenca no reportada");
+    const codigo = readableValue(
+      properties.objectid ?? properties.codigo,
+      "—",
+    );
+    return `
+      <div class="pulsobq-popup-card">
+        <p class="pulsobq-popup-kicker">Arroyo oficial · MiCiudad</p>
+        <p class="pulsobq-popup-title">${escapeHtml(nombre)}</p>
+        <dl class="pulsobq-popup-grid">
+          <dt>Estado</dt><dd>${escapeHtml(estado)}</dd>
+          <dt>Cuenca</dt><dd>${escapeHtml(cuenca)}</dd>
+          <dt>ID</dt><dd>${escapeHtml(codigo)}</dd>
+        </dl>
+      </div>`;
+  }
+
+  if (layerId.includes("bomberos")) {
+    const nombre = readableValue(properties.nombre, "Estación de bomberos");
+    const direccion = readableValue(properties.direccion, "Dirección no reportada");
+    const barrio = readableValue(properties.nombre_barrio, "Barrio no reportado");
+    const telefonos = readableValue(properties.telefonos, "Línea 119");
+    return `
+      <div class="pulsobq-popup-card">
+        <p class="pulsobq-popup-kicker">Estación oficial · MiCiudad</p>
+        <p class="pulsobq-popup-title">${escapeHtml(nombre)}</p>
+        <dl class="pulsobq-popup-grid">
+          <dt>Dirección</dt><dd>${escapeHtml(direccion)}</dd>
+          <dt>Barrio</dt><dd>${escapeHtml(barrio)}</dd>
+          <dt>Teléfonos</dt><dd>${escapeHtml(telefonos)}</dd>
+        </dl>
+      </div>`;
+  }
+
+  return "";
+}
 
 function getMapViewportBounds(map: MapLibreMap): ViewportBounds {
   const b = map.getBounds();
@@ -165,6 +329,12 @@ export function Map25D({
   );
   const [isStyleLoading, setIsStyleLoading] = useState(true);
   const [isOfflineFallback, setIsOfflineFallback] = useState(false);
+  const [contextStatus, setContextStatus] = useState<
+    Record<string, ContextLayerStatus>
+  >({});
+  const openLayerIdListRef = useRef<string[]>([]);
+  const openContextRequestRef = useRef(0);
+  const popupRef = useRef<Popup | null>(null);
 
   const onSelectZonaRef = useRef(onSelectZona);
   const onSelectInmuebleRef = useRef(onSelectInmueble);
@@ -201,11 +371,6 @@ export function Map25D({
       const vegSrc = map.getSource(VEGETATION_SOURCE_ID) as GeoJSONSource | undefined;
       if (vegSrc) {
         vegSrc.setData(filterFeaturesInBounds(BARRANQUILLA_VEGETATION_GEOJSON, bounds));
-      }
-
-      const citySrc = map.getSource(CITY_DETAILS_SOURCE_ID) as GeoJSONSource | undefined;
-      if (citySrc) {
-        citySrc.setData(filterFeaturesInBounds(BARRANQUILLA_CITY_DETAILS_GEOJSON, bounds));
       }
 
       const visibleZonas = filterZonasForViewport(
@@ -246,12 +411,10 @@ export function Map25D({
       // Capas exclusivamente 2D (plantas planas) vs 2.5D (extrusiones reales)
       toggle(LAYER_IDS.contextBuildings2d, is2D);
       toggle(LAYER_IDS.contextBuildings3d, !is2D);
+      toggle(LAYER_IDS.contextBuildingsOutline, !is2D);
       toggle(LAYER_IDS.vegetationParkFill, vegVisible);
       toggle(LAYER_IDS.vegetationCanopy2d, vegVisible && is2D);
       toggle(LAYER_IDS.vegetationTrees3d, vegVisible && !is2D);
-      toggle(LAYER_IDS.cityClinics2d, is2D);
-      toggle(LAYER_IDS.cityBuildings3d, !is2D);
-      toggle(LAYER_IDS.cityFurniture3d, !is2D);
       toggle(LAYER_IDS.inmuebles2d, is2D && mode !== "consulta");
       toggle(LAYER_IDS.inmueblesExtrusion, !is2D && mode !== "consulta");
     },
@@ -284,7 +447,7 @@ export function Map25D({
 
         if (!darkMode && layer.type === "background") {
           try {
-            map.setPaintProperty(layer.id, "background-color", "#eef3eb");
+            map.setPaintProperty(layer.id, "background-color", "#e6eff6");
           } catch {
             // Capa externa no mutable
           }
@@ -300,8 +463,8 @@ export function Map25D({
             lid.includes("green"))
         ) {
           try {
-            map.setPaintProperty(layer.id, "fill-color", "#bbf7d0");
-            map.setPaintProperty(layer.id, "fill-opacity", 0.88);
+            map.setPaintProperty(layer.id, "fill-color", "#b7d9a8");
+            map.setPaintProperty(layer.id, "fill-opacity", 0.58);
           } catch {
             // Capa externa no mutable
           }
@@ -326,8 +489,10 @@ export function Map25D({
           insertBeforeId = layer.id;
         }
       });
+      insertBeforeId ??= findLabelInsertBeforeId(map);
 
-      // Edificios contextuales OSM (planta 2D real + volumen 2.5D según modo activo)
+      // Edificios contextuales OSM: lectura volumétrica tipo f4map, con paleta
+      // cálida por altura y aristas suaves para que las siluetas se entiendan.
       if (buildingSourceId && map.getSource(buildingSourceId)) {
         if (!map.getLayer(LAYER_IDS.contextBuildings2d)) {
           map.addLayer(
@@ -336,11 +501,11 @@ export function Map25D({
               source: buildingSourceId,
               "source-layer": buildingSourceLayer,
               type: "fill",
-              minzoom: 12.8,
+              minzoom: 12.4,
               paint: {
-                "fill-color": darkMode ? "#1e293b" : "#dce3ec",
-                "fill-outline-color": darkMode ? "#334155" : "#b8c4d4",
-                "fill-opacity": 0.72,
+                "fill-color": darkMode ? "#263447" : "#e8e2d8",
+                "fill-outline-color": darkMode ? "#3b4a5e" : "#c9c1b5",
+                "fill-opacity": 0.96,
               },
             },
             insertBeforeId,
@@ -354,22 +519,70 @@ export function Map25D({
               source: buildingSourceId,
               "source-layer": buildingSourceLayer,
               type: "fill-extrusion",
-              minzoom: 13.0,
+              minzoom: 12.6,
               filter: ["!", ["has", "hide_3d"]],
               paint: {
-                "fill-extrusion-color": darkMode ? "#1e293b" : "#dce3ec",
+                "fill-extrusion-color": darkMode
+                  ? [
+                      "interpolate",
+                      ["linear"],
+                      ["coalesce", ["get", "render_height"], 8],
+                      0,
+                      "#223044",
+                      18,
+                      "#2b3b50",
+                      45,
+                      "#34465c",
+                      120,
+                      "#3f5268",
+                    ]
+                  : [
+                      "interpolate",
+                      ["linear"],
+                      ["coalesce", ["get", "render_height"], 8],
+                      0,
+                      "#efe9df",
+                      10,
+                      "#e6ded2",
+                      22,
+                      "#d9d2c6",
+                      45,
+                      "#cdd3d7",
+                      90,
+                      "#bcc7d1",
+                      160,
+                      "#a9b6c3",
+                    ],
                 "fill-extrusion-height": [
                   "interpolate",
                   ["linear"],
                   ["zoom"],
-                  13.0,
+                  12.6,
                   0,
                   14.2,
                   ["max", 6, ["coalesce", ["get", "render_height"], 10]],
                 ],
                 "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
                 "fill-extrusion-vertical-gradient": true,
-                "fill-extrusion-opacity": 0.52,
+                "fill-extrusion-opacity": 0.98,
+              },
+            },
+            insertBeforeId,
+          );
+        }
+
+        if (!map.getLayer(LAYER_IDS.contextBuildingsOutline)) {
+          map.addLayer(
+            {
+              id: LAYER_IDS.contextBuildingsOutline,
+              source: buildingSourceId,
+              "source-layer": buildingSourceLayer,
+              type: "line",
+              minzoom: 14.4,
+              paint: {
+                "line-color": darkMode ? "#4d5f75" : "#8f9aa6",
+                "line-width": ["interpolate", ["linear"], ["zoom"], 14.4, 0.35, 18, 1.1],
+                "line-opacity": 0.5,
               },
             },
             insertBeforeId,
@@ -377,7 +590,7 @@ export function Map25D({
         }
       }
 
-      // 1. Vegetación real: parques, senderos, troncos y copas en dos alturas
+      // 1. Arbolado 2.5D sobre parques y espacios verdes reales de Barranquilla
       const visibleVeg = filterFeaturesInBounds(BARRANQUILLA_VEGETATION_GEOJSON, bounds);
       if (!map.getSource(VEGETATION_SOURCE_ID)) {
         map.addSource(VEGETATION_SOURCE_ID, { type: "geojson", data: visibleVeg });
@@ -391,11 +604,11 @@ export function Map25D({
             id: LAYER_IDS.vegetationParkFill,
             type: "fill",
             source: VEGETATION_SOURCE_ID,
-            minzoom: 11.8,
-            filter: ["in", ["get", "capa"], ["literal", ["parque_base", "sendero"]]],
+            minzoom: 11.5,
+            filter: ["==", ["get", "capa"], "parque_base"],
             paint: {
               "fill-color": ["get", "color"],
-              "fill-opacity": 0.9,
+              "fill-opacity": 0.42,
             },
           },
           insertBeforeId,
@@ -408,11 +621,15 @@ export function Map25D({
             id: LAYER_IDS.vegetationCanopy2d,
             type: "fill",
             source: VEGETATION_SOURCE_ID,
-            minzoom: 12.2,
-            filter: ["in", ["get", "capa"], ["literal", ["copa_baja", "copa_alta"]]],
+            minzoom: 12.0,
+            filter: [
+              "in",
+              ["get", "capa"],
+              ["literal", ["copa_baja", "copa_media", "copa_alta"]],
+            ],
             paint: {
               "fill-color": ["get", "color"],
-              "fill-opacity": 0.85,
+              "fill-opacity": 0.9,
             },
           },
           insertBeforeId,
@@ -425,167 +642,18 @@ export function Map25D({
             id: LAYER_IDS.vegetationTrees3d,
             type: "fill-extrusion",
             source: VEGETATION_SOURCE_ID,
-            minzoom: 12.0,
-            filter: ["in", ["get", "capa"], ["literal", ["tronco", "copa_baja", "copa_alta"]]],
+            minzoom: 11.8,
+            filter: [
+              "in",
+              ["get", "capa"],
+              ["literal", ["tronco", "copa_baja", "copa_media", "copa_alta"]],
+            ],
             paint: {
               "fill-extrusion-color": ["get", "color"],
               "fill-extrusion-base": ["coalesce", ["get", "base_m"], 0],
               "fill-extrusion-height": ["coalesce", ["get", "altura_m"], 6],
               "fill-extrusion-vertical-gradient": true,
-              "fill-extrusion-opacity": 0.94,
-            },
-          },
-          insertBeforeId,
-        );
-      }
-
-      // 2. Equipamiento Urbano: ríos, piscinas, zonas comunes, cercas, bancas, clínicas y postes
-      const visibleCity = filterFeaturesInBounds(BARRANQUILLA_CITY_DETAILS_GEOJSON, bounds);
-      if (!map.getSource(CITY_DETAILS_SOURCE_ID)) {
-        map.addSource(CITY_DETAILS_SOURCE_ID, { type: "geojson", data: visibleCity });
-      } else {
-        (map.getSource(CITY_DETAILS_SOURCE_ID) as GeoJSONSource).setData(visibleCity);
-      }
-
-      if (!map.getLayer(LAYER_IDS.cityRiverFill)) {
-        map.addLayer(
-          {
-            id: LAYER_IDS.cityRiverFill,
-            type: "fill",
-            source: CITY_DETAILS_SOURCE_ID,
-            filter: ["all", ["==", ["get", "tipo"], "rio"], ["==", ["geometry-type"], "Polygon"]],
-            paint: { "fill-color": "#93c5fd", "fill-opacity": 0.65 },
-          },
-          insertBeforeId,
-        );
-      }
-
-      if (!map.getLayer(LAYER_IDS.cityRiverLine)) {
-        map.addLayer(
-          {
-            id: LAYER_IDS.cityRiverLine,
-            type: "line",
-            source: CITY_DETAILS_SOURCE_ID,
-            filter: ["all", ["==", ["get", "tipo"], "rio"], ["==", ["geometry-type"], "LineString"]],
-            paint: {
-              "line-color": "#38bdf8",
-              "line-width": ["interpolate", ["linear"], ["zoom"], 11, 2, 16, 6],
-              "line-opacity": 0.85,
-            },
-          },
-          insertBeforeId,
-        );
-      }
-
-      if (!map.getLayer(LAYER_IDS.cityPoolsAndCommonFill)) {
-        map.addLayer(
-          {
-            id: LAYER_IDS.cityPoolsAndCommonFill,
-            type: "fill",
-            source: CITY_DETAILS_SOURCE_ID,
-            minzoom: 12.2,
-            filter: ["in", ["get", "tipo"], ["literal", ["zona_comun", "piscina_agua"]]],
-            paint: {
-              "fill-color": ["get", "color"],
-              "fill-outline-color": "#ffffff",
-              "fill-opacity": 0.92,
-            },
-          },
-          insertBeforeId,
-        );
-      }
-
-      if (!map.getLayer(LAYER_IDS.cityFenceLine)) {
-        map.addLayer(
-          {
-            id: LAYER_IDS.cityFenceLine,
-            type: "line",
-            source: CITY_DETAILS_SOURCE_ID,
-            minzoom: 13.0,
-            filter: ["==", ["get", "tipo"], "cerca_linea"],
-            paint: {
-              "line-color": "#334155",
-              "line-width": 1.6,
-              "line-dasharray": [2, 1],
-            },
-          },
-          insertBeforeId,
-        );
-      }
-
-      if (!map.getLayer(LAYER_IDS.cityClinics2d)) {
-        map.addLayer(
-          {
-            id: LAYER_IDS.cityClinics2d,
-            type: "fill",
-            source: CITY_DETAILS_SOURCE_ID,
-            minzoom: 12.0,
-            filter: [
-              "in",
-              ["get", "tipo"],
-              ["literal", ["clinica", "clinica_cruz", "estructura_publica", "quiosco"]],
-            ],
-            paint: {
-              "fill-color": ["get", "color"],
-              "fill-outline-color": "#0284c7",
-              "fill-opacity": 0.92,
-            },
-          },
-          insertBeforeId,
-        );
-      }
-
-      if (!map.getLayer(LAYER_IDS.cityFurniture3d)) {
-        map.addLayer(
-          {
-            id: LAYER_IDS.cityFurniture3d,
-            type: "fill-extrusion",
-            source: CITY_DETAILS_SOURCE_ID,
-            minzoom: 13.0,
-            filter: [
-              "in",
-              ["get", "tipo"],
-              [
-                "literal",
-                [
-                  "piscina_borde",
-                  "banca_asiento",
-                  "banca_espaldar",
-                  "cerca_poste",
-                  "quiosco",
-                  "poste",
-                ],
-              ],
-            ],
-            paint: {
-              "fill-extrusion-color": ["get", "color"],
-              "fill-extrusion-base": ["coalesce", ["get", "base_m"], 0],
-              "fill-extrusion-height": ["coalesce", ["get", "altura_m"], 1.5],
-              "fill-extrusion-opacity": 0.95,
-            },
-          },
-          insertBeforeId,
-        );
-      }
-
-      if (!map.getLayer(LAYER_IDS.cityBuildings3d)) {
-        map.addLayer(
-          {
-            id: LAYER_IDS.cityBuildings3d,
-            type: "fill-extrusion",
-            source: CITY_DETAILS_SOURCE_ID,
-            minzoom: 11.8,
-            filter: [
-              "in",
-              ["get", "tipo"],
-              ["literal", ["clinica", "clinica_cruz", "estructura_publica"]],
-            ],
-            paint: {
-              "fill-extrusion-color": ["get", "color"],
-              "fill-extrusion-base": ["coalesce", ["get", "base_m"], 0],
-              "fill-extrusion-height": ["coalesce", ["get", "altura_m"], 16],
-              "fill-extrusion-vertical-gradient": true,
-              "fill-extrusion-opacity": 0.95,
+              "fill-extrusion-opacity": 0.96,
             },
           },
           insertBeforeId,
@@ -623,6 +691,7 @@ export function Map25D({
             id: LAYER_IDS.zonasFill,
             type: "fill",
             source: ZONAS_SOURCE_ID,
+            minzoom: 12.2,
             filter: buildZonasFilter(filters, "zona"),
             paint: {
               "fill-color": [
@@ -633,13 +702,15 @@ export function Map25D({
                 "#f97316",
                 "#eab308",
               ],
+              // El relleno deja de teñir barrios completos: se insinúa a nivel
+              // ciudad y solo gana presencia en la zona enfocada.
               "fill-opacity": [
                 "case",
                 ["==", ["get", "id_zona"], targetZonaId ?? ""],
-                0.34,
-                ["==", ["get", "nivel_amenaza"], "alta"],
-                0.28,
                 0.2,
+                ["==", ["get", "id_zona"], selectedZonaId ?? ""],
+                0.18,
+                0.06,
               ],
             },
           },
@@ -663,7 +734,8 @@ export function Map25D({
                 "#ea580c",
                 "#ca8a04",
               ],
-              "line-width": 1.6,
+              "line-width": ["interpolate", ["linear"], ["zoom"], 11, 0.7, 16, 1.7],
+              "line-opacity": 0.55,
             },
           },
           insertBeforeId,
@@ -823,6 +895,220 @@ export function Map25D({
     ],
   );
 
+  const applyDomainLayersRef = useRef(applyDomainLayers);
+  applyDomainLayersRef.current = applyDomainLayers;
+
+  /**
+   * Capas oficiales de datos abiertos (arroyos y estaciones de bomberos).
+   * Se cargan de forma perezosa, se sanean antes de `addSource` y se insertan
+   * por debajo de labels/pines para no tapar la lectura del mapa.
+   */
+  const syncContextLayers = useCallback(
+    (map: MapLibreMap) => {
+      if (!map.isStyleLoaded()) return;
+
+      const active = mode === "gestion" ? (contextLayers ?? []) : [];
+      const requestId = ++openContextRequestRef.current;
+      const desiredIds = active.map(
+        (layer) => `${OPEN_LAYER_PREFIX}${layer.id}`,
+      );
+
+      for (const id of openLayerIdListRef.current) {
+        if (!desiredIds.includes(id)) removeOpenLayerGroup(map, id);
+      }
+      openLayerIdListRef.current = desiredIds;
+
+      // Los cauces sintéticos del modelo de amenaza se ocultan cuando la capa
+      // oficial de arroyos está activa para no duplicar el mismo trazado.
+      const hasOfficialArroyos = active.some(
+        (layer) => layer.id === "arroyos_miciudad",
+      );
+      if (map.getLayer(LAYER_IDS.caucesLine)) {
+        map.setLayoutProperty(
+          LAYER_IDS.caucesLine,
+          "visibility",
+          hasOfficialArroyos ? "none" : "visible",
+        );
+      }
+
+      if (active.length === 0) {
+        setContextStatus({});
+        return;
+      }
+
+      const initialBeforeId = findLabelInsertBeforeId(map);
+
+      for (const layer of active) {
+        const layerId = `${OPEN_LAYER_PREFIX}${layer.id}`;
+        if (map.getLayer(layerId) || map.getLayer(`${layerId}-casing`)) {
+          setContextStatus((prev) =>
+            prev[layer.id]
+              ? prev
+              : { ...prev, [layer.id]: { state: "ready" } },
+          );
+          continue;
+        }
+
+        setContextStatus((prev) => ({
+          ...prev,
+          [layer.id]: { state: "loading" },
+        }));
+
+        void (async () => {
+          try {
+            const response = await fetch(layer.url);
+            if (!response.ok) {
+              throw new Error(`HTTP ${response.status}`);
+            }
+            const raw: unknown = await response.json();
+            if (requestId !== openContextRequestRef.current) return;
+
+            const cleaned = sanitizeContextGeoJson(raw);
+            if (cleaned.drawable === 0) {
+              throw new Error("el GeoJSON no tiene geometrías dibujables");
+            }
+
+            const beforeId =
+              initialBeforeId && map.getLayer(initialBeforeId)
+                ? initialBeforeId
+                : undefined;
+
+            if (!map.getSource(layerId)) {
+              map.addSource(layerId, {
+                type: "geojson",
+                data: cleaned.data as unknown as GeoJSONSourceSpecification["data"],
+                ...(layer.id.includes("arroyos")
+                  ? { promoteId: "objectid" }
+                  : {}),
+              });
+            }
+
+            if (layer.type === "line") {
+              const casingId = `${layerId}-casing`;
+              if (!map.getLayer(casingId)) {
+                map.addLayer(
+                  {
+                    id: casingId,
+                    type: "line",
+                    source: layerId,
+                    layout: { "line-cap": "round", "line-join": "round" },
+                    paint: {
+                      "line-color": "rgba(3, 45, 66, 0.55)",
+                      "line-width": [
+                        "interpolate",
+                        ["linear"],
+                        ["zoom"],
+                        10,
+                        4.5,
+                        14,
+                        7.5,
+                        18,
+                        12,
+                      ],
+                      "line-blur": 1.1,
+                      "line-opacity": 0.5,
+                    },
+                  },
+                  beforeId,
+                );
+              }
+              if (!map.getLayer(layerId)) {
+                map.addLayer(
+                  {
+                    id: layerId,
+                    type: "line",
+                    source: layerId,
+                    layout: { "line-cap": "round", "line-join": "round" },
+                    paint: {
+                      "line-color": layer.color,
+                      "line-width": [
+                        "interpolate",
+                        ["linear"],
+                        ["zoom"],
+                        10,
+                        1.4,
+                        13,
+                        2.2,
+                        17,
+                        4.6,
+                        20,
+                        6.5,
+                      ],
+                      "line-opacity": 0.95,
+                    },
+                  },
+                  beforeId,
+                );
+              }
+            } else if (!map.getLayer(layerId)) {
+              map.addLayer(
+                {
+                  id: layerId,
+                  type: "circle",
+                  source: layerId,
+                  paint: {
+                    "circle-color": layer.color,
+                    "circle-radius": [
+                      "interpolate",
+                      ["linear"],
+                      ["zoom"],
+                      10,
+                      4,
+                      14,
+                      6.5,
+                      18,
+                      10,
+                    ],
+                    "circle-stroke-color": "#ffffff",
+                    "circle-stroke-width": 2,
+                    "circle-opacity": 0.96,
+                  },
+                },
+                beforeId,
+              );
+            }
+
+            setContextStatus((prev) => ({
+              ...prev,
+              [layer.id]: {
+                state: "ready",
+                drawable: cleaned.drawable,
+                total: cleaned.total,
+              },
+            }));
+          } catch (error) {
+            if (requestId !== openContextRequestRef.current) return;
+            setContextStatus((prev) => ({
+              ...prev,
+              [layer.id]: {
+                state: "error",
+                error: error instanceof Error ? error.message : "Error de carga",
+              },
+            }));
+          }
+        })();
+      }
+    },
+    [contextLayers, mode],
+  );
+
+  const syncContextLayersRef = useRef(syncContextLayers);
+  syncContextLayersRef.current = syncContextLayers;
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (map.isStyleLoaded()) {
+      syncContextLayers(map);
+    } else {
+      const onIdle = () => syncContextLayers(map);
+      map.once("idle", onIdle);
+      return () => {
+        map.off("idle", onIdle);
+      };
+    }
+  }, [syncContextLayers]);
+
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -858,7 +1144,8 @@ export function Map25D({
 
     map.on("style.load", () => {
       setIsStyleLoading(false);
-      applyDomainLayers(map);
+      applyDomainLayersRef.current(map);
+      syncContextLayersRef.current(map);
     });
 
     map.on("idle", () => {
@@ -911,6 +1198,46 @@ export function Map25D({
       map.on("mouseleave", lid, resetCursor);
     }
 
+    const currentOpenLayers = () =>
+      openLayerIdListRef.current
+        .flatMap((id) => [id, `${id}-casing`])
+        .filter((id) => map.getLayer(id));
+
+    const handleOpenDataClick = (e: MapLayerMouseEvent) => {
+      const layers = currentOpenLayers();
+      if (layers.length === 0) return;
+      const feature = map.queryRenderedFeatures(e.point, { layers })[0];
+      if (!feature) return;
+      const html = buildContextPopupHtml(
+        feature.layer.id,
+        (feature.properties ?? {}) as Record<string, unknown>,
+      );
+      if (!html) return;
+      popupRef.current?.remove();
+      popupRef.current = new Popup({
+        closeButton: true,
+        closeOnClick: true,
+        maxWidth: "320px",
+        className: "pulsobq-popup",
+      })
+        .setLngLat(e.lngLat)
+        .setHTML(html)
+        .addTo(map);
+    };
+
+    const handleOpenDataMove = (e: MapLayerMouseEvent) => {
+      const layers = currentOpenLayers();
+      if (layers.length === 0) return;
+      map.getCanvas().style.cursor = map.queryRenderedFeatures(e.point, {
+        layers,
+      }).length
+        ? "pointer"
+        : "";
+    };
+
+    map.on("click", handleOpenDataClick);
+    map.on("mousemove", handleOpenDataMove);
+
     const resizeObserver = new ResizeObserver(() => {
       map.resize();
     });
@@ -918,6 +1245,8 @@ export function Map25D({
 
     return () => {
       resizeObserver.disconnect();
+      popupRef.current?.remove();
+      popupRef.current = null;
       map.remove();
       mapRef.current = null;
     };
@@ -1013,44 +1342,6 @@ export function Map25D({
     }
   }, [applyDomainLayers, filters, mode]);
 
-  const contextIdsRef = useRef<string[]>([]);
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-    const layers = mode === "gestion" ? contextLayers ?? [] : [];
-    const syncContext = () => {
-      const desiredIds = layers.map((layer) => `pulsobq-open-${layer.id}`);
-      for (const id of contextIdsRef.current) {
-        if (desiredIds.includes(id)) continue;
-        if (map.getLayer(id)) map.removeLayer(id);
-        if (map.getSource(id)) map.removeSource(id);
-      }
-      for (const layer of layers) {
-        const id = `pulsobq-open-${layer.id}`;
-        if (!map.getSource(id)) map.addSource(id, { type: "geojson", data: layer.url });
-        if (map.getLayer(id)) continue;
-        map.addLayer(layer.type === "line" ? {
-          id, source: id, type: "line",
-          paint: { "line-color": layer.color, "line-width": 3 },
-        } : {
-          id, source: id, type: "circle",
-          paint: {
-            "circle-color": layer.color, "circle-radius": 6,
-            "circle-stroke-color": "#0f172a", "circle-stroke-width": 2,
-          },
-        });
-      }
-      contextIdsRef.current = desiredIds;
-    };
-    if (map.isStyleLoaded()) syncContext();
-    else map.once("idle", syncContext);
-    map.on("style.load", syncContext);
-    return () => {
-      map.off("idle", syncContext);
-      map.off("style.load", syncContext);
-    };
-  }, [contextLayers, mode]);
-
   // Vuelo suave al seleccionar una zona desde tarjetas, alertas o panel explicativo
   useEffect(() => {
     const map = mapRef.current;
@@ -1131,6 +1422,17 @@ export function Map25D({
     });
   };
 
+  const activeContextLayers = mode === "gestion" ? (contextLayers ?? []) : [];
+  const contextLoading = activeContextLayers.some(
+    (layer) => contextStatus[layer.id]?.state === "loading",
+  );
+  const contextErrors = activeContextLayers.filter(
+    (layer) => contextStatus[layer.id]?.state === "error",
+  );
+  const contextReady = activeContextLayers
+    .map((layer) => ({ layer, status: contextStatus[layer.id] }))
+    .filter((entry) => entry.status?.state === "ready");
+
   return (
     <div
       className={`relative w-full overflow-hidden rounded-2xl border border-navy-100 bg-[#eef3eb] shadow-sm ${className}`}
@@ -1160,6 +1462,43 @@ export function Map25D({
       </div>
 
       <div ref={containerRef} className="h-full w-full" />
+
+      {activeContextLayers.length > 0 && (
+        <div className="pointer-events-none absolute bottom-14 left-3 z-20 max-w-[min(320px,80%)]">
+          <div
+            className={`rounded-lg border px-2.5 py-1.5 text-[10px] font-medium shadow-md backdrop-blur-md ${
+              contextErrors.length > 0
+                ? "border-amber-300/70 bg-amber-50/95 text-amber-800"
+                : "border-sky-200/70 bg-white/95 text-navy-600"
+            }`}
+            role="status"
+            aria-live="polite"
+          >
+            {contextErrors.length > 0 ? (
+              <span>
+                No se pudo cargar{" "}
+                {contextErrors.map((layer) => contextLayerLabel(layer.id)).join(", ")}
+              </span>
+            ) : contextLoading || contextReady.length === 0 ? (
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-sky-500" />
+                Cargando capas oficiales…
+              </span>
+            ) : (
+              <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                {contextReady.map(({ layer, status }) => (
+                  <span key={layer.id} className="inline-flex items-center gap-1">
+                    <span className="h-1.5 w-1.5 rounded-full bg-sky-500" />
+                    {layer.id.includes("arroyos")
+                      ? `Arroyos: ${status.drawable ?? 0} de ${status.total ?? 0}`
+                      : `${contextLayerLabel(layer.id)}: ${status.drawable ?? 0}`}
+                  </span>
+                ))}
+              </span>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Columna de controles derecha igual al mockup (+, −, 3D, 2D, Capas, Brújula) */}
       <aside className="pointer-events-auto absolute right-3 top-3 z-10 flex flex-col items-center gap-2">

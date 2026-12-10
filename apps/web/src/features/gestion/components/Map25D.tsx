@@ -18,8 +18,8 @@ import {
   type OpenDataLayerOption,
 } from "../types";
 import rawZonasClean from "../zonasAmenazaClean.json";
-const arroyosUrl = new URL("../../../../../../data/open_data/arroyos.geojson", import.meta.url).href;
-const bomberosUrl = new URL("../../../../../../data/open_data/bomberos.geojson", import.meta.url).href;
+import arroyosUrl from "../../../../../../data/open_data/arroyos.geojson?url";
+import bomberosUrl from "../../../../../../data/open_data/bomberos.geojson?url";
 
 const OPEN_MAP_LAYERS = [
   { id: "arroyos_miciudad", url: arroyosUrl, type: "line", color: "#22d3ee" },

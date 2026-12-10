@@ -18,14 +18,17 @@ export {
   THREAT_COLORS,
   VEGETATION_COLOR_EXPR,
 } from "./styles";
-export { BARRANQUILLA_VEGETATION_GEOJSON, type VegetationProperties } from "./vegetationGeoJson";
 export {
-  BARRANQUILLA_CITY_DETAILS_GEOJSON,
+  BARRANQUILLA_VEGETATION_GEOJSON,
+  type VegetationProperties,
+} from "./vegetationGeoJson";
+export {
+  computeFeatureCenter,
   filterFeaturesInBounds,
-  type CityDetailCollection,
-  type CityDetailProperties,
+  filterZonasForViewport,
+  resolveFocusedZoneId,
   type ViewportBounds,
-} from "./cityDetailsGeoJson";
+} from "./geoFilter";
 export type {
   Inmueble25DCollection,
   Inmueble25DFeature,
@@ -34,8 +37,8 @@ export type {
   InmuebleSimulationOverride,
   Map25DBaseStyle,
   Map25DFilters,
-  Map25DMode,
   Map25DProps,
+  MapContextLayer,
   NivelAmenaza,
   OfficialMeasure,
   RiskLevel,
