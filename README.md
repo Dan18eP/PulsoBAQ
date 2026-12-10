@@ -41,16 +41,30 @@ docker compose up -d
 # 3. Instalar dependencias del monorepo
 pnpm install
 
-# 4. Aplicar esquema de base de datos y crear usuarios semilla (better-auth)
+# 4. Ejecutar ETL de saneamiento (genera data/clean/* y data_quality_report.json)
+python3 scripts/clean_sample.py
+
+# 5. Aplicar esquema, cargar datos limpios y crear usuarios semilla (better-auth)
 pnpm db:push
+python3 scripts/seed_postgres.py
 pnpm db:seed-users
 
-# 5. Ejecutar backend + frontend en desarrollo
+# 6. Ejecutar backend + frontend en desarrollo
 pnpm dev
 ```
 
 * Frontend Vite: `http://localhost:5173` (con proxy `/api` → `http://localhost:3001`)
 * Salud API: `http://localhost:3001/api/health`
+
+### Verificación y Pruebas (QA)
+
+```bash
+pnpm --filter @pulsobq/api typecheck
+pnpm --filter @pulsobq/api test
+pnpm --filter @pulsobq/web typecheck
+pnpm --filter @pulsobq/web build
+node --test apps/web/tests/*.test.ts
+```
 
 ### Usuarios semilla de evaluación (`better-auth`)
 Antes de ejecutar `pnpm db:seed-users`, configura `SEED_GESTOR_PASSWORD` y `SEED_CAMPO_PASSWORD` en tu `.env` privado. Usa contraseñas distintas y de al menos 20 caracteres. Los correos pueden configurarse con `SEED_GESTOR_EMAIL` y `SEED_CAMPO_EMAIL`.

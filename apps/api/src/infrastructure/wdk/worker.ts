@@ -5,6 +5,7 @@ import { Ledger, units } from './ledger.js';
 import { FileStore } from './store.js';
 import { createGateway } from './gateway.js';
 import type { PolicyConfig } from './types.js';
+import { demoLedgerPath } from './vigia.js';
 
 export function policyFromEnv(env: NodeJS.ProcessEnv): PolicyConfig {
   return {
@@ -17,10 +18,12 @@ export function policyFromEnv(env: NodeJS.ProcessEnv): PolicyConfig {
 async function main() {
   const command = process.argv[2];
   if (!['status', 'register', 'report', 'once', 'run'].includes(command)) throw Error('USAGE');
-  const path = resolve(process.env.PULSO_WDK_LEDGER_PATH ?? join(dirname(fileURLToPath(import.meta.url)), '.state', 'ledger.json'));
+  const demo = process.env.PULSO_WDK_VIGIA_DEMO === '1';
+  if (demo && ['register', 'report'].includes(command)) throw Error('USE_VERIFIED_DEMO_ADAPTER');
+  const path = demo ? demoLedgerPath(process.env) : resolve(process.env.PULSO_WDK_LEDGER_PATH ?? join(dirname(fileURLToPath(import.meta.url)), '.state', 'ledger.json'));
   const policy = policyFromEnv(process.env);
   const step = async () => {
-    const store = await FileStore.open(path);
+    const store = await FileStore.open(path, demo ? 'vigia-demo' : undefined);
     let gateway: Awaited<ReturnType<typeof createGateway>> | undefined;
     try {
       const ledger = new Ledger(store.state, store, policy);
