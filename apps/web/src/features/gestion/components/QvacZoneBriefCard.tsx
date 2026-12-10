@@ -1,8 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { apiFetch } from "../../../lib/api";
-import type { ZonePreventionPlan } from "../planTypes";
-import { getMeasureBadgeClasses } from "../types";
-import { buildDeterministicTop3Brief, buildDeterministicZoneBrief } from "./qvacBriefHelpers";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { apiFetch } from "../../../lib/api.ts";
+import type { ZonePreventionPlan } from "../planTypes.ts";
+import { getMeasureBadgeClasses } from "../types.ts";
+import {
+  buildDeterministicTop3Brief,
+  buildDeterministicZoneBrief,
+  createLatestBriefController,
+} from "./qvacBriefHelpers.ts";
 
 export interface QvacZoneBriefCardProps {
   zones: ZonePreventionPlan[];
@@ -23,6 +27,68 @@ interface GestionAssistantApiResponse {
 
 const TOP3_SCOPE = "__TOP_3__";
 
+export async function resolveQvacZoneBrief(params: {
+  activeZone: ZonePreventionPlan | null;
+  zones: readonly ZonePreventionPlan[];
+  deterministicBrief: string;
+  signal?: AbortSignal;
+  fetcher?: typeof apiFetch;
+}): Promise<{ text: string; mode: "qvac_live" | "deterministic_fallback"; modelLabel?: string }> {
+  const { activeZone, zones, deterministicBrief, signal, fetcher = apiFetch } = params;
+  const targetZones = activeZone
+    ? [activeZone]
+    : [...zones]
+        .sort((a, b) => a.orden_intervencion - b.orden_intervencion)
+        .slice(0, 3);
+
+  const prompt = activeZone
+    ? `Redacta un resumen ejecutivo claro, auditable y sin inventar cifras para justificar la intervención en la zona ${activeZone.id_zona} (${activeZone.nombre_zona}), indicando medida recomendada (${activeZone.medida_principal}), población vulnerable crítica agregada y reducción esperada.`
+    : "Redacta un resumen ejecutivo claro, auditable y sin inventar cifras para las Top 3 zonas críticas (#1 a #3), indicando medidas recomendadas, población vulnerable crítica protegida y reducción esperada.";
+
+  try {
+    const res = await fetcher<GestionAssistantApiResponse>(
+      "/api/gestion/assistant",
+      {
+        method: "POST",
+        signal,
+        body: JSON.stringify({
+          id_zona: activeZone?.id_zona ?? null,
+          scope: activeZone ? "single_zone" : "top_3_zones",
+          prompt,
+          message: prompt,
+          zone_context: activeZone ?? targetZones,
+        }),
+      },
+    );
+
+    const text = (
+      res.reply ??
+      res.summary ??
+      res.brief ??
+      res.content ??
+      res.message ??
+      ""
+    ).trim();
+
+    if (text.length > 20) {
+      return {
+        text,
+        mode: "qvac_live",
+        ...(res.model ? { modelLabel: res.model } : {}),
+      };
+    }
+    return {
+      text: deterministicBrief,
+      mode: "deterministic_fallback",
+    };
+  } catch {
+    return {
+      text: deterministicBrief,
+      mode: "deterministic_fallback",
+    };
+  }
+}
+
 export function QvacZoneBriefCard({
   zones,
   focusedZone,
@@ -38,6 +104,7 @@ export function QvacZoneBriefCard({
   );
   const [modelLabel, setModelLabel] = useState<string>("Qwen3.8-27B-Q4_K_M");
   const [copied, setCopied] = useState<boolean>(false);
+  const briefControllerRef = useRef(createLatestBriefController());
 
   // Sincroniza selector cuando el funcionario hace clic en una tarjeta de ZonePlanView
   useEffect(() => {
@@ -62,62 +129,35 @@ export function QvacZoneBriefCard({
   }, [activeZone, zones]);
 
   const generateBrief = useCallback(async () => {
+    const controller = briefControllerRef.current;
+    const { token, signal } = controller.begin();
     setLoading(true);
     setCopied(false);
 
-    const targetZones = activeZone
-      ? [activeZone]
-      : [...zones]
-          .sort((a, b) => a.orden_intervencion - b.orden_intervencion)
-          .slice(0, 3);
-
-    const prompt = activeZone
-      ? `Redacta un resumen ejecutivo claro, auditable y sin inventar cifras para justificar la intervención en la zona ${activeZone.id_zona} (${activeZone.nombre_zona}), indicando medida recomendada (${activeZone.medida_principal}), población vulnerable crítica agregada y reducción esperada.`
-      : "Redacta un resumen ejecutivo claro, auditable y sin inventar cifras para las Top 3 zonas críticas (#1 a #3), indicando medidas recomendadas, población vulnerable crítica protegida y reducción esperada.";
-
-    try {
-      const res = await apiFetch<GestionAssistantApiResponse>(
-        "/api/gestion/assistant",
-        {
-          method: "POST",
-          body: JSON.stringify({
-            id_zona: activeZone?.id_zona ?? null,
-            scope: activeZone ? "single_zone" : "top_3_zones",
-            prompt,
-            message: prompt,
-            zone_context: activeZone ?? targetZones,
-          }),
-        },
-      );
-
-      const text = (
-        res.reply ??
-        res.summary ??
-        res.brief ??
-        res.content ??
-        res.message ??
-        ""
-      ).trim();
-
-      if (text.length > 20) {
-        setBriefText(text);
-        setMode("qvac_live");
-        if (res.model) setModelLabel(res.model);
-      } else {
-        setBriefText(deterministicBrief);
-        setMode("deterministic_fallback");
-      }
-    } catch {
-      setBriefText(deterministicBrief);
-      setMode("deterministic_fallback");
-    } finally {
-      setLoading(false);
+    const outcome = await resolveQvacZoneBrief({
+      activeZone,
+      zones,
+      deterministicBrief,
+      signal,
+    });
+    if (!controller.isCurrent(token)) {
+      return;
     }
+
+    setBriefText(outcome.text);
+    setMode(outcome.mode);
+    if (outcome.modelLabel) setModelLabel(outcome.modelLabel);
+    setLoading(false);
   }, [activeZone, deterministicBrief, zones]);
 
   useEffect(() => {
     void generateBrief();
   }, [generateBrief]);
+
+  useEffect(() => {
+    const controller = briefControllerRef.current;
+    return () => controller.abort();
+  }, []);
 
   const handleScopeChange = (nextScope: string) => {
     setScope(nextScope);
@@ -227,9 +267,11 @@ export function QvacZoneBriefCard({
           </span>
           <span className="text-slate-400">
             ·{" "}
-            {activeZone.k_anonimato_critico_suprimido
+            {activeZone.k_anonimato_critico_suprimido ||
+            activeZone.personas_vulnerables_critico_antes == null ||
+            activeZone.personas_vulnerables_critico_despues == null
               ? "vuln. suprimida (k < 3)"
-              : `${activeZone.personas_vulnerables_critico_antes ?? 0} vulnerables`}
+              : `${activeZone.personas_vulnerables_critico_antes} → ${activeZone.personas_vulnerables_critico_despues} vuln.`}
           </span>
         </div>
       )}
