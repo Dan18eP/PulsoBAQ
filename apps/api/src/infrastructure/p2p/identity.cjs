@@ -1,0 +1,10 @@
+'use strict'
+const fs = require('node:fs')
+const path = require('node:path')
+const DHT = require('hyperdht')
+const { randomBytes } = require('node:crypto')
+const file = path.join(__dirname, '.state', 'identity.json')
+fs.mkdirSync(path.dirname(file), { recursive: true })
+if (!fs.existsSync(file)) fs.writeFileSync(file, JSON.stringify({ seed: randomBytes(32).toString('hex') }), { mode: 0o600, flag: 'wx' })
+const identity = JSON.parse(fs.readFileSync(file, 'utf8'))
+console.log(JSON.stringify({ publicKey: DHT.keyPair(Buffer.from(identity.seed, 'hex')).publicKey.toString('hex') }))

@@ -1,5 +1,6 @@
 import { desc, eq } from "drizzle-orm";
 import { db } from "../../infrastructure/db/index.js";
+import { createTelegramNotifier, type TelegramNotifier } from "../../infrastructure/messaging/telegramNotify.js";
 import {
   estacionesLluvia,
   hogares,
@@ -48,12 +49,13 @@ export interface DispatchCampaignResult {
   hogares_notificados: number;
   hogares_elegibles: number;
   sms_prueba_aceptados: number;
+  telegram_prueba_aceptados: number;
   hogares_excluidos: number;
   solo_acepta_notificaciones_true: true;
   destinatario_prueba: string;
   mensaje: string;
   estado: "ENVIADO_API" | "SIMULADO_AUDITADO" | "ERROR_ENVIO";
-  provider: "android_gateway" | "twilio" | "simulated" | "telegram_pendiente";
+  provider: "android_gateway" | "twilio" | "simulated" | "telegram";
   provider_message_id: string;
   error?: string;
 }
@@ -160,6 +162,7 @@ export interface AlertsService {
 
 export function createAlertsService(
   adapter: SmsAdapter = smsAdapter,
+  telegram: TelegramNotifier = createTelegramNotifier(),
 ): AlertsService {
   return {
     async getRainThresholdAlerts(): Promise<{ alerts: RainThresholdEvent[] }> {
@@ -264,8 +267,22 @@ export function createAlertsService(
           estado = "SIMULADO_AUDITADO";
         }
       } else if (input.canal === "TELEGRAM") {
-        provider = "telegram_pendiente";
-        estado = "SIMULADO_AUDITADO";
+        destinatarioLog = "Chat Telegram de prueba";
+        if (elegiblesCount > 0) {
+          provider = "telegram";
+          const telegramResult = await telegram.sendTestAlert(
+            `[PulsoBQ · Prueba · ${zona.idZona}] ${input.mensaje.trim()}`,
+          );
+          if (telegramResult.status === "accepted") {
+            estado = "ENVIADO_API";
+            providerMessageId = telegramResult.messageId;
+          } else {
+            estado = "ERROR_ENVIO";
+            errorMsg = telegramResult.status === "not_configured"
+              ? "No hay un chat de prueba autorizado configurado en el servidor."
+              : "No se pudo confirmar el envío por Telegram; consulta la bitácora antes de reintentar.";
+          }
+        }
       }
 
       const [logRow] = await db
@@ -289,7 +306,8 @@ export function createAlertsService(
         hogares_zona_total: totalHogares,
         hogares_notificados: 0,
         hogares_elegibles: elegiblesCount,
-        sms_prueba_aceptados: estado === "ENVIADO_API" ? 1 : 0,
+        sms_prueba_aceptados: estado === "ENVIADO_API" && provider !== "telegram" ? 1 : 0,
+        telegram_prueba_aceptados: estado === "ENVIADO_API" && provider === "telegram" ? 1 : 0,
         hogares_excluidos: excluidosCount,
         solo_acepta_notificaciones_true: true,
         destinatario_prueba: destinatarioLog,

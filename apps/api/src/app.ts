@@ -8,6 +8,7 @@ import { requireRole, type AppVariables } from "./infrastructure/auth/middleware
 import { env } from "./infrastructure/config/env.js";
 import { checkDatabaseConnection } from "./infrastructure/db/index.js";
 import { createAlertsRoutes } from "./interfaces/routes/alerts.js";
+import { createAssistantRoutes } from "./interfaces/routes/assistant.js";
 import { createCampoRoutes } from "./interfaces/routes/campo.js";
 import { createGestionInmueblesRoutes } from "./interfaces/routes/gestion-inmuebles.js";
 import { createGestionPlanRoutes } from "./interfaces/routes/gestion-plan.js";
@@ -58,6 +59,7 @@ export function createApp() {
   app.route("/", createGestionPlanRoutes());
   app.route("/", createCampoRoutes());
   app.route("/", createAlertsRoutes());
+  app.route("/", createAssistantRoutes());
   app.route("/", createPublicRoutes());
 
   // En producción (Railway), sirve el frontend compilado desde apps/web/dist
