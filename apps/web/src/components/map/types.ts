@@ -113,6 +113,7 @@ export interface Map25DFilters {
   idZona?: string;
   tipoAmenaza?: TipoAmenaza;
   soloObras2026SinVisita?: boolean;
+  nivelRiesgo?: string;
 }
 
 export interface InmuebleSimulationOverride {
@@ -127,6 +128,24 @@ export interface MapContextLayer {
   url: string;
   type: "line" | "circle";
   color: string;
+}
+
+export interface SelectedMapFeature {
+  kind: "inmueble" | "evento" | "zona";
+  id: string;
+  zona_id: string;
+  titulo: string;
+  subtitulo?: string;
+  tipo_amenaza: TipoAmenaza;
+  score?: number;
+  amenaza_pct?: number;
+  vuln_fisica_pct?: number;
+  vuln_social_pct?: number;
+  nivel?: RiskLevel;
+  recomendacion?: OfficialMeasure;
+  efecto?: string;
+  detalle?: string;
+  ultima_visita?: string | null;
 }
 
 export interface Map25DProps {
@@ -156,6 +175,11 @@ export interface Map25DProps {
   onSelectZona?: (zona: ZonaAmenazaProperties) => void;
   /** Callback al seleccionar un inmueble 2.5D (solo en 'gestion' y 'campo'). */
   onSelectInmueble?: (inmueble: Inmueble25DProperties) => void;
+  /** Callback unificado con el detalle exacto del feature clicado (inmueble, evento o zona). */
+  onSelectFeature?: (feature: SelectedMapFeature) => void;
   /** Permite aislar únicamente la zona en foco en el mapa (por defecto true en 'consulta'). */
   defaultIsolateZone?: boolean;
+  /** Oculta la barra superior interna del mapa cuando el contenedor usa su propio HUD. */
+  hideTopControls?: boolean;
+  fitManagedTerritory?: boolean;
 }

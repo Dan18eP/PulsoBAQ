@@ -14,7 +14,11 @@ export interface InmueblesListProps {
   selectedId: string | null;
   onSelect: (inmueble: InmueblePriorizadoDto) => void;
   onPageChange: (nextPage: number) => void;
+  onClearFilters?: () => void;
+  onPageSizeChange: (pageSize: number) => void;
 }
+
+const paginationButton = "min-h-9 rounded-lg border border-slate-200 px-2.5 font-semibold hover:bg-slate-50 disabled:opacity-50";
 
 export function InmueblesList({
   items,
@@ -25,227 +29,126 @@ export function InmueblesList({
   selectedId,
   onSelect,
   onPageChange,
+  onPageSizeChange,
+  onClearFilters,
 }: InmueblesListProps) {
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const first = (page - 1) * pageSize + 1;
+  const last = first + items.length - 1;
 
   return (
-    <section
-      aria-label="Lista priorizada de inmuebles"
-      className="flex flex-col rounded-2xl border border-slate-800 bg-slate-900/90 shadow-lg"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-4 py-3">
+    <section aria-labelledby="prioritization-heading" aria-busy={loading} className="w-full overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
         <div>
-          <h2 className="text-sm font-bold text-slate-100">
-            Lista Priorizada de Inmuebles (Ley 1523)
-          </h2>
-          <p className="text-xs text-slate-400">
-            {loading
-              ? "Calculando priorización..."
-              : `Mostrando ${items.length} de ${total} inmuebles ordenados por riesgo y vulnerabilidad`}
+          <h2 id="prioritization-heading" className="text-sm font-bold">Inmuebles priorizados</h2>
+          <p className="mt-0.5 text-xs text-slate-600">
+            Haz clic en cualquier fila para abrir el análisis detallado y la explicación del riesgo.
+          </p>
+          {onClearFilters && (
+            <button type="button" onClick={onClearFilters} className="mt-1 rounded text-xs font-semibold text-slate-800 underline underline-offset-2">
+              Limpiar filtros
+            </button>
+          )}
+          <p role="status" className="mt-0.5 text-xs text-slate-600">
+            {loading ? "Cargando inmuebles…" : items.length > 0
+              ? `Mostrando ${first}–${last} de ${total}`
+              : `Mostrando 0 de ${total}`}
           </p>
         </div>
 
-        <div className="flex items-center gap-1.5 text-xs">
-          <button
-            type="button"
-            disabled={page <= 1 || loading}
-            onClick={() => onPageChange(page - 1)}
-            className="min-h-[36px] rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-slate-200 disabled:cursor-not-allowed disabled:opacity-40 hover:bg-slate-700"
-          >
+        <nav aria-label="Paginación de inmuebles" className="flex flex-wrap items-center gap-2 text-xs">
+          <label className="flex items-center gap-2 text-slate-600">
+            Filas por página
+            <select
+              className="min-h-9 rounded-lg border border-slate-200 bg-white px-2 text-slate-900"
+              value={pageSize}
+              onChange={(event) => onPageSizeChange(Number(event.target.value))}
+            >
+              {[10, 15, 25].map((size) => <option key={size}>{size}</option>)}
+            </select>
+          </label>
+          <button type="button" disabled={page <= 1 || loading} onClick={() => onPageChange(page - 1)} className={paginationButton}>
             Anterior
           </button>
-          <span className="px-2 text-slate-300">
-            Pág. <strong>{page}</strong> / {totalPages}
-          </span>
-          <button
-            type="button"
-            disabled={page >= totalPages || loading}
-            onClick={() => onPageChange(page + 1)}
-            className="min-h-[36px] rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-slate-200 disabled:cursor-not-allowed disabled:opacity-40 hover:bg-slate-700"
-          >
+          <span className="px-1 tabular-nums">Pág. <strong>{page}</strong> / {totalPages}</span>
+          <button type="button" disabled={page >= totalPages || loading} onClick={() => onPageChange(page + 1)} className={paginationButton}>
             Siguiente
           </button>
-        </div>
+        </nav>
       </div>
 
       {items.length === 0 && !loading ? (
-        <div className="p-8 text-center text-sm text-slate-400">
-          Ningún inmueble coincide con los filtros seleccionados.
-        </div>
+        <p className="p-8 text-center text-sm text-slate-600">
+          {total > 0 ? "Vuelve a la página anterior para ver los resultados." : "Ningún inmueble coincide con los filtros seleccionados."}
+        </p>
       ) : (
-        <>
-          {/* Vista Mobile-First: Tarjetas táctiles apilables (< lg) */}
-          <div className="divide-y divide-slate-800 lg:hidden">
-            {items.map((item) => {
-              const isSelected = item.id_inmueble === selectedId;
-              const vulnCount = item.personas_vulnerables;
-
-              return (
-                <button
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[48rem] border-collapse text-left text-xs">
+            <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
+              <tr>
+                <th scope="col" className="px-3 py-2.5">Prioridad</th>
+                <th scope="col" className="px-3 py-2.5">Inmueble</th>
+                <th scope="col" className="px-3 py-2.5">Zona y barrio</th>
+                <th scope="col" className="px-3 py-2.5">Amenaza</th>
+                <th scope="col" className="px-3 py-2.5">Riesgo (0–100)</th>
+                <th scope="col" className="px-3 py-2.5">Población</th>
+                <th scope="col" className="px-3 py-2.5">Medida</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {items.map((item) => (
+                <tr
                   key={item.id_inmueble}
-                  type="button"
                   onClick={() => onSelect(item)}
-                  className={`w-full p-4 text-left transition ${
-                    isSelected
-                      ? "bg-emerald-500/10 ring-1 ring-inset ring-emerald-400/50"
-                      : "hover:bg-slate-800/60"
-                  }`}
+                  className={`cursor-pointer transition focus-within:bg-slate-50 ${item.id_inmueble === selectedId ? "bg-emerald-50" : "hover:bg-slate-50"}`}
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="rounded-md bg-slate-800 px-1.5 py-0.5 font-mono text-xs font-bold text-emerald-300">
-                          #{item.posicion_priorizacion}
-                        </span>
-                        <span className="font-mono text-sm font-semibold text-slate-100">
-                          {item.id_inmueble}
-                        </span>
-                        <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[11px] text-slate-300">
-                          {item.id_zona}
-                        </span>
-                        {item.construccion_nueva_2026 &&
-                          item.sin_visita_tecnica && (
-                            <span className="rounded-full border border-amber-400/50 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
-                              Obra 2026 sin visita
-                            </span>
-                          )}
-                      </div>
-                      <p className="mt-1 text-xs text-slate-300">
-                        {item.barrio} ·{" "}
-                        <span className="text-slate-400">{item.localidad}</span>
-                      </p>
-                    </div>
-
-                    <div className="text-right">
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-bold ${getRiskBadgeClasses(
-                          item.nivel_riesgo,
-                        )}`}
-                      >
-                        {item.puntaje_riesgo}/100 · {item.nivel_riesgo}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
-                    <span>
-                      {formatThreatLabel(item.tipo_amenaza)} ·{" "}
-                      {item.num_personas} pers. ({vulnCount} vuln.)
-                    </span>
-                    <span
-                      className={`rounded-md border px-2 py-0.5 font-semibold ${getMeasureBadgeClasses(
-                        item.medida_recomendada,
-                      )}`}
+                  <td className="px-3 py-2.5 font-semibold tabular-nums">#{item.posicion_priorizacion}</td>
+                  <td className="px-3 py-2.5">
+                    <button
+                      type="button"
+                      aria-haspopup="dialog"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onSelect(item);
+                      }}
+                      className="rounded font-semibold text-slate-900 underline decoration-slate-300 underline-offset-2 hover:decoration-slate-900"
                     >
+                      {item.id_inmueble}
+                    </button>
+                    {item.construccion_nueva_2026 && item.sin_visita_tecnica && (
+                      <span className="mt-1 inline-block rounded bg-amber-50 px-1.5 py-0.5 font-semibold text-amber-900">2026 sin visita</span>
+                    )}
+                  </td>
+                  <td className="px-3 py-2.5">
+                    <span className="mr-1.5 whitespace-nowrap rounded bg-slate-100 px-1.5 py-0.5 font-semibold">{item.id_zona}</span>
+                    {item.barrio}
+                    <div className="mt-0.5 text-slate-600">{item.localidad}</div>
+                  </td>
+                  <td className="px-3 py-2.5">
+                    {formatThreatLabel(item.tipo_amenaza)}
+                  </td>
+                  <td className="px-3 py-2.5">
+                    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 font-semibold ${getRiskBadgeClasses(item.nivel_riesgo)}`}>
+                      <span className="tabular-nums">{item.puntaje_riesgo}</span>
+                      <span className="text-[10px]">{item.nivel_riesgo}</span>
+                    </span>
+                  </td>
+                  <td className="px-3 py-2.5">
+                    {item.num_personas} pers. ({item.num_hogares} hog.)
+                    <div className="text-slate-600">
+                      {item.personas_vulnerables > 0 ? `${item.personas_vulnerables} personas vulnerables` : "Sin grupos priorizados"}
+                    </div>
+                  </td>
+                  <td className="px-3 py-2.5">
+                    <span className={`inline-block rounded-md border px-2 py-0.5 text-[11px] font-semibold ${getMeasureBadgeClasses(item.medida_recomendada)}`}>
                       {item.medida_recomendada}
                     </span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Vista Escritorio: Tabla densa sincronizada (>= lg) */}
-          <div className="hidden overflow-x-auto lg:block">
-            <table className="w-full border-collapse text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-800 bg-slate-950/70 text-[11px] uppercase tracking-wider text-slate-400">
-                  <th className="px-3 py-2.5">#</th>
-                  <th className="px-3 py-2.5">Inmueble</th>
-                  <th className="px-3 py-2.5">Zona / Barrio</th>
-                  <th className="px-3 py-2.5">Amenaza</th>
-                  <th className="px-3 py-2.5">Puntaje (0–100)</th>
-                  <th className="px-3 py-2.5">Población / Vuln.</th>
-                  <th className="px-3 py-2.5">Medida</th>
+                  </td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/80">
-                {items.map((item) => {
-                  const isSelected = item.id_inmueble === selectedId;
-                  const vulnCount = item.personas_vulnerables;
-
-                  return (
-                    <tr
-                      key={item.id_inmueble}
-                      onClick={() => onSelect(item)}
-                      className={`cursor-pointer transition ${
-                        isSelected
-                          ? "bg-emerald-500/15"
-                          : "hover:bg-slate-800/60"
-                      }`}
-                    >
-                      <td className="px-3 py-2.5 font-mono font-bold text-emerald-300">
-                        #{item.posicion_priorizacion}
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <div className="font-mono font-semibold text-slate-100">
-                          {item.id_inmueble}
-                        </div>
-                        <div className="text-[11px] text-slate-400">
-                          {item.tipo_ocupacion} · {item.estado_estructural}
-                        </div>
-                        {item.construccion_nueva_2026 &&
-                          item.sin_visita_tecnica && (
-                            <span className="mt-0.5 inline-block rounded border border-amber-400/40 bg-amber-500/15 px-1.5 py-0.2 text-[10px] font-semibold text-amber-200">
-                              2026 sin visita
-                            </span>
-                          )}
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <div className="font-medium text-slate-200">
-                          <span className="mr-1.5 rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[11px]">
-                            {item.id_zona}
-                          </span>
-                          {item.barrio}
-                        </div>
-                        <div className="text-[11px] text-slate-400">
-                          {item.localidad}
-                        </div>
-                      </td>
-                      <td className="px-3 py-2.5 text-slate-200">
-                        <div>{formatThreatLabel(item.tipo_amenaza)}</div>
-                        <div className="text-[11px] text-slate-400">
-                          Sitio: {item.nivel_amenaza}
-                        </div>
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <span
-                          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-bold ${getRiskBadgeClasses(
-                            item.nivel_riesgo,
-                          )}`}
-                        >
-                          <span>{item.puntaje_riesgo}</span>
-                          <span className="text-[10px] opacity-90">
-                            {item.nivel_riesgo}
-                          </span>
-                        </span>
-                      </td>
-                      <td className="px-3 py-2.5 text-slate-300">
-                        <div>
-                          {item.num_personas} pers. ({item.num_hogares} hog.)
-                        </div>
-                        <div className="text-[11px] text-slate-400">
-                          {vulnCount > 0
-                            ? `${vulnCount} personas vulnerables`
-                            : "Sin grupos priorizados"}
-                        </div>
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <span
-                          className={`inline-block rounded-md border px-2 py-0.5 text-[11px] font-semibold ${getMeasureBadgeClasses(
-                            item.medida_recomendada,
-                          )}`}
-                        >
-                          {item.medida_recomendada}
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   );

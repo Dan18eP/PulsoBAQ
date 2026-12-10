@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Sparkles } from "lucide-react";
+import { useSession } from "../../../lib/auth-client";
+import { extractUserRole } from "../../auth/authHelpers";
 import type { TipoAmenaza } from "../../../components/map/types";
 import { PulsoIcon } from "../../../components/ui/PulsoIcon";
 import { PulsoIconBadge } from "../../../components/ui/PulsoIconBadge";
@@ -7,6 +10,7 @@ import {
   queryBarrioRisk,
   queryPreventionGuide,
   queryZoneHistoricalAlerts,
+  requestCitizenSpeechAudio,
   sanitizeTelegramBotUrl,
   type GuidePhase,
 } from "../assistantApi";
@@ -79,6 +83,10 @@ export function AssistantDrawer({
   onSelectZona,
   onNavigate,
 }: AssistantDrawerProps) {
+  const { data: sessionData } = useSession();
+  const userRole = extractUserRole(sessionData?.user);
+  const assistantLabel =
+    userRole === "gestor_riesgo" ? "Asistente Técnico" : "Asistente Ciudadano";
   const [open, setOpen] = useState(false);
   const [largeText, setLargeText] = useState(true);
   const [showBarrioPicker, setShowBarrioPicker] = useState(false);
@@ -98,6 +106,9 @@ export function AssistantDrawer({
   });
 
   const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioObjectUrlRef = useRef<string | null>(null);
+  const speechAbortRef = useRef<AbortController | null>(null);
   const telegramUrl = useMemo(
     () => sanitizeTelegramBotUrl(import.meta.env.VITE_TELEGRAM_BOT_URL),
     [],
@@ -123,28 +134,63 @@ export function AssistantDrawer({
     };
   }, [open]);
 
-  useEffect(() => {
-    return () => {
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-      }
-    };
-  }, []);
-
   const stopSpeech = () => {
+    speechAbortRef.current?.abort();
+    speechAbortRef.current = null;
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.src = "";
+      audioRef.current = null;
+    }
+    if (audioObjectUrlRef.current) {
+      URL.revokeObjectURL(audioObjectUrlRef.current);
+      audioObjectUrlRef.current = null;
+    }
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
     }
     setSpeaking(false);
   };
 
-  const toggleSpeech = () => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+  useEffect(() => {
+    return () => {
+      stopSpeech();
+    };
+  }, []);
+
+  const toggleSpeech = async () => {
+    if (typeof window === "undefined") return;
     if (speaking) {
       stopSpeech();
       return;
     }
     const text = `${reply.title}. ${reply.lines.join(". ")}. ${reply.disclaimer}`;
+    const controller = new AbortController();
+    speechAbortRef.current = controller;
+    setSpeaking(true);
+
+    const wavBlob = await requestCitizenSpeechAudio(text, controller.signal);
+    if (controller.signal.aborted) return;
+
+    if (wavBlob) {
+      const objectUrl = URL.createObjectURL(wavBlob);
+      audioObjectUrlRef.current = objectUrl;
+      const audio = new Audio(objectUrl);
+      audioRef.current = audio;
+      audio.onended = () => stopSpeech();
+      audio.onerror = () => stopSpeech();
+      try {
+        await audio.play();
+        return;
+      } catch {
+        stopSpeech();
+      }
+    }
+
+    if (!("speechSynthesis" in window)) {
+      setSpeaking(false);
+      return;
+    }
     const utter = new SpeechSynthesisUtterance(text);
     utter.lang = "es-CO";
     utter.rate = 0.92;
@@ -370,11 +416,11 @@ export function AssistantDrawer({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        aria-label="Abrir Asistente Ciudadano"
-        className="no-print fixed bottom-[5.25rem] right-4 z-40 inline-flex min-h-[52px] items-center gap-2.5 rounded-full bg-navy-600 px-4 py-3 text-sm font-bold text-white shadow-xl ring-2 ring-yellow-400 transition hover:bg-navy-500 active:scale-95 lg:bottom-6 lg:right-6"
+        aria-label={`Abrir ${assistantLabel}`}
+        className="no-print fixed bottom-24 right-8 z-40 inline-flex items-center gap-2 rounded-full bg-[#16A34A] px-4 py-2.5 text-xs font-semibold text-white shadow-xl ring-2 ring-white/80 transition-all hover:-translate-y-0.5 hover:bg-[#15803D] active:scale-95"
       >
-        <PulsoIcon name="message" className="h-5 w-5 text-yellow-400" />
-        <span>Asistente Ciudadano</span>
+        <Sparkles className="h-4 w-4 text-white" />
+        <span>{assistantLabel}</span>
       </button>
 
       {open && (
@@ -459,7 +505,7 @@ export function AssistantDrawer({
                     </a>
                   ) : (
                     <span className="rounded-xl border border-green-200 bg-white px-3 py-2 text-[11px] font-semibold text-ink-soft">
-                      Configura <code>VITE_TELEGRAM_BOT_URL</code> en <code>.env</code>
+                      Canal Telegram ciudadano en modo de demostración local
                     </span>
                   )}
                 </div>

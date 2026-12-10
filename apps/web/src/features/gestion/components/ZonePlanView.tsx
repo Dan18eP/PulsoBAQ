@@ -1,8 +1,9 @@
+import { useState } from "react";
 import { formatCopCurrency } from "../planApi";
 import type { ZonePreventionPlan } from "../planTypes";
 import { formatThreatLabel, getMeasureBadgeClasses } from "../types";
 
-export interface ZonePlanViewProps {
+interface ZonePlanViewProps {
   zones: ZonePreventionPlan[];
   selectedZoneId: string | null;
   simulatedActiveZones: Set<string>;
@@ -10,6 +11,8 @@ export interface ZonePlanViewProps {
   onSimulateSingleZone: (idZona: string) => void;
   onFilterInmueblesByZone: (idZona: string) => void;
 }
+
+const actionClass = "min-h-8 rounded-lg border px-2.5 text-xs font-semibold";
 
 export function ZonePlanView({
   zones,
@@ -19,198 +22,105 @@ export function ZonePlanView({
   onSimulateSingleZone,
   onFilterInmueblesByZone,
 }: ZonePlanViewProps) {
+  const [showAllZones, setShowAllZones] = useState(false);
+  const orderedZones = [...zones].sort((a, b) => a.orden_intervencion - b.orden_intervencion);
+  const visibleZones = showAllZones ? orderedZones : orderedZones.slice(0, 6);
+
   return (
-    <section
-      aria-label="Plan de prevención priorizado para las 14 zonas"
-      className="rounded-2xl border border-slate-800 bg-slate-900/90 shadow-lg"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-4 py-3.5">
+    <section aria-labelledby="zone-plan-title" className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 shadow-sm">
+      <header className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
         <div>
-          <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
-            Entregable Oficial #3 · Pregunta #1 del Jurado
-          </span>
-          <h2 className="mt-0.5 text-base font-bold text-slate-100">
-            Plan de Prevención por Zona (#1 a #14): ¿Qué zonas atiendo primero,
-            con qué medida y por qué?
-          </h2>
+          <h2 id="zone-plan-title" className="text-base font-bold">Plan de prevención por zona</h2>
+          <p className="mt-0.5 text-xs text-slate-600">Orden de intervención y medidas recomendadas</p>
         </div>
-        <span className="rounded-full border border-slate-700 bg-slate-800 px-2.5 py-0.5 text-xs text-slate-300">
-          {zones.length} zonas · 7 inundación · 5 deslizamiento · 2 incendio
-        </span>
-      </div>
+        <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold">{zones.length} zonas</span>
+      </header>
 
-      <div className="divide-y divide-slate-800">
-        {zones.map((z) => {
-          const isSelected = z.id_zona === selectedZoneId;
-          const isSimulated = simulatedActiveZones.has(z.id_zona);
-          const cheapeastIsRelocate = z.costo_reubicar_cop < z.costo_mitigar_cop;
-
-          return (
-            <article
-              key={z.id_zona}
-              onClick={() => onSelectZone(z)}
-              className={`cursor-pointer p-4 transition ${
-                isSelected
-                  ? "bg-emerald-500/10 ring-1 ring-inset ring-emerald-400/50"
-                  : "hover:bg-slate-800/50"
-              }`}
-            >
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-lg bg-emerald-500/20 px-2 py-0.5 font-mono text-xs font-extrabold text-emerald-300">
-                      Orden #{z.orden_intervencion}
-                    </span>
-                    <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-xs font-bold text-slate-100">
-                      {z.id_zona}
-                    </span>
-                    <h3 className="text-sm font-bold text-slate-100">
-                      {z.nombre_zona}
-                    </h3>
-                    <span className="rounded-full border border-slate-700 bg-slate-950 px-2 py-0.5 text-[11px] text-slate-300">
-                      {formatThreatLabel(z.tipo_amenaza)}
-                    </span>
-                    {isSimulated && (
-                      <span className="rounded-full border border-emerald-400/50 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-200">
-                        Activa en simulador
-                      </span>
-                    )}
-                  </div>
-
-                  <p className="mt-1 text-xs text-slate-400">
-                    {z.localidad} · Barrios:{" "}
-                    <span className="text-slate-300">
-                      {z.barrios.join(", ")}
-                    </span>{" "}
-                    · Cobertura: <strong>{z.inmuebles_total} inmuebles</strong>{" "}
-                    ({z.personas_total} personas)
-                  </p>
-                </div>
-
-                {/* Medida principal y complementarias */}
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span
-                    className={`rounded-lg border px-2.5 py-1 text-xs font-extrabold ${getMeasureBadgeClasses(
-                      z.medida_principal,
-                    )}`}
-                  >
-                    {z.medida_principal}
+      <div id="gestion-priority-zones" className="divide-y divide-slate-200">
+        {visibleZones.map((zone) => (
+          <article key={zone.id_zona} className={`px-4 py-3 ${zone.id_zona === selectedZoneId ? "bg-emerald-50/70" : ""}`}>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0 flex-1 basis-64">
+                <h3 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-bold">
+                  <span className="tabular-nums text-slate-500">#{zone.orden_intervencion}</span>
+                  {zone.id_zona} · {zone.nombre_zona}
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
+                    {formatThreatLabel(zone.tipo_amenaza)}
                   </span>
-                  {z.medidas_complementarias.map((mc) => (
-                    <span
-                      key={mc}
-                      className="rounded-md border border-slate-700 bg-slate-800/80 px-2 py-0.5 text-[10px] font-medium text-slate-300"
-                    >
-                      +{mc}
-                    </span>
-                  ))}
-                </div>
+                </h3>
+                <p className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-xs tabular-nums text-slate-700">
+                  <strong className="text-red-800">{zone.inmuebles_criticos_antes} críticos</strong>
+                  <strong className="text-orange-800">{zone.inmuebles_altos_antes} altos</strong>
+                  <span>Mitigar {formatCopCurrency(zone.costo_mitigar_cop)}</span>
+                  <span>Reubicar {formatCopCurrency(zone.costo_reubicar_cop)}</span>
+                </p>
               </div>
-
-              {/* Meta de reducción + vulnerables + comparativa COP en rejilla compacta */}
-              <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-2.5 text-xs">
-                  <p className="text-[11px] text-slate-400">
-                    Impacto en Críticos y Vulnerables
-                  </p>
-                  <p className="mt-0.5 font-semibold text-slate-100">
-                    Críticos:{" "}
-                    <span className="text-red-300">
-                      {z.inmuebles_criticos_antes}
-                    </span>{" "}
-                    →{" "}
-                    <span className="text-emerald-300">
-                      {z.inmuebles_criticos_despues}
-                    </span>{" "}
-                    <span className="text-[11px] text-slate-400">
-                      (Altos: {z.inmuebles_altos_antes})
-                    </span>
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-slate-400">
-                    {z.k_anonimato_critico_suprimido
-                      ? "Población vulnerable en crítico: suprimida (k < 3)"
-                      : `Población vulnerable en crítico: ${z.personas_vulnerables_critico_antes ?? 0}`}
-                  </p>
-                </div>
-
-                <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-2.5 text-xs">
-                  <p className="text-[11px] text-slate-400">
-                    Comparativa Mitigar vs. Reubicar
-                  </p>
-                  <p className="mt-0.5 text-slate-200">
-                    Mitigar:{" "}
-                    <strong className="font-mono text-sky-300">
-                      {formatCopCurrency(z.costo_mitigar_cop)}
-                    </strong>
-                  </p>
-                  <p className="text-slate-200">
-                    Reubicar:{" "}
-                    <strong className="font-mono text-rose-300">
-                      {formatCopCurrency(z.costo_reubicar_cop)}
-                    </strong>{" "}
-                    {cheapeastIsRelocate && (
-                      <span className="text-[10px] text-emerald-300">
-                        (más eficiente)
-                      </span>
-                    )}
-                  </p>
-                </div>
-
-                <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-2.5 text-xs">
-                  <p className="text-[11px] text-slate-400">
-                    Control Territorial y Habeas Data
-                  </p>
-                  <p className="mt-0.5 text-slate-200">
-                    Obras 2026 sin visita:{" "}
-                    <strong className="text-amber-300">
-                      {z.obras_2026_sin_visita}
-                    </strong>
-                  </p>
-                  <p className="text-[11px] text-slate-400">
-                    Notificables Ley 1581:{" "}
-                    <strong className="text-emerald-300">
-                      {z.hogares_acepta_notificaciones}
-                    </strong>{" "}
-                    / {z.hogares_total} hogares
-                  </p>
-                </div>
-              </div>
-
-              {/* Justificación explicable ("Por qué") */}
-              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-                <ul className="space-y-0.5 text-xs text-slate-300">
-                  {z.porque_explicable.map((reason, idx) => (
-                    <li key={idx} className="flex items-start gap-1.5">
-                      <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
-                      <span>{reason}</span>
-                    </li>
-                  ))}
-                </ul>
-
-                <div
-                  className="flex flex-wrap gap-1.5"
-                  onClick={(e) => e.stopPropagation()}
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  aria-label={`Simular ${zone.id_zona}`}
+                  onClick={() => {
+                    onSelectZone(zone);
+                    onSimulateSingleZone(zone.id_zona);
+                  }}
+                  className={`${actionClass} border-emerald-200 bg-emerald-50 text-emerald-900 hover:bg-emerald-100`}
                 >
-                  <button
-                    type="button"
-                    onClick={() => onSimulateSingleZone(z.id_zona)}
-                    className="min-h-[34px] rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25"
-                  >
-                    Simular {z.id_zona}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onFilterInmueblesByZone(z.id_zona)}
-                    className="min-h-[34px] rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-slate-700"
-                  >
-                    Ver {z.inmuebles_total} predios
-                  </button>
-                </div>
+                  Simular
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Ver predios de ${zone.id_zona}`}
+                  onClick={() => onFilterInmueblesByZone(zone.id_zona)}
+                  className={`${actionClass} border-slate-200 bg-white text-slate-800 hover:bg-slate-100`}
+                >
+                  Ver predios
+                </button>
               </div>
-            </article>
-          );
-        })}
+            </div>
+
+            <details
+              open={zone.orden_intervencion === 1}
+              className="group mt-1.5 text-xs"
+            >
+              <summary className="w-fit cursor-pointer rounded text-xs font-semibold text-slate-600 hover:text-slate-900">
+                <span className="group-open:hidden">Ver detalle</span>
+                <span className="hidden group-open:inline">Ocultar detalle</span>
+              </summary>
+              <div className="mt-2 space-y-1 border-l-2 border-slate-200 pl-3 text-slate-700">
+                <p className="flex flex-wrap items-center gap-2">
+                  <span className={`rounded-full border px-2 py-0.5 font-semibold ${getMeasureBadgeClasses(zone.medida_principal)}`}>
+                    {zone.medida_principal}
+                  </span>
+                  <span>Críticos tras el plan: <strong>{zone.inmuebles_criticos_despues}</strong></span>
+                  {simulatedActiveZones.has(zone.id_zona) && <span className="text-emerald-800">En simulación</span>}
+                </p>
+                <p>
+                  {zone.k_anonimato_critico_suprimido || zone.personas_vulnerables_critico_antes == null
+                    ? "Dato protegido por privacidad (< 3 personas · Ley 1581)"
+                    : `${zone.personas_vulnerables_critico_antes} personas vulnerables en riesgo crítico`}
+                </p>
+                {zone.porque_explicable[0] && <p>{zone.porque_explicable[0]}</p>}
+                <button type="button" onClick={() => onSelectZone(zone)} className="font-semibold text-slate-700 underline underline-offset-2">
+                  Ver síntesis y costos de la zona
+                </button>
+              </div>
+            </details>
+          </article>
+        ))}
       </div>
+      {orderedZones.length > 6 && (
+        <div className="border-t border-slate-200/80 px-4 py-3">
+          <button
+            type="button"
+            aria-expanded={showAllZones}
+            aria-controls="gestion-priority-zones"
+            onClick={() => setShowAllZones((visible) => !visible)}
+            className={`${actionClass} border-slate-200/80 bg-white text-slate-800 hover:bg-slate-50`}
+          >
+            {showAllZones ? "Mostrar solo las 6 prioritarias" : `Mostrar todas las zonas (${orderedZones.length})`}
+          </button>
+        </div>
+      )}
     </section>
   );
 }

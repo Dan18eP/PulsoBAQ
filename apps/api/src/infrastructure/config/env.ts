@@ -72,6 +72,25 @@ function parseOrigins(raw: string | undefined): string[] {
   return Array.from(new Set([...defaults, ...railwayDomain, ...configured]));
 }
 
+function parseLoopbackUrl(raw: string | undefined, fallback: string): string {
+  const candidate = (raw ?? fallback).trim();
+  if (!candidate) return "";
+  try {
+    const parsed = new URL(candidate);
+    if (
+      parsed.protocol === "http:" &&
+      (parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost" || parsed.hostname === "::1") &&
+      !parsed.username &&
+      !parsed.password
+    ) {
+      return parsed.origin;
+    }
+    return "";
+  } catch {
+    return "";
+  }
+}
+
 export const env = {
   nodeEnv: process.env.NODE_ENV ?? "development",
   port: Number(process.env.PORT ?? 3001),
@@ -90,6 +109,8 @@ export const env = {
     process.env.QVAC_API_URL ?? "https://64.226.114.64/v1/chat/completions",
   qvacApiToken: process.env.QVAC_API_TOKEN ?? "",
   qvacModel: process.env.QVAC_MODEL ?? "Qwen3.8-27B-Q4_K_M",
+  qvacLocalEnabled: process.env.QVAC_LOCAL_ENABLED === "true",
+  qvacLocalUrl: parseLoopbackUrl(process.env.QVAC_LOCAL_URL, "http://127.0.0.1:3010"),
   smsProvider: process.env.SMS_PROVIDER ?? "android_gateway",
   smsTestRecipient: process.env.SMS_TEST_RECIPIENT ?? "",
   smsGatewayUrl: process.env.SMS_GATEWAY_URL ?? "",

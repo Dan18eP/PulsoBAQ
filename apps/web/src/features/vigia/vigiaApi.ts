@@ -7,7 +7,7 @@ export type Threat = keyof typeof threatLabels;
 export type Decision = "approved" | "rejected";
 export type Review = "confirmed" | "dismissed";
 export type DeviceStatus = "active" | "paused" | "revoked";
-export interface Application { id: string; email: string; participation: Participation; status: "pending" | Decision; userId?: string | null; }
+export interface Application { id: string; email: string; participation: Participation; status: "pending" | Decision; enrolled: boolean; }
 export interface Device { id: string; name: string; zoneId: string; status: DeviceStatus | "pending"; lastSeenAt?: string | null; lastDetectionAt?: string | null; }
 export interface Report { id?: string; eventId: string; threatType: Threat; zoneId: string; occurredAt: string; origin: "manual" | "edge"; status: "pending" | Review; description?: string; }
 export interface Dashboard {

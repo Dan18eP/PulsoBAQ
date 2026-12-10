@@ -17,10 +17,6 @@ export function AmbientBackdrop() {
       <div className="absolute bottom-0 left-0 h-24 w-28 border-b-4 border-l-4 border-green-500/20" />
       <div className="absolute right-0 top-[68px] h-24 w-32 border-r-4 border-t-4 border-navy-600/10" />
 
-      {/* Microtexto editorial lateral MIV Barranquilla */}
-      <span className="miv-vertical-caption fixed bottom-24 left-2 hidden text-[10px] font-bold tracking-[0.35em] text-navy-600/40 xl:block">
-        BARRANQUILLA.GOV.CO
-      </span>
     </div>
   );
 }

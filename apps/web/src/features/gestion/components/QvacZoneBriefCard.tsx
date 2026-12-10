@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiFetch } from "../../../lib/api";
-import { formatCopCurrency } from "../planApi";
 import type { ZonePreventionPlan } from "../planTypes";
-import { formatThreatLabel, getMeasureBadgeClasses } from "../types";
+import { getMeasureBadgeClasses } from "../types";
+import { buildDeterministicTop3Brief, buildDeterministicZoneBrief } from "./qvacBriefHelpers";
 
 export interface QvacZoneBriefCardProps {
   zones: ZonePreventionPlan[];
@@ -16,70 +16,12 @@ interface GestionAssistantApiResponse {
   brief?: string;
   content?: string;
   message?: string;
-  model?: string;
+  processing?: "local" | "remote";
   source?: string;
   tool_calls?: Array<{ name?: string }>;
 }
 
 const TOP3_SCOPE = "__TOP_3__";
-
-function buildDeterministicZoneBrief(zone: ZonePreventionPlan): string {
-  const medidasComp =
-    zone.medidas_complementarias.length > 0
-      ? ` (+ ${zone.medidas_complementarias.join(", ")})`
-      : "";
-  const vulnTotal = zone.personas_vulnerables_critico_antes ?? 0;
-  const vulnResumen = zone.k_anonimato_critico_suprimido
-    ? "suprimida por k-anonimato (k < 3)"
-    : `${vulnTotal} vulnerables priorizados`;
-
-  return [
-    `RESUMEN EJECUTIVO — ZONA ${zone.id_zona} (${zone.nombre_zona})`,
-    `• Prioridad territorial: Orden #${zone.orden_intervencion} de 14 (${zone.localidad} · Barrios: ${zone.barrios.join(", ")})`,
-    `• Amenaza dominante: ${formatThreatLabel(zone.tipo_amenaza)}${zone.umbral_lluvia_mm_h != null ? ` (umbral lluvia: ${zone.umbral_lluvia_mm_h} mm/h)` : ""}`,
-    `• Medida oficial Ley 1523: ${zone.medida_principal}${medidasComp}`,
-    `• Cobertura y exposición crítica: ${zone.inmuebles_total} inmuebles (${zone.personas_total} personas). En nivel CRÍTICO: ${zone.inmuebles_criticos_antes} inmuebles (${zone.personas_critico_antes} personas; población vulnerable: ${vulnResumen}).`,
-    `• Meta de reducción esperada: Baja de ${zone.inmuebles_criticos_antes} a ${zone.inmuebles_criticos_despues} inmuebles críticos (−${zone.inmuebles_criticos_mitigados} predios salen de riesgo crítico) y 0 personas vulnerables en condición crítica.`,
-    `• Justificación técnica: ${zone.porque_explicable.join("; ")}.`,
-    `• Acciones operativas y Habeas Data (Ley 1581): ${zone.acciones_concretas[0] ?? "Intervención priorizada"}. Obras 2026 sin visita: ${zone.obras_2026_sin_visita}. Hogares habilitados (acepta_notificaciones=True): ${zone.hogares_acepta_notificaciones}/${zone.hogares_total}.`,
-    `• Viabilidad financiera (costos_referencia.csv): Plan recomendado ${formatCopCurrency(zone.costo_plan_recomendado_cop)} (Mitigar puro: ${formatCopCurrency(zone.costo_mitigar_cop)} vs. Reubicar VIP/VIS: ${formatCopCurrency(zone.costo_reubicar_cop)}).`,
-  ].join("\n");
-}
-
-function buildDeterministicTop3Brief(zones: ZonePreventionPlan[]): string {
-  const top3 = [...zones]
-    .sort((a, b) => a.orden_intervencion - b.orden_intervencion)
-    .slice(0, 3);
-
-  const totalCriticos = top3.reduce(
-    (acc, z) => acc + z.inmuebles_criticos_antes,
-    0,
-  );
-  const totalPersonasCrit = top3.reduce(
-    (acc, z) => acc + z.personas_critico_antes,
-    0,
-  );
-  const totalVuln = top3.reduce(
-    (acc, z) => acc + (z.personas_vulnerables_critico_antes ?? 0),
-    0,
-  );
-  const costoTop3 = top3.reduce(
-    (acc, z) => acc + z.costo_plan_recomendado_cop,
-    0,
-  );
-
-  const lines = [
-    "RESUMEN EJECUTIVO — TOP 3 ZONAS PRIORITARIAS (#1 a #3 · PulsoBQ)",
-    `• Impacto concentrado: Atender las 3 primeras zonas (${top3.map((z) => z.id_zona).join(", ")}) cubre ${totalCriticos} de los 21 inmuebles críticos del territorio (${totalPersonasCrit} personas en crítico; ${totalVuln} personas vulnerables priorizadas).`,
-    ...top3.map(
-      (z) =>
-        `  #${z.orden_intervencion} ${z.id_zona} (${z.nombre_zona} · ${formatThreatLabel(z.tipo_amenaza)}): Medida ${z.medida_principal} — reduce críticos de ${z.inmuebles_criticos_antes} a ${z.inmuebles_criticos_despues} (${z.k_anonimato_critico_suprimido ? "vuln. suprimida k<3" : `${z.personas_vulnerables_critico_antes ?? 0} vulnerables`}) · Plan ${formatCopCurrency(z.costo_plan_recomendado_cop)}.`,
-    ),
-    `• Meta conjunta #1–#3: Reducción del 100 % de los ${totalCriticos} predios críticos intervenidos (${totalCriticos} -> 0) con inversión combinada de ${formatCopCurrency(costoTop3)} y notificación preventiva estricta sobre hogares con acepta_notificaciones = True (Ley 1581).`,
-  ];
-
-  return lines.join("\n");
-}
 
 export function QvacZoneBriefCard({
   zones,
@@ -89,19 +31,14 @@ export function QvacZoneBriefCard({
   const [scope, setScope] = useState<string>(
     focusedZone?.id_zona ?? TOP3_SCOPE,
   );
+  const [processing, setProcessing] = useState<"local" | "remote">("local");
   const [briefText, setBriefText] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(false);
-  const [mode, setMode] = useState<"qvac_live" | "deterministic_fallback">(
-    "deterministic_fallback",
-  );
-  const [modelLabel, setModelLabel] = useState<string>("Qwen3.8-27B-Q4_K_M");
   const [copied, setCopied] = useState<boolean>(false);
 
   // Sincroniza selector cuando el funcionario hace clic en una tarjeta de ZonePlanView
   useEffect(() => {
-    if (focusedZone) {
-      setScope(focusedZone.id_zona);
-    }
+    setScope(focusedZone?.id_zona ?? TOP3_SCOPE);
   }, [focusedZone]);
 
   const activeZone = useMemo(
@@ -159,15 +96,14 @@ export function QvacZoneBriefCard({
 
       if (text.length > 20) {
         setBriefText(text);
-        setMode("qvac_live");
-        if (res.model) setModelLabel(res.model);
+        setProcessing(res.processing ?? "remote");
       } else {
         setBriefText(deterministicBrief);
-        setMode("deterministic_fallback");
+        setProcessing("local");
       }
     } catch {
       setBriefText(deterministicBrief);
-      setMode("deterministic_fallback");
+      setProcessing("local");
     } finally {
       setLoading(false);
     }
@@ -208,43 +144,26 @@ export function QvacZoneBriefCard({
 
   return (
     <section
-      aria-label="Resumen ejecutivo explicable IA con QVAC Fabric"
-      className="rounded-2xl border border-violet-500/30 bg-slate-900/95 p-4 shadow-lg"
+      aria-label="Síntesis ejecutiva para toma de decisiones"
+      className="rounded-2xl border border-slate-200/80 bg-white/95 shadow-sm p-4"
     >
-      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-800 pb-3">
-        <div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="rounded-full border border-violet-400/40 bg-violet-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-violet-200">
-              QVAC Fabric · Resumen Ejecutivo
-            </span>
-            <span
-              className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${
-                mode === "qvac_live"
-                  ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
-                  : "border-slate-700 bg-slate-800 text-slate-300"
-              }`}
-            >
-              {mode === "qvac_live"
-                ? `QVAC Activo (${modelLabel} · tool_calls)`
-                : "Modo determinista verificado (sin alucinaciones)"}
-            </span>
-          </div>
-          <h3 className="mt-1.5 text-sm font-bold text-slate-100">
-            Justificación Lista para Acta Operativa / Sala de Crisis
-          </h3>
-        </div>
+      <div className="space-y-2 border-b border-slate-200 pb-3">
+        <h3 className="text-sm font-bold text-slate-900">Síntesis ejecutiva para toma de decisiones</h3>
+        <span className="inline-flex rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-800">
+          {processing === "local" ? "Procesamiento local · Ley 1581" : "Resumen asistido · Ley 1581"}
+        </span>
       </div>
 
       {/* Selector rápido de alcance: Top 3 Zonas (#1..#3) o cualquiera de las 14 zonas */}
-      <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+      <div className="mt-3 flex flex-wrap items-center gap-2">
         <select
           value={scope}
           onChange={(e) => handleScopeChange(e.target.value)}
-          aria-label="Seleccionar zona para resumen ejecutivo QVAC"
-          className="min-h-[38px] flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3 text-xs text-slate-100 focus:border-violet-400 focus:outline-none"
+          aria-label="Seleccionar zona para la síntesis ejecutiva"
+          className="min-h-[38px] min-w-0 flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3 text-xs text-slate-900 focus-visible:outline-2 focus-visible:outline-green-700"
         >
           <option value={TOP3_SCOPE}>
-            Top 3 Zonas Críticas (#1 ZD-01 · #2 ZI-01 · #3 ZI-02)
+            Tres zonas prioritarias
           </option>
           {zones.map((z) => (
             <option key={z.id_zona} value={z.id_zona}>
@@ -258,9 +177,9 @@ export function QvacZoneBriefCard({
           type="button"
           disabled={loading}
           onClick={() => void generateBrief()}
-          className="min-h-[38px] shrink-0 rounded-xl border border-violet-400/40 bg-violet-500/15 px-3 py-1.5 text-xs font-semibold text-violet-200 hover:bg-violet-500/25 disabled:opacity-50"
+          className="min-h-[38px] shrink-0 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
         >
-          {loading ? "Consultando QVAC..." : "↻ Regenerar"}
+          {loading ? "Generando…" : "Regenerar"}
         </button>
       </div>
 
@@ -273,17 +192,17 @@ export function QvacZoneBriefCard({
           >
             {activeZone.medida_principal}
           </span>
-          <span className="text-slate-300">
+          <span className="text-slate-700">
             Críticos:{" "}
-            <strong className="text-red-300">
+            <strong className="text-red-800">
               {activeZone.inmuebles_criticos_antes}
             </strong>{" "}
             →{" "}
-            <strong className="text-emerald-300">
+            <strong className="text-emerald-800">
               {activeZone.inmuebles_criticos_despues}
             </strong>
           </span>
-          <span className="text-slate-400">
+          <span className="text-slate-600">
             ·{" "}
             {activeZone.k_anonimato_critico_suprimido
               ? "vuln. suprimida (k < 3)"
@@ -293,18 +212,17 @@ export function QvacZoneBriefCard({
       )}
 
       {/* Cuerpo del resumen auditable */}
-      <div className="mt-3 rounded-xl border border-slate-800 bg-slate-950/90 p-3">
-        <pre className="whitespace-pre-wrap font-sans text-xs leading-relaxed text-slate-200">
-          {loading
-            ? "Generando síntesis ejecutiva desde cifras verificadas de Ley 1523..."
-            : briefText || deterministicBrief}
-        </pre>
+      <div className="mt-3 max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-3">
+        {loading ? (
+          <p role="status" className="text-sm text-slate-600">Preparando la síntesis…</p>
+        ) : (
+          <BriefContent text={briefText || deterministicBrief} />
+        )}
       </div>
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[10px] text-slate-400">
-          Cero APIs cloud cerradas · Cifras ancladas a{" "}
-          <code>validation_summary.json</code> y Ley 1581
+        <span className="text-[10px] text-slate-600">
+          Indicadores de población agregados conforme a la Ley 1581
         </span>
 
         <button
@@ -312,13 +230,46 @@ export function QvacZoneBriefCard({
           onClick={() => void handleCopy()}
           className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
             copied
-              ? "bg-emerald-400 text-slate-950"
-              : "bg-violet-400 text-slate-950 hover:bg-violet-300"
+              ? "bg-emerald-50 text-emerald-800"
+              : "bg-slate-900 text-white hover:bg-slate-800"
           }`}
         >
-          {copied ? "✓ Resumen copiado" : "📋 Copiar resumen"}
+          {copied ? "✓ Resumen copiado" : "Copiar resumen"}
         </button>
       </div>
     </section>
+  );
+}
+
+
+function BriefContent({ text }: { text: string }) {
+  const blocks: { type: "heading" | "paragraph" | "list"; lines: string[] }[] = [];
+  for (const source of text.split("\n")) {
+    const line = source.trim();
+    if (!line) continue;
+
+    const bullet = /^(?:[•*+-]\s+|\d+[.)]\s+)/.test(line);
+    const heading = /^#{1,6}\s+/.test(line) || /^RESUMEN EJECUTIVO/.test(line);
+    const clean = line.replace(/^(?:[•*+-]\s+|\d+[.)]\s+|#{1,6}\s+)/, "")
+      .replace(/[*`]/g, "")
+      .replace(/suprimida por k-anonimato \(k < 3\)|dato suprimido por k-anonimato|k<3/g, "dato protegido por privacidad");
+    const previous = blocks.at(-1);
+    if (bullet && previous?.type === "list") {
+      previous.lines.push(clean);
+    } else {
+      blocks.push({ type: bullet ? "list" : heading ? "heading" : "paragraph", lines: [clean] });
+    }
+  }
+
+  return (
+    <div className="space-y-2 text-sm leading-relaxed text-slate-700">
+      {blocks.map(({ type, lines }, index) => {
+        if (type === "list") {
+          return <ul key={index} className="list-disc space-y-1.5 pl-4">{lines.map((line, item) => <li key={item}>{line}</li>)}</ul>;
+        }
+        if (type === "heading") return <h4 key={index} className="font-semibold text-slate-900">{lines[0]}</h4>;
+        return <p key={index}>{lines[0]}</p>;
+      })}
+    </div>
   );
 }

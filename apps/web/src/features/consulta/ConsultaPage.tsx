@@ -1,9 +1,19 @@
+import arroyosUrl from "../../../../../data/open_data/arroyos.geojson?url";
 import { useEffect, useMemo, useState } from "react";
 import {
   Map25D,
+  type Inmueble25DCollection,
+  type MapContextLayer,
+  type Inmueble25DProperties,
+  type SelectedMapFeature,
   type TipoAmenaza,
   type ZonaAmenazaProperties,
 } from "../../components/map";
+import { RiskMapHud, riskMapScopeData, type RiskMapScope } from "../../components/map/RiskMapHud";
+import { useSession } from "../../lib/auth-client";
+import { buildInmuebleMapGeoJson } from "../gestion/inmuebleMapGeoJson";
+import { fetchAllMapInmuebles } from "../gestion/types";
+import { extractUserRole } from "../auth/authHelpers";
 import type { PulsoIconName } from "../../components/ui/PulsoIcon";
 import { PulsoIconBadge } from "../../components/ui/PulsoIconBadge";
 import type { BadgeTone } from "../../components/ui/iconBadgeTokens.ts";
@@ -130,6 +140,20 @@ export function ConsultaPage({
   onSelectZonaId,
   onNavigate,
 }: ConsultaPageProps) {
+  const { data: sessionData } = useSession();
+  const userRole = extractUserRole(sessionData?.user);
+  const isGestorMapFirst = userRole === "gestor_riesgo" && view === "mapa";
+  const hideBannerForGestor =
+    userRole === "gestor_riesgo" && (view === "mapa" || view === "zonas");
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [selectedInmueble, setSelectedInmueble] =
+    useState<Inmueble25DProperties | null>(null);
+  const [selectedFeature, setSelectedFeature] =
+    useState<SelectedMapFeature | null>(null);
+  const [hudMode, setHudMode] = useState<RiskMapScope>("zonas");
+  const [allInmueblesGeoJson, setAllInmueblesGeoJson] =
+    useState<Inmueble25DCollection | null>(null);
+
   const [summary, setSummary] = useState<PublicSummaryResponse>(
     VERIFIED_PUBLIC_SUMMARY,
   );
@@ -139,6 +163,18 @@ export function ConsultaPage({
   const [isLiveApi, setIsLiveApi] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedThreat, setSelectedThreat] = useState<string>("todas");
+
+  useEffect(() => {
+    if (view !== "mapa" || typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const zonaParam = params.get("zona");
+    if (zonaParam) {
+      setSelectedInmueble(null);
+      setSelectedFeature(null);
+      onSelectZonaId(zonaParam);
+      if (isGestorMapFirst) setDrawerOpen(true);
+    }
+  }, [view, isGestorMapFirst, onSelectZonaId]);
 
   useEffect(() => {
     if (initialAlertsResult) {
@@ -200,6 +236,10 @@ export function ConsultaPage({
     };
   }, [summary.zonas]);
 
+  const publicContextLayers = useMemo<readonly MapContextLayer[]>(
+    () => [{ id: "arroyos_miciudad", url: arroyosUrl, type: "line", color: "#0ea5e9" }],
+    [],
+  );
   const mapFilters = useMemo(
     () => ({
       tipoAmenaza:
@@ -210,9 +250,37 @@ export function ConsultaPage({
     [selectedThreat],
   );
 
+  useEffect(() => {
+    if (userRole !== "gestor_riesgo" || view !== "mapa") {
+      setAllInmueblesGeoJson(null);
+      return;
+    }
+    let active = true;
+    fetchAllMapInmuebles()
+      .then(({ items, isFallback }) => {
+        if (active && !isFallback) setAllInmueblesGeoJson(buildInmuebleMapGeoJson(items));
+      })
+      .catch(() => {
+        if (active) setAllInmueblesGeoJson(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [userRole, view]);
+
+  const scopeData = useMemo(() => riskMapScopeData(allInmueblesGeoJson), [allInmueblesGeoJson]);
+  const activeHudGeoJson = useMemo<Inmueble25DCollection>(() => {
+    if (hudMode === "predios" && allInmueblesGeoJson) return allInmueblesGeoJson;
+    if (hudMode === "criticos") return { type: "FeatureCollection", features: scopeData.critical };
+    if (hudMode === "vulnerables") return { type: "FeatureCollection", features: scopeData.vulnerable };
+    return { type: "FeatureCollection", features: [] };
+  }, [hudMode, allInmueblesGeoJson, scopeData]);
+
   const handleMapSelectZona = (zonaProps: ZonaAmenazaProperties) => {
     if (zonaProps.id_zona) {
+      setSelectedInmueble(null);
       onSelectZonaId(zonaProps.id_zona);
+      if (isGestorMapFirst) setDrawerOpen(true);
     }
   };
 
@@ -220,72 +288,151 @@ export function ConsultaPage({
   const activeExplain = buildZoneExplainability(activeZoneDetail);
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5 px-4 py-5 sm:px-6 sm:py-6">
-      {/* Tarjeta institucional Navy (#142334), estilo Centro de Gestión del Riesgo */}
-      <section className="no-print relative overflow-hidden rounded-2xl bg-navy-600 p-5 text-white shadow-sm sm:p-6">
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute bottom-0 right-0 h-3 w-1/3 bg-green-500"
-        />
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute bottom-3 right-0 h-1.5 w-1/6 bg-yellow-400"
-        />
-        <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-4">
-            <PulsoIconBadge
-              icon={VIEW_ICON[view]}
-              tone="yellow"
-              variant="solid"
-              size="lg"
-              className="hidden sm:inline-flex"
-            />
-            <div key={view} className="animate-gentle-enter">
-              <span
-                className="mb-3 flex h-1.5 w-20 overflow-hidden rounded-full"
-                aria-hidden="true"
-              >
-                <span className="flex-1 bg-red-500" />
-                <span className="flex-1 bg-yellow-400" />
-                <span className="flex-1 bg-green-500" />
-              </span>
-              <h1 className="font-display text-2xl font-bold sm:text-3xl">
-                {bannerCopy.title}
-              </h1>
-              <p className="mt-1 max-w-2xl text-xs leading-relaxed text-navy-100 sm:text-sm">
-                {bannerCopy.description}
-              </p>
+    <div
+      className={
+        isGestorMapFirst
+          ? "mx-auto max-w-[1600px] px-4 py-3 sm:px-6"
+          : "mx-auto max-w-7xl space-y-5 px-4 py-5 sm:px-6 sm:py-6"
+      }
+    >
+      {!hideBannerForGestor && (
+        <>
+          {/* Tarjeta institucional Navy (#142334), estilo Centro de Gestión del Riesgo */}
+          <section className="no-print relative overflow-hidden rounded-2xl bg-navy-600 p-5 text-white shadow-sm sm:p-6">
+            <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-4">
+                <div key={view} className="animate-gentle-enter">
+                  <span
+                    className="mb-3 flex h-1.5 w-20 overflow-hidden rounded-full"
+                    aria-hidden="true"
+                  >
+                    <span className="flex-1 bg-red-500" />
+                    <span className="flex-1 bg-yellow-400" />
+                    <span className="flex-1 bg-green-500" />
+                  </span>
+                  <h1 className="font-display text-2xl font-bold sm:text-3xl">
+                    {bannerCopy.title}
+                  </h1>
+                  <p className="mt-1 max-w-2xl text-xs leading-relaxed text-navy-100 sm:text-sm">
+                    {bannerCopy.description}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
+                <img
+                  src="/brand/alcaldia-barranquilla-blanco.png"
+                  alt="Alcaldía de Barranquilla"
+                  className="hidden h-9 w-auto object-contain opacity-95 sm:block"
+                />
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[11px] font-semibold text-yellow-300">
+                  {isLiveApi
+                    ? "Dataset Oficial 14 Zonas · API en vivo"
+                    : "Dataset Oficial 14 Zonas · Verificado"}
+                </span>
+              </div>
             </div>
-          </div>
+          </section>
 
-          <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
-            <img
-              src="/brand/alcaldia-barranquilla-blanco.png"
-              alt="Alcaldía de Barranquilla"
-              className="hidden h-9 w-auto object-contain opacity-95 sm:block"
+          {/* Estado de alertas vigentes (distingue ok vacío vs unavailable) */}
+          <div className="no-print">
+            <ActiveAlertsBanner
+              alertsResult={alertsResult}
+              onSelectZone={(idZona) => {
+                onSelectZonaId(idZona);
+                onNavigate("/consulta");
+              }}
             />
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[11px] font-semibold text-yellow-300">
-              {isLiveApi
-                ? "Dataset Oficial 14 Zonas · API en vivo"
-                : "Dataset Oficial 14 Zonas · Verificado"}
-            </span>
           </div>
-        </div>
-      </section>
+        </>
+      )}
 
-      {/* Estado de alertas vigentes (distingue ok vacío vs unavailable) */}
-      <div className="no-print">
-        <ActiveAlertsBanner
-          alertsResult={alertsResult}
-          onSelectZone={(idZona) => {
-            onSelectZonaId(idZona);
-            onNavigate("/consulta");
-          }}
-        />
-      </div>
+      {/* Vista 1: Map-First para Gestor o Mapa estándar para Ciudadano */}
+      {view === "mapa" && isGestorMapFirst && (
+        <section
+          id="seccion-mapa"
+          className="no-print relative h-[calc(100vh-115px)] min-h-[640px] w-full overflow-hidden rounded-2xl border-2 border-slate-300 bg-slate-100 shadow-xl ring-1 ring-slate-900/10"
+        >
+          <div className="absolute left-4 top-4 z-20 max-w-[calc(100%-5rem)] rounded-2xl border border-slate-200 bg-white/95 p-2 shadow-lg">
+            <RiskMapHud
+              scope={hudMode}
+              onChange={(scope) => {
+                setHudMode(scope);
+                setSelectedInmueble(null);
+                setSelectedFeature(null);
+                onSelectZonaId(null);
+                setDrawerOpen(false);
+              }}
+              zones={summary.totales.zonas}
+              properties={allInmueblesGeoJson?.features.length ?? 0}
+              critical={scopeData.critical.length}
+              vulnerable={scopeData.vulnerablePeople}
+              criticalPeople={scopeData.criticalPeople}
+              loaded={allInmueblesGeoJson !== null}
+            />
+          </div>
 
-      {/* Vista 1: Mapa 2.5D/2D + 4 KPIs + Panel Explicabilidad Ley 1523 */}
-      {view === "mapa" && (
+          <Map25D
+            mode="gestion"
+            zonasGeoJson={enrichedZonasGeoJson}
+            inmueblesGeoJson={activeHudGeoJson}
+            filters={mapFilters}
+            selectedZonaId={selectedZonaId}
+            contextLayers={publicContextLayers}
+            defaultIsolateZone={false}
+            hideTopControls={isGestorMapFirst}
+            fitManagedTerritory
+            onSelectZona={handleMapSelectZona}
+            onSelectFeature={(feat) => {
+              setSelectedFeature(feat);
+              if (feat.kind !== "inmueble") {
+                setSelectedInmueble(null);
+              }
+              if (feat.zona_id) {
+                onSelectZonaId(feat.zona_id);
+              }
+              setDrawerOpen(true);
+            }}
+            onSelectInmueble={(inm) => {
+              setSelectedInmueble(inm);
+              if (inm.id_zona) {
+                onSelectZonaId(inm.id_zona);
+              }
+              setDrawerOpen(true);
+            }}
+            height="100%"
+          />
+
+          {/* Drawer Lateral Flotante de Explicabilidad Ley 1523 */}
+          <aside
+            aria-label="Explicabilidad Ley 1523"
+            className={`absolute bottom-4 right-4 top-4 z-20 w-[380px] max-w-[calc(100%-2rem)] overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl transition-transform duration-300 ease-out ${
+              drawerOpen
+                ? "translate-x-0"
+                : "pointer-events-none translate-x-[calc(100%+2rem)]"
+            }`}
+          >
+            <ZoneExplainabilityPanel
+              zone={activeZoneDetail}
+              selectedInmueble={selectedInmueble}
+              selectedFeature={selectedFeature}
+              isExplicitSelection={selectedZonaId !== null}
+              onResetSelection={() => {
+                setSelectedInmueble(null);
+                setSelectedFeature(null);
+                onSelectZonaId(null);
+              }}
+              onCloseDrawer={() => setDrawerOpen(false)}
+              onOpenFicha={(code) =>
+                onNavigate(`/ficha?ficha=${encodeURIComponent(code)}`)
+              }
+              onPrintReport={() => window.print()}
+            />
+          </aside>
+        </section>
+      )}
+
+      {view === "mapa" && !isGestorMapFirst && (
         <div key="mapa" className="no-print animate-gentle-enter space-y-5">
           <section className="stagger grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <KpiCard
@@ -339,6 +486,7 @@ export function ConsultaPage({
               <Map25D
                 mode="consulta"
                 zonasGeoJson={enrichedZonasGeoJson}
+                contextLayers={publicContextLayers}
                 filters={mapFilters}
                 selectedZonaId={selectedZonaId ?? activeZoneDetail.id_zona}
                 defaultIsolateZone
@@ -401,19 +549,23 @@ export function ConsultaPage({
         </p>
       </article>
 
-      {/* Vista 2: Zonas y Barrios Monitoreados */}
+      {/* Vista 2: Dashboard Analítico de Zonas y Barrios */}
       {view === "zonas" && (
         <div className="no-print">
           <ZoneAggregateCards
             zones={filteredZones}
+            allZones={summary.zonas}
             searchQuery={searchQuery}
             selectedThreat={selectedThreat}
-            selectedZonaId={selectedZonaId}
-            onChangeSearch={setSearchQuery}
-            onChangeThreat={setSelectedThreat}
-            onSelectZona={(id) => {
+            onSearchChange={setSearchQuery}
+            onThreatChange={setSelectedThreat}
+            onSelectInMap={(id) => {
+              setHudMode("zonas");
+              setSelectedInmueble(null);
+              setSelectedFeature(null);
               onSelectZonaId(id);
-              onNavigate("/consulta");
+              setDrawerOpen(true);
+              onNavigate(`/consulta?zona=${encodeURIComponent(id)}`);
             }}
           />
         </div>
@@ -433,15 +585,17 @@ export function ConsultaPage({
         </div>
       )}
 
-      <AssistantDrawer
-        zones={summary.zonas}
-        selectedZonaId={activeZoneDetail.id_zona}
-        onSelectZona={(idZona) => {
-          onSelectZonaId(idZona);
-          onNavigate("/consulta");
-        }}
-        onNavigate={onNavigate}
-      />
+      {!(isGestorMapFirst && drawerOpen) && (
+        <AssistantDrawer
+          zones={summary.zonas}
+          selectedZonaId={activeZoneDetail.id_zona}
+          onSelectZona={(idZona) => {
+            onSelectZonaId(idZona);
+            onNavigate("/consulta");
+          }}
+          onNavigate={onNavigate}
+        />
+      )}
     </div>
   );
 }

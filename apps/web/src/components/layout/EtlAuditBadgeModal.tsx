@@ -65,7 +65,7 @@ export function EtlAuditBadgeModal({ open, onClose }: EtlAuditBadgeModalProps) {
                 id="public-etl-audit-title"
                 className="mt-1 font-display text-lg font-bold text-navy-600"
               >
-                Integridad de Datos Públicos (HU-02)
+                Integridad de Datos Públicos
               </h2>
             </div>
           </div>
