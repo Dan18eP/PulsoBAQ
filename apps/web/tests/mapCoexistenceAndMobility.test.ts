@@ -155,18 +155,21 @@ test("refreshNotificationDeliveryStatus consulta POST /api/gestion/alerts/:id/re
   }
 });
 
-test("computeF4MapCameraForZoom mantiene 2D plano lejos y activa 2.5D al acercarse", () => {
+test("computeF4MapCameraForZoom mantiene 2D plano lejos y ladea progresivamente hasta 58° en 2.5D", () => {
   const far = computeF4MapCameraForZoom(12.6);
   assert.equal(far.is3DActive, false);
   assert.equal(far.pitch, 0);
+  assert.equal(far.bearing, 0);
 
   const mid = computeF4MapCameraForZoom((F4_TRANSITION_START_ZOOM + F4_FULL_3D_ZOOM) / 2);
   assert.equal(mid.is3DActive, true);
-  assert.ok(mid.pitch > 0 && mid.pitch < 50);
+  assert.ok(mid.pitch >= 24 && mid.pitch < 58);
+  assert.ok(mid.bearing < 0);
 
   const close = computeF4MapCameraForZoom(16.5);
   assert.equal(close.is3DActive, true);
-  assert.equal(close.pitch, 50);
+  assert.equal(close.pitch, 58);
+  assert.equal(close.bearing, -18);
 });
 
 test("buildUrbanCommonsGeoJson genera zonas comunes y prados verdes en cada zona monitoreada", () => {

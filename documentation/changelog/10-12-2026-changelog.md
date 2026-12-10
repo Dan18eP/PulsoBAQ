@@ -21,3 +21,6 @@
 [Jueves]-[10/12/2026]-[10:52] - [Codex] : Revisión del PR #76. Verificación de entrega por SMS, bitácora deduplicada y conservación de las entradas de integración frontend, mapa y QVAC.
 
 [Jueves]-[10/12/2026]-[13:11] - [Codex] : Pulsi en rama independiente codex/pulsi-mascot: GIF del ala al abrir el chat, bienvenida tras login correcto, reproducción breve seguida de póster, movimiento reducido y cierre automático/manual. 49 pruebas frontend aprobadas; tipos/build y recorrido Chrome con APIs simuladas aprobados. Registro: documentation/done/frontend/frontend-pulsi-saludos-01.md. Entrega mediante PR en borrador abierto a develop.
+[Jueves]-[10/12/2026]-[11:42] - [xclipsy] : Auras gaussianas WebGL (`heatmap`) sin esferas sólidas, coloreado directo con gradiente continuo sobre viviendas reales de OpenStreetMap (`realBuildingHazardMapper.ts`, desenrollando `MultiPolygon` por edificio), jerarquía no saturante de arroyos con sus 83 nombres reales y ladeo continuo 2.5D hasta `58°` en modo `Auto` (`feat/web-map-ux-coexistence`, `44/44` tests + `typecheck` + `vite build` + Vision QA en navegador).
+
+[Jueves]-[10/12/2026]-[13:32] - [Codex] : Revisión PR #80: elimina profundidad de agua y porcentajes físicos sin medición; leyenda/popup rotulados como simulación ilustrativa sobre edificios OSM y zonas sintéticas. Pruebas web 52 PASS y build exit 0.

@@ -33,16 +33,20 @@ interface MapLegendProps {
 
 const DISASTER_LEGEND = [
   {
-    label: "Anegamiento (sin alcantarillado)",
-    gradient: "linear-gradient(90deg, #bae6fd, #0ea5e9, #0369a1)",
+    label: "Inundación (Leve → Crítico)",
+    gradient: "linear-gradient(90deg, #bfdbfe, #3b82f6, #1e3a8a)",
   },
   {
-    label: "Incendio (foco térmico)",
-    gradient: "linear-gradient(90deg, #fde047, #f97316, #b91c1c)",
+    label: "Incendio (Leve → Crítico)",
+    gradient: "linear-gradient(90deg, #fecaca, #ef4444, #991b1b)",
   },
   {
-    label: "Deslizamiento (socavón y grietas)",
-    gradient: "linear-gradient(90deg, #d97706, #9a3412, #1c1917)",
+    label: "Deslizamiento (Leve → Crítico)",
+    gradient: "linear-gradient(90deg, #fde68a, #fb923c, #9a3412)",
+  },
+  {
+    label: "Arroyo activo",
+    gradient: "linear-gradient(90deg, #38bdf8, #0284c7)",
   },
 ] as const;
 
@@ -276,7 +280,7 @@ export function MapLegend({
       {/* Leyenda pill inferior centrada: gradiente directo sobre viviendas */}
       <div className="pointer-events-auto absolute bottom-3 left-1/2 z-10 flex max-w-[94%] -translate-x-1/2 flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-full border border-navy-100 bg-white/95 px-4 py-1.5 text-[11px] font-medium text-navy-600 shadow-md backdrop-blur-md">
         <span className="font-semibold text-navy-600">
-          {mode === "consulta" ? "Afectación en Viviendas:" : "Simulación 2.5D:"}
+          {mode === "consulta" ? "Simulación ilustrativa sobre edificios:" : "Simulación 2.5D:"}
         </span>
         {DISASTER_LEGEND.map((item) => (
           <span key={item.label} className="inline-flex items-center gap-1.5 whitespace-nowrap">
