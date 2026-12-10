@@ -12,6 +12,11 @@ import {
   VERIFIED_PUBLIC_SUMMARY,
 } from "./verifiedPublicData.ts";
 
+export type PublicAlertsFetchResult = {
+  alerts: PublicOpenRainAlert[];
+  status: "ok" | "unavailable";
+};
+
 export async function fetchPublicSummary(): Promise<{
   summary: PublicSummaryResponse;
   isLiveApi: boolean;
@@ -27,17 +32,17 @@ export async function fetchPublicSummary(): Promise<{
   }
 }
 
-export async function fetchActivePublicAlerts(): Promise<PublicOpenRainAlert[] | null> {
+export async function fetchActivePublicAlerts(): Promise<PublicAlertsFetchResult> {
   try {
     const data = await apiFetch<{ alertas_activas?: PublicOpenRainAlert[] }>(
       "/api/public/alerts",
     );
     if (data && Array.isArray(data.alertas_activas) && !hasForbiddenPiiKeys(data)) {
-      return data.alertas_activas;
+      return { alerts: data.alertas_activas, status: "ok" };
     }
-    return null;
+    return { alerts: [], status: "unavailable" };
   } catch {
-    return null;
+    return { alerts: [], status: "unavailable" };
   }
 }
 

@@ -1,16 +1,33 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AppShell } from "./components/layout/AppShell";
-import type { ConsultaSectionId } from "./components/layout/BottomNav";
 import { useNavigation } from "./components/layout/navigation";
 import { LoginPage } from "./features/auth/LoginPage";
 import { RoleGuard } from "./features/auth/RoleGuard";
 import { ConsultaPage } from "./features/consulta/ConsultaPage";
+import {
+  fetchActivePublicAlerts,
+  type PublicAlertsFetchResult,
+} from "./features/consulta/consultaApi";
 import { GestionPage } from "./features/gestion/GestionPage";
 import { CampoPage } from "./features/campo/CampoPage";
 
 export default function App() {
-  const { pathname, search, navigate } = useNavigation();
-  const [activeSection, setActiveSection] = useState<ConsultaSectionId>("mapa");
+  const { pathname, search, isPublicPortal, navigate } = useNavigation();
+  const [focusedZonaId, setFocusedZonaId] = useState<string | null>(null);
+  const [alertsResult, setAlertsResult] = useState<PublicAlertsFetchResult>({
+    alerts: [],
+    status: "ok",
+  });
+
+  useEffect(() => {
+    let active = true;
+    fetchActivePublicAlerts().then((res) => {
+      if (active) setAlertsResult(res);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const fichaFromQuery = useMemo(() => {
     if (!search) return "";
@@ -18,15 +35,42 @@ export default function App() {
     return params.get("ficha") ?? "";
   }, [search]);
 
+  const activePublicView = useMemo(() => {
+    if (fichaFromQuery && (pathname === "/" || pathname === "/consulta")) {
+      return "ficha" as const;
+    }
+    if (pathname === "/zonas") return "zonas" as const;
+    if (pathname === "/guia") return "guia" as const;
+    if (pathname === "/ficha") return "ficha" as const;
+    return "mapa" as const;
+  }, [pathname, fichaFromQuery]);
+
+  const handleClickAlertsBell = () => {
+    if (!isPublicPortal) {
+      navigate("/consulta");
+      return;
+    }
+    const el = document.getElementById("seccion-alertas");
+    el?.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
+
   return (
     <AppShell
       pathname={pathname}
-      activeSection={activeSection}
       onNavigate={navigate}
-      onSelectSection={setActiveSection}
+      activeAlertsCount={alertsResult.alerts.length}
+      alertsStatus={alertsResult.status}
+      onClickAlertsBell={handleClickAlertsBell}
     >
-      {(pathname === "/" || pathname === "/consulta") && (
-        <ConsultaPage initialFichaCode={fichaFromQuery} />
+      {isPublicPortal && (
+        <ConsultaPage
+          view={activePublicView}
+          initialFichaCode={fichaFromQuery}
+          selectedZonaId={focusedZonaId}
+          initialAlertsResult={alertsResult}
+          onSelectZonaId={setFocusedZonaId}
+          onNavigate={navigate}
+        />
       )}
 
       {pathname === "/login" && <LoginPage onNavigate={navigate} />}

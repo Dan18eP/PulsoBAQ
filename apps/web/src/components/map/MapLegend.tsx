@@ -1,112 +1,133 @@
-import { useState } from "react";
-import { RISK_LABELS } from "./styles";
-import type { Map25DBaseStyle, Map25DMode, RiskLevel } from "./types";
+import type { Map25DBaseStyle, Map25DMode } from "./types";
 
 interface MapLegendProps {
   mode: Map25DMode;
   baseStyle: Map25DBaseStyle;
   onChangeBaseStyle: (style: Map25DBaseStyle) => void;
+  showVegetation: boolean;
+  onToggleVegetation: () => void;
+  isolateSingleZone: boolean;
+  onToggleIsolateZone: () => void;
+  focusedZonaId: string | null;
+  layersMenuOpen: boolean;
   isOfflineFallback?: boolean;
 }
 
-const RISK_ORDER: RiskLevel[] = ["CRITICO", "ALTO", "MODERADO", "BAJO"];
+const LEGEND_PILLS = [
+  { label: "Alto (Rojo)", color: "#ef4444" },
+  { label: "Medio (Naranja)", color: "#f97316" },
+  { label: "Bajo (Amarillo)", color: "#eab308" },
+] as const;
 
 export function MapLegend({
   mode,
   baseStyle,
   onChangeBaseStyle,
+  showVegetation,
+  onToggleVegetation,
+  isolateSingleZone,
+  onToggleIsolateZone,
+  focusedZonaId,
+  layersMenuOpen,
   isOfflineFallback = false,
 }: MapLegendProps) {
-  const [collapsed, setCollapsed] = useState(false);
-
   return (
-    <div className="pointer-events-auto absolute bottom-3 left-3 z-10 max-w-[260px] rounded-xl border border-slate-700/80 bg-slate-900/90 text-xs text-slate-100 shadow-lg backdrop-blur-md">
-      <div className="flex items-center justify-between gap-2 px-3 py-2">
-        <div className="flex items-center gap-2">
-          <span className="h-2 w-2 rounded-full bg-emerald-400" />
-          <span className="font-semibold tracking-tight">
-            {mode === "consulta"
-              ? "Riesgo Zonal (Ley 1581)"
-              : mode === "campo"
-                ? "Terreno 2.5D · Vigía"
-                : "Gemelo Digital 2.5D"}
-          </span>
-        </div>
-        <button
-          type="button"
-          onClick={() => setCollapsed((prev) => !prev)}
-          aria-label={collapsed ? "Expandir leyenda" : "Contraer leyenda"}
-          className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-slate-300 transition hover:bg-slate-800 hover:text-white sm:min-h-[28px] sm:min-w-[28px]"
-        >
-          {collapsed ? "+" : "−"}
-        </button>
-      </div>
+    <>
+      {/* Drawer compacto de capas al pulsar el botón Layers en la columna derecha */}
+      {layersMenuOpen && (
+        <div className="animate-gentle-enter pointer-events-auto absolute right-14 top-3 z-20 w-56 rounded-2xl border border-navy-100 bg-white/95 p-3 text-xs text-navy-600 shadow-xl backdrop-blur-md">
+          <p className="font-display text-xs font-bold text-navy-600">
+            Capas y Escena Urbana
+          </p>
 
-      {!collapsed && (
-        <div className="space-y-2.5 border-t border-slate-800 px-3 py-2.5">
-          <div className="grid grid-cols-2 gap-1.5">
-            {RISK_ORDER.map((level) => {
-              const item = RISK_LABELS[level];
-              return (
-                <div key={level} className="flex items-center gap-1.5">
-                  <span
-                    className="h-2.5 w-2.5 shrink-0 rounded-sm"
-                    style={{ backgroundColor: item.color }}
-                  />
-                  <span className="truncate text-[11px] text-slate-200">
-                    {item.label}{" "}
-                    <span className="text-slate-400">({item.range})</span>
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="flex items-center justify-between border-t border-slate-800 pt-2 text-[11px] text-slate-300">
-            <span className="flex items-center gap-1.5">
-              <span className="inline-block h-0.5 w-3.5 bg-sky-400" />
-              Cauce / Arroyo
-            </span>
-            {mode === "campo" && (
-              <span className="flex items-center gap-1 text-amber-300">
-                <span className="h-2 w-2 rounded-full border border-amber-300 bg-amber-400/30" />
-                Obra 2026
-              </span>
-            )}
-          </div>
-
-          <div className="flex gap-1 border-t border-slate-800 pt-2">
+          <div className="mt-2 flex gap-1">
             <button
               type="button"
               onClick={() => onChangeBaseStyle("liberty")}
-              className={`min-h-[44px] flex-1 rounded-lg px-2 py-1 text-[11px] font-medium transition sm:min-h-[30px] ${
+              className={`min-h-[32px] flex-1 rounded-xl px-2 text-[11px] font-semibold transition ${
                 baseStyle === "liberty"
-                  ? "bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/50"
-                  : "bg-slate-800/80 text-slate-300 hover:bg-slate-800"
+                  ? "bg-navy-600 text-white"
+                  : "bg-navy-50 text-ink-soft hover:bg-navy-100"
               }`}
             >
-              Vectorial 2.5D
+              Vectorial
             </button>
             <button
               type="button"
               onClick={() => onChangeBaseStyle("satellite")}
-              className={`min-h-[44px] flex-1 rounded-lg px-2 py-1 text-[11px] font-medium transition sm:min-h-[30px] ${
+              className={`min-h-[32px] flex-1 rounded-xl px-2 text-[11px] font-semibold transition ${
                 baseStyle === "satellite"
-                  ? "bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/50"
-                  : "bg-slate-800/80 text-slate-300 hover:bg-slate-800"
+                  ? "bg-navy-600 text-white"
+                  : "bg-navy-50 text-ink-soft hover:bg-navy-100"
               }`}
             >
-              Satelital Esri
+              Satelital
+            </button>
+          </div>
+
+          <div className="mt-2 space-y-1.5 border-t border-navy-100 pt-2">
+            <button
+              type="button"
+              onClick={onToggleVegetation}
+              className="flex w-full items-center justify-between rounded-xl px-2 py-1.5 text-[11px] font-semibold transition hover:bg-navy-50"
+            >
+              <span>Parques y árboles 2.5D</span>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] ${
+                  showVegetation
+                    ? "bg-green-100 text-green-700"
+                    : "bg-navy-50 text-ink-muted"
+                }`}
+              >
+                {showVegetation ? "Sí" : "No"}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onToggleIsolateZone}
+              className="flex w-full items-center justify-between rounded-xl px-2 py-1.5 text-[11px] font-semibold transition hover:bg-navy-50"
+            >
+              <span>Solo zona visible</span>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] ${
+                  isolateSingleZone
+                    ? "bg-navy-600 text-yellow-400"
+                    : "bg-navy-50 text-ink-muted"
+                }`}
+              >
+                {isolateSingleZone ? focusedZonaId ?? "Foco" : "Todas"}
+              </span>
             </button>
           </div>
 
           {isOfflineFallback && (
-            <p className="rounded bg-amber-500/10 px-2 py-1 text-[10px] text-amber-300">
-              Modo offline activo (capas locales)
+            <p className="mt-2 rounded-lg bg-yellow-50 px-2 py-1 text-[10px] font-medium text-yellow-700">
+              Modo offline activo
             </p>
           )}
         </div>
       )}
-    </div>
+
+      {/* Leyenda pill centrada inferior (idéntica al mockup Centro de Gestión del Riesgo) */}
+      <div className="pointer-events-auto absolute bottom-3 left-1/2 z-10 flex max-w-[92%] -translate-x-1/2 flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-full border border-navy-100 bg-white/95 px-4 py-1.5 text-[11px] font-medium text-navy-600 shadow-md backdrop-blur-md">
+        <span className="font-semibold text-navy-600">
+          {mode === "consulta" ? "Riesgo Zonal (Ley 1581):" : "Riesgo (Ley 1523):"}
+        </span>
+        {LEGEND_PILLS.map((item) => (
+          <span key={item.label} className="inline-flex items-center gap-1.5 whitespace-nowrap">
+            <span
+              className="h-2.5 w-2.5 shrink-0 rounded-full"
+              style={{ backgroundColor: item.color }}
+            />
+            <span>{item.label}</span>
+          </span>
+        ))}
+        <span className="hidden items-center gap-1.5 whitespace-nowrap sm:inline-flex">
+          <span className="h-0.5 w-3.5 rounded-full bg-red-500" />
+          <span>Línea crítica</span>
+        </span>
+      </div>
+    </>
   );
 }
