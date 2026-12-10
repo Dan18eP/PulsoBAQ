@@ -127,9 +127,9 @@ export function ZonePlanView({
                     </span>
                   </p>
                   <p className="mt-0.5 text-[11px] text-slate-400">
-                    En crítico: {z.menores_5_critico_antes} &lt;5a ·{" "}
-                    {z.adultos_mayores_critico_antes} 60+ ·{" "}
-                    {z.discapacidad_critico_antes} disc.
+                    {z.k_anonimato_critico_suprimido
+                      ? "Población vulnerable en crítico: suprimida (k < 3)"
+                      : `Población vulnerable en crítico: ${z.personas_vulnerables_critico_antes ?? 0}`}
                   </p>
                 </div>
 

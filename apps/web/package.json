@@ -12,6 +12,7 @@
   "dependencies": {
     "@material/web": "^2.5.0",
     "better-auth": "^1.2.12",
+    "lucide-react": "^1.89.0",
     "maplibre-gl": "^6.21.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
