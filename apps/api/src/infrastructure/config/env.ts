@@ -100,6 +100,7 @@ export const env = {
     Number(process.env.SMS_GATEWAY_TIMEOUT_MS) > 0
       ? Number(process.env.SMS_GATEWAY_TIMEOUT_MS)
       : 10000,
+  smsGatewayWebhookSecret: process.env.SMS_GATEWAY_WEBHOOK_SECRET ?? "",
   twilioAccountSid: process.env.TWILIO_ACCOUNT_SID ?? "",
   twilioAuthToken: process.env.TWILIO_AUTH_TOKEN ?? "",
   twilioFromNumber: process.env.TWILIO_FROM_NUMBER ?? "",
