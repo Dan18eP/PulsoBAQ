@@ -56,17 +56,25 @@ export function citizenIntent(text: string) {
   if (guide && /que (hago|hacer)|guia|ayud/.test(normalized)) {
     return { kind: "guia" as const, amenaza: guide };
   }
-  if (/\bbarrio\b|\briesgo\b/.test(normalized)) {
-    const barrio =
+  if (/\bbarrio\b|\briesgo\b|\bcomo esta\b/.test(normalized)) {
+    if (
       /^mi barrio (esta|es|tiene)|^mi barrio[?!.]*$/.test(
         normalized.replace(/^¿/, ""),
       )
-        ? undefined
-        : parseBarrioName(
-            value.match(
-              /\bbarrio\s+(?:se llama\s+)?([\p{L}\d][\p{L}\d\s'-]{0,79})[?.!]*$/iu,
-            )?.[1] ?? "",
-          );
+    ) {
+      return { kind: "barrio" as const, barrio: undefined };
+    }
+    const candidateRaw =
+      value.match(/\bbarrio\s+(?:se llama\s+)?([\p{L}\d][\p{L}\d\s'-]{0,79})[?.!]*$/iu)?.[1] ??
+      value.match(/\briesgo\s+(?:tiene|de|en|del|hay\s+en)\s+(?:el\s+barrio\s+)?([\p{L}\d][\p{L}\d\s'-]{0,79})[?.!]*$/iu)?.[1] ??
+      value.match(/\bc[oó]mo\s+est[aá]\s+(?:el\s+barrio\s+)?([\p{L}\d][\p{L}\d\s'-]{0,79})[?.!]*$/iu)?.[1] ??
+      "";
+    const cleaned = candidateRaw.replace(/[?.!,;:]+$/g, "").trim();
+    const cleanedNorm = normalizeForLexical(cleaned);
+    const rejected = /^(mi barrio|mi casa|mi hogar|mi vivienda|mi zona|la zona|este barrio|barrio|riesgo)$/.test(
+      cleanedNorm,
+    );
+    const barrio = rejected ? undefined : parseBarrioName(cleaned);
     return { kind: "barrio" as const, barrio };
   }
   return { kind: "ayuda" as const };
@@ -147,6 +155,7 @@ export interface VoiceQueryResult {
   transcript: string | null;
   text: string;
   audioWav: Buffer | null;
+  audioMimeType?: string;
   source: "qvac" | "local";
 }
 
@@ -158,6 +167,7 @@ export interface CitizenChatEngine {
   handleVoiceQuery(
     audioBytes: Uint8Array,
     mimeType?: string,
+    opts?: { outputFormat?: "wav" | "ogg" },
   ): Promise<VoiceQueryResult>;
 }
 
@@ -273,6 +283,7 @@ export function createCitizenChatEngine(deps: CitizenChatEngineDeps = {}) {
   async function handleVoiceQuery(
     audioBytes: Uint8Array,
     mimeType = "audio/ogg",
+    opts?: { outputFormat?: "wav" | "ogg" },
   ): Promise<VoiceQueryResult> {
     const transcript = await localBridge.transcribeAudio(audioBytes, mimeType);
     if (!transcript) {
@@ -284,11 +295,15 @@ export function createCitizenChatEngine(deps: CitizenChatEngineDeps = {}) {
       };
     }
     const resolved = await handleTextQuery(transcript);
-    const audioWav = await localBridge.synthesizeSpeech(resolved.text);
+    const desiredFormat = opts?.outputFormat ?? "wav";
+    const audioWav = await localBridge.synthesizeSpeech(resolved.text, desiredFormat);
+    const isOgg =
+      Boolean(audioWav && audioWav.byteLength >= 4 && audioWav.toString("ascii", 0, 4) === "OggS");
     return {
       transcript,
       text: resolved.text,
       audioWav,
+      ...(audioWav ? { audioMimeType: isOgg ? "audio/ogg; codecs=opus" : "audio/wav" } : {}),
       source: resolved.source,
     };
   }

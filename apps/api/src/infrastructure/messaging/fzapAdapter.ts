@@ -19,6 +19,7 @@ export interface FzapAdapter {
   sendText(to: string, text: string): Promise<FzapSendResult>;
   sendAudio(to: string, audioBuffer: Buffer, mimeType?: string): Promise<FzapSendResult>;
   downloadMedia(urlOrId: string): Promise<Buffer | null>;
+  downloadAudioMessage(audioMeta: Record<string, unknown>): Promise<Buffer | null>;
   sendTestAlert(message: string, audioWav?: Buffer | null): Promise<FzapSendResult>;
   sendCommunityGroupBroadcast(
     message: string,
@@ -161,9 +162,67 @@ export function createFzapAdapter(
       if (!target || audioBuffer.byteLength === 0 || audioBuffer.byteLength > MAX_MEDIA_BYTES) {
         return { status: "failed", error: "Audio inválido para WhatsApp" };
       }
-      const safeMime = mimeType.split(";")[0]?.trim() || "audio/wav";
+      const isOgg =
+        audioBuffer.byteLength >= 4 &&
+        audioBuffer.toString("ascii", 0, 4) === "OggS";
+      const safeMime = isOgg
+        ? "audio/ogg"
+        : mimeType.split(";")[0]?.trim() || "audio/wav";
       const dataUri = `data:${safeMime};base64,${audioBuffer.toString("base64")}`;
       return postJson("/chat/send/audio", { Phone: target, Audio: dataUri });
+    },
+
+    async downloadAudioMessage(audioMeta) {
+      if (!configured || !baseUrl) return null;
+      const url = String(audioMeta.url ?? audioMeta.URL ?? "").trim();
+      const directPath = String(audioMeta.directPath ?? audioMeta.DirectPath ?? "").trim();
+      const mediaKey = String(audioMeta.mediaKey ?? audioMeta.MediaKey ?? "").trim();
+      const fileEncSha256 = String(
+        audioMeta.fileEncSha256 ?? audioMeta.fileEncSHA256 ?? audioMeta.FileEncSHA256 ?? "",
+      ).trim();
+      const fileSha256 = String(
+        audioMeta.fileSha256 ?? audioMeta.fileSHA256 ?? audioMeta.FileSHA256 ?? "",
+      ).trim();
+      const fileLengthRaw = Number(audioMeta.fileLength ?? audioMeta.FileLength ?? 0);
+      const mimeType = String(audioMeta.mimetype ?? audioMeta.mimeType ?? "audio/ogg").trim();
+
+      if (!mediaKey || (!url && !directPath)) {
+        return null;
+      }
+
+      try {
+        const res = await fetchImpl(`${baseUrl}/chat/downloadaudio`, {
+          method: "POST",
+          headers: authHeaders(),
+          body: JSON.stringify({
+            ...(url ? { url } : {}),
+            ...(directPath ? { directPath } : {}),
+            mediaKey,
+            ...(fileEncSha256 ? { fileEncSha256 } : {}),
+            ...(fileSha256 ? { fileSha256 } : {}),
+            ...(Number.isFinite(fileLengthRaw) && fileLengthRaw > 0 ? { fileLength: fileLengthRaw } : {}),
+            mimeType,
+          }),
+          redirect: "error",
+          signal: AbortSignal.timeout(15_000),
+        });
+        if (!res.ok) return null;
+        const json = (await res.json().catch(() => null)) as
+          | { data?: { data?: unknown } | string }
+          | null;
+        const rawData =
+          typeof json?.data === "string"
+            ? json.data
+            : json?.data && typeof json.data === "object" && typeof json.data.data === "string"
+              ? json.data.data
+              : "";
+        if (!rawData) return null;
+        const b64 = rawData.includes(",") ? (rawData.split(",")[1] ?? "") : rawData;
+        const buf = Buffer.from(b64.trim(), "base64");
+        return buf.byteLength > 0 && buf.byteLength <= MAX_MEDIA_BYTES ? buf : null;
+      } catch {
+        return null;
+      }
     },
 
     async downloadMedia(urlOrId) {

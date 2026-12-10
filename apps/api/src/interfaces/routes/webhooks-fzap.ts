@@ -1,5 +1,7 @@
 import { Hono } from "hono";
 import {
+  BARRIO_PROMPT,
+  ZONA_PROMPT,
   createCitizenChatEngine,
   type CitizenChatEngine,
 } from "../../infrastructure/ai/citizenChatEngine.js";
@@ -11,14 +13,19 @@ import {
 } from "../../infrastructure/messaging/fzapAdapter.js";
 
 interface NormalizedWebhookMessage {
+  messageId: string;
   fromMe: boolean;
   chatJid: string;
   senderJid: string;
   text: string;
   audioBase64: string;
   audioUrl: string;
+  audioMeta: Record<string, unknown> | null;
   mimeType: string;
 }
+
+const DEDUPE_TTL_MS = 10 * 60 * 1000;
+const PENDING_PROMPT_TTL_MS = 5 * 60 * 1000;
 
 function asRecord(val: unknown): Record<string, unknown> | null {
   return val && typeof val === "object" && !Array.isArray(val)
@@ -42,6 +49,7 @@ function normalizeWebhookPayload(raw: unknown): NormalizedWebhookMessage | null 
   const extText = asRecord(message?.extendedTextMessage);
 
   const fromMe = Boolean(info?.IsFromMe ?? root.fromMe ?? false);
+  const messageId = String(info?.ID ?? info?.Id ?? root.messageId ?? "").trim();
   const chatJid = String(info?.Chat ?? root.chatJid ?? root.from ?? "").trim();
   const senderJid = String(info?.Sender ?? root.senderJid ?? chatJid).trim();
 
@@ -72,12 +80,14 @@ function normalizeWebhookPayload(raw: unknown): NormalizedWebhookMessage | null 
   const mimeType = rawMime || "audio/ogg";
 
   return {
+    messageId,
     fromMe,
     chatJid,
     senderJid,
     text,
     audioBase64,
     audioUrl,
+    audioMeta: audioMsg,
     mimeType,
   };
 }
@@ -86,11 +96,72 @@ export function createFzapWebhookRoutes(deps?: {
   webhookSecret?: string;
   fzap?: FzapAdapter;
   chatEngine?: CitizenChatEngine;
+  awaitVoiceInWebhook?: boolean;
 }) {
   const router = new Hono();
   const webhookSecret = (deps?.webhookSecret ?? env.fzapWebhookSecret).trim();
   const fzap = deps?.fzap ?? createFzapAdapter();
   const chatEngine = deps?.chatEngine ?? createCitizenChatEngine();
+  const awaitVoiceInWebhook = deps?.awaitVoiceInWebhook ?? false;
+  const seenMessageIds = new Map<string, number>();
+  const pendingPromptByChat = new Map<string, { kind: "barrio" | "zona"; expiresAt: number }>();
+
+  function pruneExpiredState(nowMs: number) {
+    if (seenMessageIds.size > 500) {
+      for (const [id, exp] of seenMessageIds.entries()) {
+        if (exp <= nowMs) seenMessageIds.delete(id);
+      }
+    }
+    if (pendingPromptByChat.size > 500) {
+      for (const [jid, item] of pendingPromptByChat.entries()) {
+        if (item.expiresAt <= nowMs) pendingPromptByChat.delete(jid);
+      }
+    }
+  }
+
+  async function processVoiceMessage(
+    replyTo: string,
+    msg: NormalizedWebhookMessage,
+  ): Promise<"voice" | "voice_fallback"> {
+    let audioBytes: Buffer | null = null;
+    if (msg.audioBase64) {
+      const clean = msg.audioBase64.includes(",")
+        ? (msg.audioBase64.split(",")[1] ?? "")
+        : msg.audioBase64;
+      if (clean.length > 0 && clean.length <= 7_000_000) {
+        audioBytes = Buffer.from(clean, "base64");
+      }
+    }
+    if ((!audioBytes || audioBytes.byteLength === 0) && msg.audioMeta) {
+      audioBytes = await fzap.downloadAudioMessage(msg.audioMeta);
+    }
+    if ((!audioBytes || audioBytes.byteLength === 0) && msg.audioUrl) {
+      audioBytes = await fzap.downloadMedia(msg.audioUrl);
+    }
+
+    if (!audioBytes || audioBytes.byteLength === 0) {
+      await fzap.sendText(
+        replyTo,
+        "No pudimos descargar tu nota de voz. Escríbeme el nombre de tu barrio o zona.",
+      );
+      return "voice_fallback";
+    }
+
+    const voiceReply = await chatEngine.handleVoiceQuery(
+      audioBytes,
+      msg.mimeType,
+      { outputFormat: "ogg" },
+    );
+    await fzap.sendText(replyTo, voiceReply.text);
+    if (voiceReply.audioWav) {
+      await fzap.sendAudio(
+        replyTo,
+        voiceReply.audioWav,
+        voiceReply.audioMimeType ?? "audio/wav",
+      );
+    }
+    return "voice";
+  }
 
   router.post("/api/webhooks/fzap", async (c) => {
     if (!webhookSecret) {
@@ -112,44 +183,53 @@ export function createFzapWebhookRoutes(deps?: {
     }
 
     const replyTo = msg.chatJid || msg.senderJid;
-    if (msg.fromMe || !replyTo || replyTo.endsWith("@g.us")) {
+    if (
+      msg.fromMe ||
+      !replyTo ||
+      replyTo.endsWith("@g.us") ||
+      replyTo.endsWith("@broadcast")
+    ) {
       return c.json({ ok: true, ignored: true });
     }
 
-    if (msg.audioBase64 || msg.audioUrl) {
-      let audioBytes: Buffer | null = null;
-      if (msg.audioBase64) {
-        const clean = msg.audioBase64.includes(",")
-          ? (msg.audioBase64.split(",")[1] ?? "")
-          : msg.audioBase64;
-        if (clean.length > 0 && clean.length <= 7_000_000) {
-          audioBytes = Buffer.from(clean, "base64");
-        }
-      } else if (msg.audioUrl) {
-        audioBytes = await fzap.downloadMedia(msg.audioUrl);
+    const nowMs = Date.now();
+    pruneExpiredState(nowMs);
+    if (msg.messageId) {
+      const seenUntil = seenMessageIds.get(msg.messageId);
+      if (seenUntil && seenUntil > nowMs) {
+        return c.json({ ok: true, ignored: true, deduplicated: true });
       }
+      seenMessageIds.set(msg.messageId, nowMs + DEDUPE_TTL_MS);
+    }
 
-      if (!audioBytes || audioBytes.byteLength === 0) {
-        await fzap.sendText(
-          replyTo,
-          "No pudimos descargar tu nota de voz. Escríbeme el nombre de tu barrio o zona.",
-        );
-        return c.json({ ok: true, replied: true, mode: "voice_fallback" });
+    if (msg.audioBase64 || msg.audioMeta || msg.audioUrl) {
+      if (awaitVoiceInWebhook) {
+        const mode = await processVoiceMessage(replyTo, msg);
+        return c.json({ ok: true, replied: true, mode });
       }
-
-      const voiceReply = await chatEngine.handleVoiceQuery(
-        audioBytes,
-        msg.mimeType,
-      );
-      await fzap.sendText(replyTo, voiceReply.text);
-      if (voiceReply.audioWav) {
-        await fzap.sendAudio(replyTo, voiceReply.audioWav, "audio/wav");
-      }
-      return c.json({ ok: true, replied: true, mode: "voice" });
+      void processVoiceMessage(replyTo, msg).catch(() => {});
+      return c.json({ ok: true, accepted: true, mode: "voice_async" });
     }
 
     if (msg.text) {
-      const textReply = await chatEngine.handleTextQuery(msg.text);
+      const pending = pendingPromptByChat.get(replyTo);
+      const replyToPrompt =
+        pending && pending.expiresAt > nowMs
+          ? pending.kind === "barrio"
+            ? BARRIO_PROMPT
+            : ZONA_PROMPT
+          : undefined;
+      pendingPromptByChat.delete(replyTo);
+
+      const textReply = await chatEngine.handleTextQuery(msg.text, {
+        ...(replyToPrompt ? { replyToPrompt } : {}),
+      });
+      if (textReply.forceReplyKind) {
+        pendingPromptByChat.set(replyTo, {
+          kind: textReply.forceReplyKind,
+          expiresAt: Date.now() + PENDING_PROMPT_TTL_MS,
+        });
+      }
       await fzap.sendText(replyTo, textReply.text);
       return c.json({ ok: true, replied: true, mode: "text" });
     }

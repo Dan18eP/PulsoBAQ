@@ -34,6 +34,7 @@ test("POST /api/webhooks/fzap exige secreto, ignora fromMe/grupos y responde tex
   const wav = Buffer.alloc(64);
   wav.write("RIFF", 0, "ascii");
 
+  let downloadAudioCalls = 0;
   const fakeFzap = {
     isConfigured: () => true,
     sendText: async (to: string, text: string) => {
@@ -45,16 +46,31 @@ test("POST /api/webhooks/fzap exige secreto, ignora fromMe/grupos y responde tex
       return { status: "accepted" as const, messageId: "wa-aud-1" };
     },
     downloadMedia: async () => Buffer.from([1, 2, 3, 4]),
+    downloadAudioMessage: async () => {
+      downloadAudioCalls += 1;
+      return Buffer.from([5, 6, 7, 8]);
+    },
     sendTestAlert: async () => ({ status: "accepted" as const, messageId: "wa-t-1" }),
     sendCommunityGroupBroadcast: async () => ({ status: "not_configured" as const }),
   };
 
+  const promptsObserved: Array<string | undefined> = [];
   const fakeEngine: CitizenChatEngine = {
-    handleTextQuery: async (text) => ({
-      text: `Respuesta segura: ${text.slice(0, 25)}`,
-      source: "qvac",
-      usedRag: false,
-    }),
+    handleTextQuery: async (text, opts) => {
+      promptsObserved.push(opts?.replyToPrompt);
+      if (text.includes("Mi barrio")) {
+        return {
+          text: "¿Cómo se llama tu barrio? Escribe solo el nombre.",
+          forceReplyKind: "barrio",
+          source: "local",
+        };
+      }
+      return {
+        text: `Respuesta segura: ${text.slice(0, 25)}`,
+        source: "qvac",
+        usedRag: false,
+      };
+    },
     handleVoiceQuery: async () => ({
       transcript: "¿Qué hago si hay arroyo?",
       text: "Aléjate de los arroyos.",
@@ -67,6 +83,7 @@ test("POST /api/webhooks/fzap exige secreto, ignora fromMe/grupos y responde tex
     webhookSecret: "fzap-secret-test",
     fzap: fakeFzap,
     chatEngine: fakeEngine,
+    awaitVoiceInWebhook: true,
   });
 
   const badSecret = await app.request("/api/webhooks/fzap", {
@@ -94,8 +111,8 @@ test("POST /api/webhooks/fzap exige secreto, ignora fromMe/grupos y responde tex
     headers: { "Content-Type": "application/json", "x-fzap-secret": "fzap-secret-test" },
     body: JSON.stringify({
       event: {
-        Info: { IsFromMe: false, Chat: "573001112233@s.whatsapp.net" },
-        Message: { conversation: "¿Qué riesgo tiene San Isidro?" },
+        Info: { ID: "msg-txt-1", IsFromMe: false, Chat: "573001112233@s.whatsapp.net" },
+        Message: { conversation: "¿Mi barrio está en riesgo?" },
       },
     }),
   });
@@ -103,21 +120,54 @@ test("POST /api/webhooks/fzap exige secreto, ignora fromMe/grupos y responde tex
   assert.equal(sentTexts.length, 1);
   assert.equal(sentTexts[0]?.to, "573001112233@s.whatsapp.net");
 
+  const dupRes = await app.request("/api/webhooks/fzap", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-fzap-secret": "fzap-secret-test" },
+    body: JSON.stringify({
+      event: {
+        Info: { ID: "msg-txt-1", IsFromMe: false, Chat: "573001112233@s.whatsapp.net" },
+        Message: { conversation: "¿Mi barrio está en riesgo?" },
+      },
+    }),
+  });
+  assert.equal(dupRes.status, 200);
+  assert.deepEqual(await dupRes.json(), { ok: true, ignored: true, deduplicated: true });
+  assert.equal(sentTexts.length, 1);
+
+  await app.request("/api/webhooks/fzap", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-fzap-secret": "fzap-secret-test" },
+    body: JSON.stringify({
+      event: {
+        Info: { ID: "msg-txt-2", IsFromMe: false, Chat: "573001112233@s.whatsapp.net" },
+        Message: { conversation: "San Isidro" },
+      },
+    }),
+  });
+  assert.equal(promptsObserved[1]?.includes("¿Cómo se llama tu barrio?"), true);
+  assert.equal(sentTexts.length, 2);
+
   const voiceRes = await app.request("/api/webhooks/fzap?secret=fzap-secret-test", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       type: "Message",
       event: {
-        Info: { IsFromMe: false, Chat: "573001112233@s.whatsapp.net" },
-        Message: { audioMessage: { mimetype: "audio/ogg; codecs=opus" } },
+        Info: { ID: "msg-aud-1", IsFromMe: false, Chat: "573001112233@s.whatsapp.net" },
+        Message: {
+          audioMessage: {
+            url: "https://mmg.whatsapp.net/enc",
+            mediaKey: "abc=",
+            mimetype: "audio/ogg; codecs=opus",
+          },
+        },
       },
-      base64: Buffer.from([1, 2, 3]).toString("base64"),
       mimeType: "audio/ogg; codecs=opus",
     }),
   });
   assert.equal(voiceRes.status, 200);
-  assert.equal(sentTexts.length, 2);
+  assert.equal(downloadAudioCalls, 1);
+  assert.equal(sentTexts.length, 3);
   assert.equal(sentAudios.length, 1);
   assert.equal(sentAudios[0]?.len, 64);
 

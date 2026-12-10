@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { fileURLToPath } from "node:url";
 import {
   createQvacSdkRuntime,
+  transcodeWavToOggOpus,
   type LocalCompletionMessage,
   type LocalCompletionTool,
   type LocalQvacRuntime,
@@ -80,10 +81,23 @@ export function createQvacLocalServer(runtime: LocalQvacRuntime) {
       if (req.method === "POST" && url === "/tts") {
         const body = await readJsonBody(req);
         const text = typeof body?.text === "string" ? body.text.trim() : "";
+        const format = body?.format === "ogg" ? "ogg" : "wav";
         if (!text || text.length > 600) {
           return sendJson(res, 400, { error: "text inválido (1..600 chars)" });
         }
         const wav = await runtime.synthesizeWav(text);
+        if (format === "ogg") {
+          const ogg = await transcodeWavToOggOpus(wav);
+          if (ogg) {
+            res.writeHead(200, {
+              "Content-Type": "audio/ogg; codecs=opus",
+              "Cache-Control": "no-store",
+              "Content-Length": String(ogg.length),
+            });
+            res.end(ogg);
+            return;
+          }
+        }
         res.writeHead(200, {
           "Content-Type": "audio/wav",
           "Cache-Control": "no-store",

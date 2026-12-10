@@ -32,6 +32,10 @@ test("el chat admite barrios con números sin aceptar campos que parezcan teléf
   assert.equal(parseBarrioName("123456"), undefined);
   assert.deepEqual(citizenIntent("¿Cómo está el barrio Ciudadela 20 de Julio?"),
     { kind: "barrio", barrio: "Ciudadela 20 de Julio" });
+  assert.deepEqual(citizenIntent("Qué riesgo tiene San Isidro"),
+    { kind: "barrio", barrio: "San Isidro" });
+  assert.deepEqual(citizenIntent("¿Qué riesgo hay en La Esperanza?"),
+    { kind: "barrio", barrio: "La Esperanza" });
 });
 
 test("Qwen solo ordena hechos aprobados y se descarta cualquier salida distinta", async () => {
