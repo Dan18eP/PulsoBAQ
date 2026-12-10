@@ -189,6 +189,7 @@ export function buildThreatSimulationScene(
   zonas: ZonaAmenazaCollection,
   intensity: SimulatorIntensity = "alerta",
   filterAmenaza?: TipoAmenaza,
+  mitigatedZoneIds?: ReadonlySet<string>,
 ): ThreatSimulationScene {
   const affectedBuildings: Array<GeoJSONFeature<GeoJSONPolygon, AffectedBuildingProperties>> = [];
   const floodPolygons: Array<GeoJSONFeature<GeoJSONPolygon, DisasterEffectProperties>> = [];
@@ -217,6 +218,8 @@ export function buildThreatSimulationScene(
 
   for (const [idZona, entry] of processedZones) {
     const { props, pts } = entry;
+    const isMitigated = Boolean(mitigatedZoneIds?.has(idZona));
+    const effectiveScale = isMitigated ? scale * 0.28 : scale;
     const rand = mulberry32(hashId(idZona));
     const center = computeFeatureCenter(pts) ?? pts[0];
     const tipo = props.tipo_amenaza;
@@ -232,10 +235,12 @@ export function buildThreatSimulationScene(
 
       // Distancia normalizada respecto al eje del desastre: más cerca = más saturado
       const dist = Math.hypot(lateral, along);
-      const baseIntensity = Math.max(0.18, Math.min(1, (1 - dist / 0.0009) * scale));
+      const baseIntensity = Math.max(0.18, Math.min(1, (1 - dist / 0.0009) * effectiveScale));
       const rango = classifyRango(baseIntensity);
       const altura = Number((3.4 + rand() * 6.2).toFixed(1));
-      const resumen = describePhysicalImpact(tipo, rango, baseIntensity);
+      const resumen = isMitigated
+        ? `Escenario mitigado/reubicado (Ley 1523) · ${describePhysicalImpact(tipo, rango, baseIntensity)}`
+        : describePhysicalImpact(tipo, rango, baseIntensity);
 
       const angle = (rand() - 0.5) * 0.5;
       const hw = 0.000055 + rand() * 0.000045;
@@ -333,11 +338,11 @@ export function buildThreatSimulationScene(
     }
 
     // 2. Para INUNDACIÓN: láminas orgánicas de agua inundando la vaguada y base de viviendas + ondas
-    if (tipo === "inundacion") {
+    if (tipo === "inundacion" && !isMitigated) {
       const sampleStep = Math.max(1, Math.floor(pts.length / 5));
       for (let pIdx = 0; pIdx < pts.length; pIdx += sampleStep) {
         const pt = pts[pIdx];
-        const rx = (0.00055 + rand() * 0.00038) * scale;
+        const rx = (0.00055 + rand() * 0.00038) * effectiveScale;
         const ry = (0.00045 + rand() * 0.00032) * scale;
         const resumen = describePhysicalImpact(tipo, "Severo", 0.85 * scale);
 

@@ -3,6 +3,7 @@ export { MapLegend } from "./MapLegend";
 export { SAMPLE_INMUEBLES_MOCK, SAMPLE_ZONAS_MOCK } from "./sampleMock";
 export {
   BARRANQUILLA_CENTER,
+  BARRANQUILLA_MAX_BOUNDS,
   buildInmueblesFilter,
   buildZonasFilter,
   createOfflineBarranquillaStyle,
@@ -11,6 +12,8 @@ export {
   EXTRUSION_HEIGHT_EXPR,
   getRiskColorFromScore,
   getRiskLevelFromScore,
+  MAX_SATELLITE_ZOOM,
+  MAX_VECTOR_ZOOM,
   OPENFREEMAP_LIBERTY_STYLE,
   RISK_COLOR_EXPR,
   RISK_COLORS,
@@ -18,6 +21,21 @@ export {
   THREAT_COLORS,
   VEGETATION_COLOR_EXPR,
 } from "./styles";
+export {
+  BARRANQUILLA_DISTRICT_RING,
+  BARRANQUILLA_EXTERIOR_MASK_GEOJSON,
+  BARRANQUILLA_JURISDICTION_GEOJSON,
+  BARRANQUILLA_LOCALITIES_GEOJSON,
+} from "./barranquillaJurisdiction";
+export {
+  BARRANQUILLA_CORE_CORRIDORS,
+  buildMobilityState,
+  MAX_PEDESTRIANS_IN_VIEWPORT,
+  MAX_VEHICLES_IN_VIEWPORT,
+  MOBILITY_MIN_ZOOM,
+  stepMobilityState,
+  type MobilitySimulationState,
+} from "./urbanMobilityEngine";
 export {
   BARRANQUILLA_VEGETATION_GEOJSON,
   type VegetationProperties,

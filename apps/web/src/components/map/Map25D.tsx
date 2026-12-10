@@ -18,7 +18,13 @@ import {
 import { MapLegend } from "./MapLegend";
 import { SAMPLE_INMUEBLES_MOCK, SAMPLE_ZONAS_MOCK } from "./sampleMock";
 import {
+  BARRANQUILLA_EXTERIOR_MASK_GEOJSON,
+  BARRANQUILLA_JURISDICTION_GEOJSON,
+  BARRANQUILLA_LOCALITIES_GEOJSON,
+} from "./barranquillaJurisdiction";
+import {
   AFFECTED_BUILDING_COLOR_EXPR,
+  BARRANQUILLA_MAX_BOUNDS,
   buildInmueblesFilter,
   buildZonasFilter,
   createOfflineBarranquillaStyle,
@@ -26,6 +32,8 @@ import {
   DEFAULT_TERRAIN_EXAGGERATION,
   ESRI_SATELLITE_STYLE,
   EXTRUSION_HEIGHT_EXPR,
+  MAX_SATELLITE_ZOOM,
+  MAX_VECTOR_ZOOM,
   OPENFREEMAP_LIBERTY_STYLE,
   resolveTerrainSpec,
   RISK_COLOR_EXPR,
@@ -33,6 +41,13 @@ import {
   TERRAIN_SOURCE_ID,
 } from "./styles";
 import { buildThreatSimulationScene } from "./threatSimulationEngine";
+import {
+  buildMobilityState,
+  MOBILITY_MIN_ZOOM,
+  stepMobilityState,
+  type MobilityPath,
+  type MobilitySimulationState,
+} from "./urbanMobilityEngine";
 import type {
   Inmueble25DProperties,
   Map25DBaseStyle,
@@ -45,6 +60,11 @@ import { BARRANQUILLA_VEGETATION_GEOJSON } from "./vegetationGeoJson";
 const ZONAS_SOURCE_ID = "pulsobq-zonas";
 const INMUEBLES_SOURCE_ID = "pulsobq-inmuebles";
 const VEGETATION_SOURCE_ID = "pulsobq-vegetation";
+const JURISDICTION_SOURCE_ID = "pulsobq-jurisdiction";
+const EXTERIOR_MASK_SOURCE_ID = "pulsobq-exterior-mask";
+const LOCALITIES_SOURCE_ID = "pulsobq-localities";
+const MOBILITY_VEHICLES_SOURCE_ID = "pulsobq-mobility-vehicles";
+const MOBILITY_PEDESTRIANS_SOURCE_ID = "pulsobq-mobility-pedestrians";
 const SIM_BUILDINGS_SOURCE_ID = "pulsobq-sim-buildings";
 const SIM_FLOOD_SOURCE_ID = "pulsobq-sim-flood";
 const SIM_FLOOD_RIPPLES_SOURCE_ID = "pulsobq-sim-flood-ripples";
@@ -55,6 +75,12 @@ const OPEN_LAYER_PREFIX = "pulsobq-open-";
 
 const LAYER_IDS = {
   terrainHillshade: "pulsobq-terrain-hillshade",
+  districtMask: "pulsobq-district-mask",
+  districtBorderHalo: "pulsobq-district-border-halo",
+  districtBorderLine: "pulsobq-district-border-line",
+  localityLabels: "pulsobq-locality-labels",
+  zonasFill: "pulsobq-zonas-fill",
+  zonasOutline: "pulsobq-zonas-outline",
   contextBuildings2d: "pulsobq-context-buildings-2d",
   contextBuildings3d: "pulsobq-context-buildings-3d",
   contextBuildingsOutline: "pulsobq-context-buildings-outline",
@@ -71,11 +97,16 @@ const LAYER_IDS = {
   simBuildings3d: "pulsobq-sim-buildings-3d",
   simFire2d: "pulsobq-sim-fire-2d",
   simFire3d: "pulsobq-sim-fire-3d",
+  mobilityVehicles2d: "pulsobq-mobility-vehicles-2d",
+  mobilityVehicles3d: "pulsobq-mobility-vehicles-3d",
+  mobilityPedestrians: "pulsobq-mobility-pedestrians",
   caucesLine: "pulsobq-cauces-line",
   inmuebles2d: "pulsobq-inmuebles-2d",
   inmueblesExtrusion: "pulsobq-inmuebles-extrusion",
   inmuebles2026Highlight: "pulsobq-inmuebles-2026-highlight",
 } as const;
+
+const EMPTY_FC = { type: "FeatureCollection" as const, features: [] };
 
 type ViewDimension = "2.5d" | "2d";
 
@@ -294,6 +325,98 @@ function buildDisasterPopupHtml(properties: Record<string, unknown>): string {
     </div>`;
 }
 
+function buildMobilityPopupHtml(
+  kind: "vehicle" | "pedestrian",
+  properties: Record<string, unknown>,
+): string {
+  const via = readableValue(properties.via, "Vía urbana de Barranquilla");
+  const aviso = readableValue(
+    properties.aviso,
+    "Circulación urbana monitoreada en Barranquilla.",
+  );
+  const caution = Boolean(properties.precaucion_arroyo);
+  const title =
+    kind === "pedestrian"
+      ? "Tránsito peatonal en andén"
+      : properties.tipo === "transmetro"
+        ? "Corredor Transmetro"
+        : properties.tipo === "taxi"
+          ? "Transporte público urbano"
+          : "Tránsito vehicular urbano";
+
+  return `
+    <div class="pulsobq-popup-card">
+      <p class="pulsobq-popup-kicker">${escapeHtml(caution ? "Movilidad preventiva · Arroyo cercano" : "Movilidad urbana · Barranquilla")}</p>
+      <p class="pulsobq-popup-title">${escapeHtml(title)}</p>
+      <dl class="pulsobq-popup-grid">
+        <dt>Corredor</dt><dd>${escapeHtml(via)}</dd>
+        <dt>Estado</dt><dd>${escapeHtml(aviso)}</dd>
+      </dl>
+    </div>`;
+}
+
+function extractRenderedRoadPaths(
+  map: MapLibreMap,
+): Array<{ id: string; nombre: string; kind: MobilityPath["kind"]; coords: Array<[number, number]> }> {
+  const styleLayers = map.getStyle()?.layers ?? [];
+  const roadLayerIds = styleLayers
+    .filter(
+      (layer) =>
+        layer.type === "line" &&
+        !layer.id.startsWith("pulsobq-") &&
+        (layer.id.includes("road") ||
+          layer.id.includes("highway") ||
+          layer.id.includes("street") ||
+          layer.id.includes("path")),
+    )
+    .map((layer) => layer.id);
+
+  if (roadLayerIds.length === 0) return [];
+  const features = map.queryRenderedFeatures(undefined, { layers: roadLayerIds });
+  const results: Array<{
+    id: string;
+    nombre: string;
+    kind: MobilityPath["kind"];
+    coords: Array<[number, number]>;
+  }> = [];
+
+  for (let i = 0; i < features.length && results.length < 24; i += 1) {
+    const feat = features[i];
+    const geom = feat.geometry;
+    if (!geom) continue;
+    const rawLines: number[][][] =
+      geom.type === "LineString"
+        ? [geom.coordinates as number[][]]
+        : geom.type === "MultiLineString"
+          ? (geom.coordinates as number[][][])
+          : [];
+    const props = (feat.properties ?? {}) as Record<string, unknown>;
+    const cls = String(props.class ?? props.subclass ?? feat.layer.id).toLowerCase();
+    const kind: MobilityPath["kind"] =
+      cls.includes("foot") || cls.includes("path") || cls.includes("pedestrian")
+        ? "pedestrian"
+        : cls.includes("primary") ||
+            cls.includes("secondary") ||
+            cls.includes("trunk") ||
+            cls.includes("motorway")
+          ? "arterial"
+          : "local";
+    const nombre = readableValue(props.name ?? props.name_es, "Vía urbana de Barranquilla");
+
+    for (const line of rawLines) {
+      if (line.length < 2) continue;
+      const coords = line
+        .filter((p) => typeof p[0] === "number" && typeof p[1] === "number")
+        .map((p) => [p[0], p[1]] as [number, number]);
+      if (coords.length >= 2) {
+        results.push({ id: `osm-road-${i}-${results.length}`, nombre, kind, coords });
+        break;
+      }
+    }
+  }
+  return results;
+}
+
 function registerAlertPinImages(_map: MapLibreMap) {
   // Pines de radio removidos: la afectación se renderiza directamente sobre las viviendas y el terreno.
 }
@@ -322,10 +445,13 @@ export function Map25D({
   const [baseStyle, setBaseStyle] = useState<Map25DBaseStyle>(defaultBaseStyle);
   const [viewDimension, setViewDimension] = useState<ViewDimension>("2.5d");
   const [showVegetation, setShowVegetation] = useState(true);
+  const [showJurisdiction, setShowJurisdiction] = useState(true);
+  const [showMobility, setShowMobility] = useState(true);
   const [showTerrain, setShowTerrain] = useState(true);
   const [terrainExaggeration, setTerrainExaggeration] = useState(DEFAULT_TERRAIN_EXAGGERATION);
   const [simIntensity, setSimIntensity] = useState<SimulatorIntensity>("alerta");
   const [simPlaying, setSimPlaying] = useState(true);
+  const [satelliteZoomCapped, setSatelliteZoomCapped] = useState(false);
   const [isolateSingleZone, setIsolateSingleZone] = useState(
     defaultIsolateZone ?? mode === "consulta",
   );
@@ -341,6 +467,14 @@ export function Map25D({
   const openLayerIdListRef = useRef<string[]>([]);
   const openContextRequestRef = useRef(0);
   const popupRef = useRef<Popup | null>(null);
+  const isMovingRef = useRef(false);
+  const mobilityStateRef = useRef<MobilitySimulationState>({
+    paths: [],
+    vehicles: [],
+    pedestrians: [],
+  });
+  const baseStyleRef = useRef<Map25DBaseStyle>(baseStyle);
+  baseStyleRef.current = baseStyle;
 
   const onSelectZonaRef = useRef(onSelectZona);
   const onSelectInmuebleRef = useRef(onSelectInmueble);
@@ -352,15 +486,38 @@ export function Map25D({
     [zonasGeoJson],
   );
 
-  const simScene = useMemo(
-    () => buildThreatSimulationScene(activeZonas, simIntensity, filters?.tipoAmenaza),
-    [activeZonas, simIntensity, filters?.tipoAmenaza],
-  );
-
   // Ley 1581 de 2012: en modo 'consulta' jamás cargamos predios individuales al mapa.
   const activeInmuebles = useMemo(
     () => (mode === "consulta" ? null : (inmueblesGeoJson ?? SAMPLE_INMUEBLES_MOCK)),
     [mode, inmueblesGeoJson],
+  );
+
+  // Detecta zonas con reducción activa en el simulador Antes/Después para atenuar el desastre en el mapa
+  const mitigatedZoneIds = useMemo(() => {
+    const ids = new Set<string>();
+    if (!simulationState || !activeInmuebles) return ids;
+    for (const feat of activeInmuebles.features) {
+      const ov = simulationState[feat.properties.id_inmueble];
+      if (
+        ov &&
+        (feat.properties.nivel_riesgo === "CRITICO" || feat.properties.nivel_riesgo === "ALTO") &&
+        (ov.puntaje_simulado === 0 || ov.nivel_simulado === "BAJO")
+      ) {
+        ids.add(feat.properties.id_zona);
+      }
+    }
+    return ids;
+  }, [simulationState, activeInmuebles]);
+
+  const simScene = useMemo(
+    () =>
+      buildThreatSimulationScene(
+        activeZonas,
+        simIntensity,
+        filters?.tipoAmenaza,
+        mitigatedZoneIds.size > 0 ? mitigatedZoneIds : undefined,
+      ),
+    [activeZonas, simIntensity, filters?.tipoAmenaza, mitigatedZoneIds],
   );
 
   /**
@@ -429,12 +586,38 @@ export function Map25D({
           inmSrc.setData(filterFeaturesInBounds(activeInmuebles, bounds));
         }
       }
+
+      // Movilidad urbana (vehículos + peatones) solo en viewport y a partir de zoom >= 14.2
+      const vehSrc = map.getSource(MOBILITY_VEHICLES_SOURCE_ID) as GeoJSONSource | undefined;
+      const pedSrc = map.getSource(MOBILITY_PEDESTRIANS_SOURCE_ID) as GeoJSONSource | undefined;
+      if (!showMobility || map.getZoom() < MOBILITY_MIN_ZOOM) {
+        mobilityStateRef.current = { paths: [], vehicles: [], pedestrians: [] };
+        if (vehSrc) vehSrc.setData(EMPTY_FC);
+        if (pedSrc) pedSrc.setData(EMPTY_FC);
+      } else {
+        const renderedRoads = extractRenderedRoadPaths(map);
+        const nextMob = buildMobilityState({
+          bounds,
+          renderedRoads,
+          zonas: activeZonas,
+        });
+        mobilityStateRef.current = nextMob;
+        const frame = stepMobilityState(nextMob, 0);
+        if (vehSrc) vehSrc.setData(frame.vehicles);
+        if (pedSrc) pedSrc.setData(frame.pedestrians);
+      }
     },
-    [activeZonas, activeInmuebles, isolateSingleZone, mode, selectedZonaId, simScene],
+    [activeZonas, activeInmuebles, isolateSingleZone, mode, selectedZonaId, showMobility, simScene],
   );
 
   const syncVisibilityForDimension = useCallback(
-    (map: MapLibreMap, dim: ViewDimension, vegVisible: boolean) => {
+    (
+      map: MapLibreMap,
+      dim: ViewDimension,
+      vegVisible: boolean,
+      jurisVisible: boolean,
+      mobVisible: boolean,
+    ) => {
       const is2D = dim === "2d";
       const toggle = (id: string, visible: boolean) => {
         if (map.getLayer(id)) {
@@ -442,6 +625,10 @@ export function Map25D({
         }
       };
 
+      toggle(LAYER_IDS.districtMask, jurisVisible);
+      toggle(LAYER_IDS.districtBorderHalo, jurisVisible);
+      toggle(LAYER_IDS.districtBorderLine, jurisVisible);
+      toggle(LAYER_IDS.localityLabels, jurisVisible);
       toggle(LAYER_IDS.contextBuildings2d, is2D);
       toggle(LAYER_IDS.contextBuildings3d, !is2D);
       toggle(LAYER_IDS.contextBuildingsOutline, !is2D);
@@ -456,6 +643,9 @@ export function Map25D({
       toggle(LAYER_IDS.simFire3d, !is2D);
       toggle(LAYER_IDS.simSlidePits2d, is2D);
       toggle(LAYER_IDS.simSlidePits3d, !is2D);
+      toggle(LAYER_IDS.mobilityVehicles2d, mobVisible && is2D);
+      toggle(LAYER_IDS.mobilityVehicles3d, mobVisible && !is2D);
+      toggle(LAYER_IDS.mobilityPedestrians, mobVisible);
       toggle(LAYER_IDS.inmuebles2d, is2D && mode !== "consulta");
       toggle(LAYER_IDS.inmueblesExtrusion, !is2D && mode !== "consulta");
     },
@@ -567,6 +757,94 @@ export function Map25D({
           exaggeration: terrainExaggeration,
         }),
       );
+
+      // 0.5 Delimitación jurisdiccional oficial del Distrito de Barranquilla y 5 Localidades (POT)
+      if (!map.getSource(EXTERIOR_MASK_SOURCE_ID)) {
+        map.addSource(EXTERIOR_MASK_SOURCE_ID, {
+          type: "geojson",
+          data: BARRANQUILLA_EXTERIOR_MASK_GEOJSON as unknown as GeoJSONSourceSpecification["data"],
+        });
+      }
+      if (!map.getSource(JURISDICTION_SOURCE_ID)) {
+        map.addSource(JURISDICTION_SOURCE_ID, {
+          type: "geojson",
+          data: BARRANQUILLA_JURISDICTION_GEOJSON as unknown as GeoJSONSourceSpecification["data"],
+        });
+      }
+      if (!map.getSource(LOCALITIES_SOURCE_ID)) {
+        map.addSource(LOCALITIES_SOURCE_ID, {
+          type: "geojson",
+          data: BARRANQUILLA_LOCALITIES_GEOJSON as unknown as GeoJSONSourceSpecification["data"],
+        });
+      }
+      if (!map.getLayer(LAYER_IDS.districtMask)) {
+        map.addLayer(
+          {
+            id: LAYER_IDS.districtMask,
+            type: "fill",
+            source: EXTERIOR_MASK_SOURCE_ID,
+            paint: {
+              "fill-color": darkMode ? "#020617" : "#142334",
+              "fill-opacity": baseStyle === "satellite" ? 0.24 : 0.08,
+            },
+          },
+          insertBeforeId,
+        );
+      }
+      if (!map.getLayer(LAYER_IDS.districtBorderHalo)) {
+        map.addLayer(
+          {
+            id: LAYER_IDS.districtBorderHalo,
+            type: "line",
+            source: JURISDICTION_SOURCE_ID,
+            paint: {
+              "line-color": baseStyle === "satellite" ? "#ffea00" : "#279b48",
+              "line-width": ["interpolate", ["linear"], ["zoom"], 11, 5, 16, 7.5],
+              "line-opacity": 0.28,
+              "line-blur": 1.6,
+            },
+          },
+          insertBeforeId,
+        );
+      }
+      if (!map.getLayer(LAYER_IDS.districtBorderLine)) {
+        map.addLayer(
+          {
+            id: LAYER_IDS.districtBorderLine,
+            type: "line",
+            source: JURISDICTION_SOURCE_ID,
+            paint: {
+              "line-color": baseStyle === "satellite" ? "#ffea00" : "#142334",
+              "line-width": ["interpolate", ["linear"], ["zoom"], 11, 1.8, 16, 2.8],
+              "line-dasharray": [4, 2.2],
+              "line-opacity": 0.85,
+            },
+          },
+          insertBeforeId,
+        );
+      }
+      if (!map.getLayer(LAYER_IDS.localityLabels)) {
+        map.addLayer({
+          id: LAYER_IDS.localityLabels,
+          type: "symbol",
+          source: LOCALITIES_SOURCE_ID,
+          minzoom: 11,
+          maxzoom: 14.6,
+          layout: {
+            "text-field": ["get", "nombre"],
+            "text-size": ["interpolate", ["linear"], ["zoom"], 11, 10.5, 14, 12.5],
+            "text-transform": "uppercase",
+            "text-letter-spacing": 0.08,
+            "text-allow-overlap": false,
+          },
+          paint: {
+            "text-color": baseStyle === "satellite" ? "#fef08a" : "#142334",
+            "text-halo-color": baseStyle === "satellite" ? "#0f172a" : "#ffffff",
+            "text-halo-width": 1.6,
+            "text-opacity": 0.82,
+          },
+        });
+      }
 
       // Edificios contextuales OSM: lectura volumétrica tipo f4map, con paleta
       // cálida por altura y aristas suaves para que las siluetas se entiendan.
@@ -753,6 +1031,65 @@ export function Map25D({
         });
       } else {
         (map.getSource(ZONAS_SOURCE_ID) as GeoJSONSource).setData(visibleZonas);
+      }
+
+      // Polígonos interactivos sutiles de las 14 zonas de amenaza (clicables en todos los zooms)
+      if (!map.getLayer(LAYER_IDS.zonasFill)) {
+        map.addLayer(
+          {
+            id: LAYER_IDS.zonasFill,
+            type: "fill",
+            source: ZONAS_SOURCE_ID,
+            filter: buildZonasFilter(filters, "zona"),
+            paint: {
+              "fill-color": [
+                "match",
+                ["get", "tipo_amenaza"],
+                "inundacion",
+                "#3b82f6",
+                "incendio_forestal",
+                "#ef4444",
+                "deslizamiento",
+                "#f97316",
+                "#64748b",
+              ],
+              "fill-opacity": [
+                "case",
+                ["==", ["get", "id_zona"], targetZonaId ?? ""],
+                0.14,
+                0.06,
+              ],
+            },
+          },
+          insertBeforeId,
+        );
+      }
+      if (!map.getLayer(LAYER_IDS.zonasOutline)) {
+        map.addLayer(
+          {
+            id: LAYER_IDS.zonasOutline,
+            type: "line",
+            source: ZONAS_SOURCE_ID,
+            filter: buildZonasFilter(filters, "zona"),
+            paint: {
+              "line-color": [
+                "match",
+                ["get", "tipo_amenaza"],
+                "inundacion",
+                "#1d4ed8",
+                "incendio_forestal",
+                "#dc2626",
+                "deslizamiento",
+                "#ea580c",
+                "#475569",
+              ],
+              "line-width": ["interpolate", ["linear"], ["zoom"], 11, 1.0, 16, 2.2],
+              "line-dasharray": [3, 2],
+              "line-opacity": 0.65,
+            },
+          },
+          insertBeforeId,
+        );
       }
 
       const scopeSim = <G extends { type: string; coordinates: unknown }, P extends { id_zona: string }>(
@@ -1034,17 +1371,93 @@ export function Map25D({
         }
       }
 
-      syncVisibilityForDimension(map, viewDimension, showVegetation);
+      // 4.5 Movilidad urbana viva (vehículos en vías reales + peatones en andenes, zoom >= 14.2)
+      const initialMobility =
+        showMobility && map.getZoom() >= MOBILITY_MIN_ZOOM
+          ? buildMobilityState({
+              bounds,
+              renderedRoads: extractRenderedRoadPaths(map),
+              zonas: activeZonas,
+            })
+          : { paths: [], vehicles: [], pedestrians: [] };
+      mobilityStateRef.current = initialMobility;
+      const initialMobFrame = stepMobilityState(initialMobility, 0);
+
+      ensureGeoSource(MOBILITY_VEHICLES_SOURCE_ID, initialMobFrame.vehicles);
+      ensureGeoSource(MOBILITY_PEDESTRIANS_SOURCE_ID, initialMobFrame.pedestrians);
+
+      if (!map.getLayer(LAYER_IDS.mobilityVehicles2d)) {
+        map.addLayer(
+          {
+            id: LAYER_IDS.mobilityVehicles2d,
+            type: "fill",
+            source: MOBILITY_VEHICLES_SOURCE_ID,
+            minzoom: MOBILITY_MIN_ZOOM,
+            paint: {
+              "fill-color": ["get", "color"],
+              "fill-outline-color": "#ffffff",
+              "fill-opacity": 0.94,
+            },
+          },
+          insertBeforeId,
+        );
+      }
+      if (!map.getLayer(LAYER_IDS.mobilityVehicles3d)) {
+        map.addLayer(
+          {
+            id: LAYER_IDS.mobilityVehicles3d,
+            type: "fill-extrusion",
+            source: MOBILITY_VEHICLES_SOURCE_ID,
+            minzoom: MOBILITY_MIN_ZOOM,
+            paint: {
+              "fill-extrusion-color": ["get", "color"],
+              "fill-extrusion-base": 0.2,
+              "fill-extrusion-height": ["coalesce", ["get", "altura_m"], 1.6],
+              "fill-extrusion-opacity": 0.96,
+            },
+          },
+          insertBeforeId,
+        );
+      }
+      if (!map.getLayer(LAYER_IDS.mobilityPedestrians)) {
+        map.addLayer(
+          {
+            id: LAYER_IDS.mobilityPedestrians,
+            type: "circle",
+            source: MOBILITY_PEDESTRIANS_SOURCE_ID,
+            minzoom: MOBILITY_MIN_ZOOM,
+            paint: {
+              "circle-color": ["get", "color"],
+              "circle-radius": ["interpolate", ["linear"], ["zoom"], 14.2, 2.6, 17, 4.4],
+              "circle-stroke-color": "#ffffff",
+              "circle-stroke-width": 1.2,
+              "circle-opacity": 0.95,
+            },
+          },
+          insertBeforeId,
+        );
+      }
+
+      syncVisibilityForDimension(
+        map,
+        viewDimension,
+        showVegetation,
+        showJurisdiction,
+        showMobility,
+      );
     },
     [
       activeZonas,
       activeInmuebles,
+      baseStyle,
       darkMode,
       filters,
       isOfflineFallback,
       isolateSingleZone,
       mode,
       selectedZonaId,
+      showJurisdiction,
+      showMobility,
       showTerrain,
       showVegetation,
       simScene,
@@ -1291,7 +1704,8 @@ export function Map25D({
       pitch: viewDimension === "2d" ? 0 : DEFAULT_CAMERA.pitch,
       bearing: viewDimension === "2d" ? 0 : DEFAULT_CAMERA.bearing,
       minZoom: 11,
-      maxZoom: 20,
+      maxZoom: baseStyle === "satellite" ? MAX_SATELLITE_ZOOM : MAX_VECTOR_ZOOM,
+      maxBounds: BARRANQUILLA_MAX_BOUNDS,
       maxTileCacheSize: 250,
       refreshExpiredTiles: false,
       fadeDuration: 120,
@@ -1370,6 +1784,7 @@ export function Map25D({
     };
 
     const simInteractiveLayers = [
+      LAYER_IDS.zonasFill,
       LAYER_IDS.simBuildings3d,
       LAYER_IDS.simBuildings2d,
       LAYER_IDS.simFlood3d,
@@ -1385,6 +1800,35 @@ export function Map25D({
       map.on("mouseenter", lid, setPointerCursor);
       map.on("mouseleave", lid, resetCursor);
     }
+
+    const handleMobilityClick =
+      (kind: "vehicle" | "pedestrian") => (e: MapLayerMouseEvent) => {
+        const feature = e.features?.[0];
+        if (!feature?.properties) return;
+        const html = buildMobilityPopupHtml(
+          kind,
+          feature.properties as Record<string, unknown>,
+        );
+        popupRef.current?.remove();
+        popupRef.current = new Popup({
+          closeButton: true,
+          closeOnClick: true,
+          maxWidth: "300px",
+          className: "pulsobq-popup",
+        })
+          .setLngLat(e.lngLat)
+          .setHTML(html)
+          .addTo(map);
+      };
+
+    for (const lid of [LAYER_IDS.mobilityVehicles3d, LAYER_IDS.mobilityVehicles2d]) {
+      map.on("click", lid, handleMobilityClick("vehicle"));
+      map.on("mouseenter", lid, setPointerCursor);
+      map.on("mouseleave", lid, resetCursor);
+    }
+    map.on("click", LAYER_IDS.mobilityPedestrians, handleMobilityClick("pedestrian"));
+    map.on("mouseenter", LAYER_IDS.mobilityPedestrians, setPointerCursor);
+    map.on("mouseleave", LAYER_IDS.mobilityPedestrians, resetCursor);
     for (const lid of [LAYER_IDS.inmueblesExtrusion, LAYER_IDS.inmuebles2d]) {
       map.on("click", lid, handleInmuebleClick);
       map.on("mouseenter", lid, setPointerCursor);
@@ -1446,20 +1890,32 @@ export function Map25D({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Re-culling estricto + detección de zona en foco cada vez que se mueve el mapa
+  // Re-culling estricto + detección de zona en foco y pausa de animación durante arrastre/zoom
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
 
+    const handleMoveStart = () => {
+      isMovingRef.current = true;
+    };
+
     const handleViewportChange = () => {
+      isMovingRef.current = false;
+      setSatelliteZoomCapped(
+        baseStyleRef.current === "satellite" && map.getZoom() >= MAX_SATELLITE_ZOOM - 0.15,
+      );
       if (map.isStyleLoaded()) {
         syncViewportSources(map);
       }
     };
 
+    map.on("movestart", handleMoveStart);
     map.on("moveend", handleViewportChange);
+    map.on("zoomend", handleViewportChange);
     return () => {
+      map.off("movestart", handleMoveStart);
       map.off("moveend", handleViewportChange);
+      map.off("zoomend", handleViewportChange);
     };
   }, [syncViewportSources]);
 
@@ -1491,61 +1947,79 @@ export function Map25D({
     }
 
     if (map.isStyleLoaded()) {
-      syncVisibilityForDimension(map, next, showVegetation);
+      syncVisibilityForDimension(map, next, showVegetation, showJurisdiction, showMobility);
     }
   };
 
-  // Animación ligera (~18 FPS) de agua ascendente y llamas sobre techos en 2.5D
+  // Loop unificado (~18-20 FPS): agua ascendente, fuego en cubiertas y tránsito de vehículos/peatones
+  // Pausado automáticamente si la pestaña está oculta, si la cámara se mueve o si prefers-reduced-motion está activo.
   useEffect(() => {
     const reduce =
       typeof window !== "undefined" &&
       window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    if (!simPlaying || reduce || viewDimension !== "2.5d") return;
+    if (reduce || (!simPlaying && !showMobility)) return;
 
     let raf = 0;
     let lastTick = 0;
     const animate = (ts: number) => {
       raf = requestAnimationFrame(animate);
+      if (typeof document !== "undefined" && document.hidden) return;
+      if (isMovingRef.current) return;
       if (ts - lastTick < 55) return;
+      const deltaSec = lastTick === 0 ? 0.055 : (ts - lastTick) / 1000;
       lastTick = ts;
       const map = mapRef.current;
       if (!map || !map.isStyleLoaded()) return;
 
-      const wave = 0.85 + 0.3 * Math.sin(ts * 0.0028);
-      const flamePulse = 0.88 + 0.28 * Math.sin(ts * 0.0075);
+      if (simPlaying && viewDimension === "2.5d") {
+        const wave = 0.85 + 0.3 * Math.sin(ts * 0.0028);
+        const flamePulse = 0.88 + 0.28 * Math.sin(ts * 0.0075);
 
-      if (map.getLayer(LAYER_IDS.simFlood3d)) {
-        map.setPaintProperty(LAYER_IDS.simFlood3d, "fill-extrusion-height", [
-          "*",
-          ["coalesce", ["get", "altura_m"], 0.7],
-          wave,
-        ]);
-      }
-      if (map.getLayer(LAYER_IDS.simFloodRipples)) {
-        map.setPaintProperty(
-          LAYER_IDS.simFloodRipples,
-          "line-opacity",
-          0.45 + 0.4 * Math.abs(Math.sin(ts * 0.003)),
-        );
-      }
-      if (map.getLayer(LAYER_IDS.simFire3d)) {
-        map.setPaintProperty(LAYER_IDS.simFire3d, "fill-extrusion-height", [
-          "+",
-          ["coalesce", ["get", "base_m"], 4],
-          [
+        if (map.getLayer(LAYER_IDS.simFlood3d)) {
+          map.setPaintProperty(LAYER_IDS.simFlood3d, "fill-extrusion-height", [
             "*",
-            ["-", ["coalesce", ["get", "altura_m"], 7], ["coalesce", ["get", "base_m"], 4]],
-            flamePulse,
-          ],
-        ]);
+            ["coalesce", ["get", "altura_m"], 0.7],
+            wave,
+          ]);
+        }
+        if (map.getLayer(LAYER_IDS.simFloodRipples)) {
+          map.setPaintProperty(
+            LAYER_IDS.simFloodRipples,
+            "line-opacity",
+            0.45 + 0.4 * Math.abs(Math.sin(ts * 0.003)),
+          );
+        }
+        if (map.getLayer(LAYER_IDS.simFire3d)) {
+          map.setPaintProperty(LAYER_IDS.simFire3d, "fill-extrusion-height", [
+            "+",
+            ["coalesce", ["get", "base_m"], 4],
+            [
+              "*",
+              ["-", ["coalesce", ["get", "altura_m"], 7], ["coalesce", ["get", "base_m"], 4]],
+              flamePulse,
+            ],
+          ]);
+        }
+      }
+
+      if (
+        showMobility &&
+        map.getZoom() >= MOBILITY_MIN_ZOOM &&
+        mobilityStateRef.current.paths.length > 0
+      ) {
+        const nextFrame = stepMobilityState(mobilityStateRef.current, deltaSec);
+        const vehSrc = map.getSource(MOBILITY_VEHICLES_SOURCE_ID) as GeoJSONSource | undefined;
+        const pedSrc = map.getSource(MOBILITY_PEDESTRIANS_SOURCE_ID) as GeoJSONSource | undefined;
+        if (vehSrc) vehSrc.setData(nextFrame.vehicles);
+        if (pedSrc) pedSrc.setData(nextFrame.pedestrians);
       }
     };
 
     raf = requestAnimationFrame(animate);
     return () => cancelAnimationFrame(raf);
-  }, [simPlaying, viewDimension]);
+  }, [simPlaying, showMobility, viewDimension]);
 
-  // Cambio de estilo base (Vectorial OpenFreeMap vs Satelital Esri)
+  // Cambio de estilo base (Vectorial OpenFreeMap vs Satelital Esri con tope seguro anti-pantalla blanca)
   const isFirstStyleRender = useRef(true);
   useEffect(() => {
     if (isFirstStyleRender.current) {
@@ -1554,6 +2028,17 @@ export function Map25D({
     }
     const map = mapRef.current;
     if (!map) return;
+
+    const targetMaxZoom = baseStyle === "satellite" ? MAX_SATELLITE_ZOOM : MAX_VECTOR_ZOOM;
+    map.setMaxZoom(targetMaxZoom);
+    if (baseStyle === "satellite" && map.getZoom() > MAX_SATELLITE_ZOOM) {
+      map.easeTo({ zoom: MAX_SATELLITE_ZOOM, duration: 240 });
+      setSatelliteZoomCapped(true);
+    } else {
+      setSatelliteZoomCapped(
+        baseStyle === "satellite" && map.getZoom() >= MAX_SATELLITE_ZOOM - 0.15,
+      );
+    }
 
     setIsStyleLoading(true);
     setIsOfflineFallback(false);
@@ -1569,6 +2054,13 @@ export function Map25D({
 
     applyDomainLayers(map);
 
+    const zonaFilter = buildZonasFilter(filters, "zona");
+    if (map.getLayer(LAYER_IDS.zonasFill)) {
+      map.setFilter(LAYER_IDS.zonasFill, zonaFilter);
+    }
+    if (map.getLayer(LAYER_IDS.zonasOutline)) {
+      map.setFilter(LAYER_IDS.zonasOutline, zonaFilter);
+    }
     if (map.getLayer(LAYER_IDS.caucesLine)) {
       map.setFilter(LAYER_IDS.caucesLine, buildZonasFilter(filters, "cauce"));
     }
@@ -1714,6 +2206,23 @@ export function Map25D({
             </button>
           ))}
         </div>
+        {satelliteZoomCapped && baseStyle === "satellite" && (
+          <span
+            role="status"
+            className="rounded-full border border-amber-300/80 bg-amber-50/95 px-2.5 py-1 text-[10px] font-semibold text-amber-800 shadow-sm backdrop-blur-md"
+          >
+            Zoom satelital máximo óptimo (z18.2)
+          </span>
+        )}
+        {mitigatedZoneIds.size > 0 && (
+          <span
+            role="status"
+            className="rounded-full border border-green-300/80 bg-green-50/95 px-2.5 py-1 text-[10px] font-bold text-green-800 shadow-sm backdrop-blur-md"
+          >
+            Mitigación Ley 1523 activa ({mitigatedZoneIds.size}{" "}
+            {mitigatedZoneIds.size === 1 ? "zona" : "zonas"})
+          </span>
+        )}
       </div>
 
       <div ref={containerRef} className="h-full w-full" />
@@ -1863,6 +2372,10 @@ export function Map25D({
         onChangeBaseStyle={setBaseStyle}
         showVegetation={showVegetation}
         onToggleVegetation={() => setShowVegetation((prev) => !prev)}
+        showJurisdiction={showJurisdiction}
+        onToggleJurisdiction={() => setShowJurisdiction((prev) => !prev)}
+        showMobility={showMobility}
+        onToggleMobility={() => setShowMobility((prev) => !prev)}
         showTerrain={showTerrain}
         onToggleTerrain={() => setShowTerrain((prev) => !prev)}
         terrainExaggeration={terrainExaggeration}

@@ -108,7 +108,7 @@ export function AppShell({
             {pathname !== "/login" && (
               <nav
                 aria-label="Vistas principales"
-                className="hidden items-center gap-1 xl:flex"
+                className="hidden items-center gap-1 lg:flex"
               >
               {PUBLIC_NAV_ITEMS.map((item) => {
                 const active = item.match.includes(pathname);
@@ -117,7 +117,7 @@ export function AppShell({
                     key={item.path}
                     type="button"
                     onClick={() => onNavigate(item.path)}
-                    className={`inline-flex min-h-[40px] shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-semibold transition-all duration-200 active:scale-95 ${
+                    className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-semibold transition-all duration-200 active:scale-95 xl:gap-2 xl:px-3.5 ${
                       active
                         ? "bg-navy-600 text-white shadow-md shadow-navy-600/20"
                         : "text-ink-soft hover:-translate-y-px hover:bg-navy-50 hover:text-navy-600"
