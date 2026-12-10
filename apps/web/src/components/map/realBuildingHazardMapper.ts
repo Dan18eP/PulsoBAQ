@@ -175,15 +175,9 @@ function describeRealBuildingImpact(
 ): string {
   const pct = Math.round(intensidad * 100);
   const distTxt = distM < 5 ? "en foco directo" : `a ~${Math.round(distM)} m del foco`;
-  const prefix = isMitigated ? "Mitigado (Ley 1523) · " : "";
-  if (tipo === "inundacion") {
-    const lamina = (0.15 + intensidad * 1.35).toFixed(2);
-    return `${prefix}Exposición física ${pct}% (${rango}, ${distTxt}) · lámina potencial ~${lamina} m por déficit de drenaje`;
-  }
-  if (tipo === "incendio_forestal") {
-    return `${prefix}Exposición térmica ${pct}% (${rango}, ${distTxt}) · radiación por interfaz vegetal seca`;
-  }
-  return `${prefix}Susceptibilidad en ladera ${pct}% (${rango}, ${distTxt}) · empuje/asentamiento de talud`;
+  const prefix = isMitigated ? "Mitigado en el escenario ilustrativo · " : "";
+  const label = tipo === 'inundacion' ? 'inundación' : tipo === 'incendio_forestal' ? 'incendio vegetal' : 'deslizamiento';
+  return `Simulación ilustrativa · ${prefix}${label}: intensidad gráfica ${pct}/100 (${rango}, ${distTxt}). Cruce con zonas sintéticas; no es diagnóstico predial ni pronóstico.`;
 }
 
 /**

@@ -352,14 +352,14 @@ function buildDisasterPopupHtml(properties: Record<string, unknown>): string {
   const tipo = String(properties.tipo_amenaza ?? "");
   const tipoLabel =
     tipo === "inundacion"
-      ? "Inundación en curso"
+      ? "Escenario ilustrativo de inundación"
       : tipo === "incendio_forestal"
-        ? "Incendio sobre vivienda / cobertura"
-        : "Deslizamiento · Baches y grietas";
+        ? "Escenario ilustrativo de incendio"
+        : "Escenario ilustrativo de deslizamiento";
   const rango = readableValue(properties.rango_label, "Severo");
   const resumen = readableValue(
     properties.resumen_fisico,
-    "Afectación territorial estimada sin datos personales.",
+    "Simulación ilustrativa sobre zonas sintéticas; no es diagnóstico predial ni pronóstico.",
   );
   const barrios = readableValue(properties.barrios, "Barranquilla");
   const umbral =
@@ -372,10 +372,10 @@ function buildDisasterPopupHtml(properties: Record<string, unknown>): string {
       <p class="pulsobq-popup-kicker">${escapeHtml(tipoLabel)} · ${escapeHtml(idZona)}</p>
       <p class="pulsobq-popup-title">${escapeHtml(nombreZona)}</p>
       <dl class="pulsobq-popup-grid">
-        <dt>Rango</dt><dd>${escapeHtml(rango)}</dd>
-        <dt>Efecto</dt><dd>${escapeHtml(resumen)}</dd>
+        <dt>Rango visual</dt><dd>${escapeHtml(rango)}</dd>
+        <dt>Simulación</dt><dd>${escapeHtml(resumen)}</dd>
         <dt>Barrios</dt><dd>${escapeHtml(barrios)}</dd>
-        <dt>Umbral</dt><dd>${escapeHtml(umbral)}</dd>
+        <dt>Umbral de muestra</dt><dd>${escapeHtml(umbral)}</dd>
       </dl>
     </div>`;
 }

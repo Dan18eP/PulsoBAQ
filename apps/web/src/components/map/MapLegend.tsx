@@ -280,7 +280,7 @@ export function MapLegend({
       {/* Leyenda pill inferior centrada: gradiente directo sobre viviendas */}
       <div className="pointer-events-auto absolute bottom-3 left-1/2 z-10 flex max-w-[94%] -translate-x-1/2 flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-full border border-navy-100 bg-white/95 px-4 py-1.5 text-[11px] font-medium text-navy-600 shadow-md backdrop-blur-md">
         <span className="font-semibold text-navy-600">
-          {mode === "consulta" ? "Afectación en Viviendas:" : "Simulación 2.5D:"}
+          {mode === "consulta" ? "Simulación ilustrativa sobre edificios:" : "Simulación 2.5D:"}
         </span>
         {DISASTER_LEGEND.map((item) => (
           <span key={item.label} className="inline-flex items-center gap-1.5 whitespace-nowrap">

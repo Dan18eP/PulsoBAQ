@@ -136,6 +136,9 @@ test("classifyRealBuildingsHazard gradúa intensidad continua sobre edificios OS
   // Ley 1581: cero PII en propiedades emitidas
   const forbiddenKeys = ["propietario", "telefono", "cedula", "documento", "direccion", "correo"];
   for (const feat of col.features) {
+    assert.match(feat.properties.resumen_fisico, /^Simulación ilustrativa/);
+    assert.match(feat.properties.resumen_fisico, /no es diagnóstico predial ni pronóstico/);
+    assert.doesNotMatch(feat.properties.resumen_fisico, /lámina potencial|Exposición física \d+%|Susceptibilidad en ladera \d+%/);
     const keys = Object.keys(feat.properties).map((k) => k.toLowerCase());
     for (const bad of forbiddenKeys) {
       assert.ok(!keys.some((k) => k.includes(bad)), `No debe exponer clave PII: ${bad}`);
