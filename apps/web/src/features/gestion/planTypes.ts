@@ -166,11 +166,14 @@ export interface NotificationAuditLogEntry {
   id_zona: string;
   nombre_zona: string;
   canal: "SMS" | "TELEGRAM" | "MULTICANAL";
-  hogares_zona_total: number;
-  hogares_excluidos_habeas_data: number;
-  hogares_notificados_acepta_true: number;
+  hogares_zona_total?: number;
+  hogares_excluidos_habeas_data?: number;
+  hogares_notificados_acepta_true?: number;
   solo_acepta_notificaciones_true: true;
   destinatario_prueba: string;
   mensaje: string;
-  estado: "ENVIADO_API" | "SIMULADO_AUDITADO";
+  estado: "ENVIADO_API" | "SIMULADO_AUDITADO" | "ERROR_ENVIO" | string;
+  provider?: string;
+  provider_message_id?: string;
+  error?: string;
 }

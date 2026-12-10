@@ -1,5 +1,8 @@
-import { useState } from "react";
-import { dispatchZoneAlertCampaign } from "../planApi";
+import { useEffect, useState } from "react";
+import {
+  dispatchZoneAlertCampaign,
+  fetchNotificationAuditLogs,
+} from "../planApi";
 import type {
   NotificationAuditLogEntry,
   RainThresholdEvent,
@@ -9,27 +12,46 @@ import type {
 export interface RainAlertsConsoleProps {
   alerts: RainThresholdEvent[];
   zones: ZonePreventionPlan[];
+  isHistoricalReplayFallback?: boolean;
 }
 
-export function RainAlertsConsole({ alerts, zones }: RainAlertsConsoleProps) {
+export function RainAlertsConsole({
+  alerts,
+  zones,
+  isHistoricalReplayFallback = false,
+}: RainAlertsConsoleProps) {
   const [selectedZoneId, setSelectedZoneId] = useState<string>(
     alerts[0]?.id_zona ?? "ZI-01",
   );
   const [canal, setCanal] = useState<"SMS" | "TELEGRAM" | "MULTICANAL">(
     "MULTICANAL",
   );
-  const [destinatarioPrueba, setDestinatarioPrueba] = useState<string>(
-    "+57 300***0000",
-  );
+  // Vacío por defecto para que el backend use SMS_TEST_RECIPIENT de .env (SMS E.164 real)
+  const [destinatarioPrueba, setDestinatarioPrueba] = useState<string>("");
   const [customMessage, setCustomMessage] = useState<string>("");
   const [dispatching, setDispatching] = useState<boolean>(false);
   const [auditLogs, setAuditLogs] = useState<NotificationAuditLogEntry[]>([]);
+  const [logsFromDb, setLogsFromDb] = useState<boolean>(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchNotificationAuditLogs(zones).then(({ logs, isLiveApi }) => {
+      if (cancelled) return;
+      if (isLiveApi) {
+        setAuditLogs(logs);
+        setLogsFromDb(true);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [zones]);
 
   const selectedZone = zones.find((z) => z.id_zona === selectedZoneId);
   const matchingAlert = alerts.find((a) => a.id_zona === selectedZoneId);
 
   const defaultMessage = matchingAlert
-    ? `[PulsoBQ Alerta Temprana] Lluvia de ${matchingAlert.lluvia_mm} mm/h en ${matchingAlert.id_estacion} supera el umbral (${matchingAlert.umbral_lluvia_mm_h} mm/h) de ${matchingAlert.id_zona} (${matchingAlert.nombre_zona}). Evite cruzar cauces y siga su ruta preventiva.`
+    ? `[PulsoBQ Alerta Pluviométrica] Registro de ${matchingAlert.lluvia_mm} mm/h en ${matchingAlert.id_estacion} supera el umbral (${matchingAlert.umbral_lluvia_mm_h} mm/h) de ${matchingAlert.id_zona} (${matchingAlert.nombre_zona}). Evite cruzar cauces y siga la ruta preventiva oficial.`
     : `[PulsoBQ Prevención] Aviso preventivo para ${selectedZoneId} (${selectedZone?.nombre_zona ?? ""}). Revise su ficha familiar y mantenga canales atentos.`;
 
   const effectiveMessage = customMessage.trim() || defaultMessage;
@@ -42,7 +64,9 @@ export function RainAlertsConsole({ alerts, zones }: RainAlertsConsoleProps) {
           id_zona: selectedZoneId,
           canal,
           mensaje: effectiveMessage,
-          destinatario_prueba: destinatarioPrueba,
+          ...(destinatarioPrueba.trim()
+            ? { destinatario_prueba: destinatarioPrueba.trim() }
+            : {}),
         },
         selectedZone,
       );
@@ -61,15 +85,23 @@ export function RainAlertsConsole({ alerts, zones }: RainAlertsConsoleProps) {
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-full border border-sky-500/40 bg-sky-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-sky-300">
-              Alerta Temprana Pluviométrica + Ley 1581 (Habeas Data)
+              Evaluación Pluviométrica + Ley 1581 (Habeas Data)
             </span>
-            <span className="text-[11px] text-slate-400">
-              992 / 1.220 hogares autorizados (`acepta_notificaciones = True`)
+            <span
+              className={`rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${
+                isHistoricalReplayFallback
+                  ? "border-amber-500/40 bg-amber-500/15 text-amber-200"
+                  : "border-emerald-500/40 bg-emerald-500/15 text-emerald-200"
+              }`}
+            >
+              {isHistoricalReplayFallback
+                ? "Serie Histórica Septiembre 2026 (lluvia_horaria_sep2026.csv · no vigencia meteorológica actual)"
+                : `PostgreSQL Conectado · ${alerts.length} superaciones evaluadas en serie sep-2026`}
             </span>
           </div>
-          <h3 className="mt-1 text-sm font-bold text-slate-100">
-            Superaciones de Umbral (`lluvia_horaria_sep2026.csv`) y Despacho
-            Auditable SMS / Telegram
+          <h3 className="mt-1.5 text-sm font-bold text-slate-100">
+            Superaciones de Umbral por Estación (`2.880` lecturas) y Despacho
+            Auditable SMS Gateway / Telegram (`992 / 1.220` hogares autorizados)
           </h3>
         </div>
       </div>
@@ -94,7 +126,7 @@ export function RainAlertsConsole({ alerts, zones }: RainAlertsConsoleProps) {
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="font-mono font-bold text-slate-100">
-                  {a.id_zona} · {a.id_estacion}
+                  {a.id_zona} · {a.id_estacion} ({a.nombre_estacion})
                 </span>
                 <span
                   className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
@@ -107,7 +139,7 @@ export function RainAlertsConsole({ alerts, zones }: RainAlertsConsoleProps) {
                 </span>
               </div>
               <p className="mt-1 truncate text-[11px] text-slate-300">
-                {a.nombre_zona} · {a.fecha_hora}
+                {a.nombre_zona} · Registro serie: <code>{a.fecha_hora}</code>
               </p>
               <p className="mt-0.5 text-[10px] text-emerald-300">
                 Habilitados Ley 1581: {a.hogares_habilitados_ley1581} de{" "}
@@ -156,9 +188,9 @@ export function RainAlertsConsole({ alerts, zones }: RainAlertsConsoleProps) {
               className="mt-1 min-h-[38px] w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 text-xs text-slate-100"
             >
               <option value="MULTICANAL">
-                Multicanal (SMS + Bot Telegram)
+                Multicanal (SMS Gateway + Bot Telegram)
               </option>
-              <option value="SMS">SMS en vivo (Twilio / Prueba)</option>
+              <option value="SMS">SMS en vivo (Gateway / API)</option>
               <option value="TELEGRAM">
                 Bot Telegram Adulto Mayor (QVAC)
               </option>
@@ -167,14 +199,15 @@ export function RainAlertsConsole({ alerts, zones }: RainAlertsConsoleProps) {
 
           <div>
             <label className="block text-[11px] text-slate-400">
-              Número de prueba (cero PII real)
+              Teléfono prueba E.164 (vacío = SMS_TEST_RECIPIENT)
             </label>
             <input
-              type="text"
+              type="tel"
               value={destinatarioPrueba}
               onChange={(e) => setDestinatarioPrueba(e.target.value)}
+              placeholder="Ej: +573001234567 (opcional)"
               aria-label="Número de prueba del equipo"
-              className="mt-1 min-h-[38px] w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 text-xs text-slate-100"
+              className="mt-1 min-h-[38px] w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 text-xs text-slate-100 placeholder:text-slate-500"
             />
           </div>
         </div>
@@ -208,7 +241,7 @@ export function RainAlertsConsole({ alerts, zones }: RainAlertsConsoleProps) {
           <button
             type="button"
             disabled={dispatching}
-            onClick={handleDispatch}
+            onClick={() => void handleDispatch()}
             className="min-h-[38px] rounded-xl bg-sky-400 px-3.5 py-1.5 text-xs font-bold text-slate-950 hover:bg-sky-300 disabled:opacity-50"
           >
             {dispatching
@@ -218,16 +251,24 @@ export function RainAlertsConsole({ alerts, zones }: RainAlertsConsoleProps) {
         </div>
       </div>
 
-      {/* Bitácora auditable de campañas enviadas */}
-      {auditLogs.length > 0 && (
-        <div className="mt-3.5">
+      {/* Bitácora auditable de campañas enviadas (PostgreSQL notificaciones_log) */}
+      <div className="mt-3.5">
+        <div className="flex items-center justify-between">
           <p className="text-xs font-semibold text-slate-300">
-            Bitácora Auditable de Notificaciones (Ley 1581)
+            Bitácora Auditable de Notificaciones (Ley 1581 ·{" "}
+            {logsFromDb ? "PostgreSQL notificaciones_log" : "Sesión actual"})
           </p>
-          <div className="mt-1.5 max-h-44 space-y-1.5 overflow-y-auto">
-            {auditLogs.map((log) => (
+        </div>
+
+        {auditLogs.length === 0 ? (
+          <p className="mt-1.5 text-xs text-slate-500">
+            Aún no hay campañas despachadas en la bitácora.
+          </p>
+        ) : (
+          <div className="mt-1.5 max-h-48 space-y-1.5 overflow-y-auto">
+            {auditLogs.map((log, idx) => (
               <div
-                key={log.id_campana}
+                key={`${log.id_campana}-${idx}`}
                 className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-[11px]"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -235,22 +276,32 @@ export function RainAlertsConsole({ alerts, zones }: RainAlertsConsoleProps) {
                     {log.id_campana} · {log.timestamp} · {log.id_zona} (
                     {log.canal})
                   </span>
-                  <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-200">
-                    acepta_notificaciones=True:{" "}
-                    {log.hogares_notificados_acepta_true}/
-                    {log.hogares_zona_total} ({log.hogares_excluidos_habeas_data}{" "}
-                    excluidos)
-                  </span>
+                  {log.hogares_notificados_acepta_true != null &&
+                    log.hogares_zona_total != null && (
+                      <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-200">
+                        acepta_notificaciones=True:{" "}
+                        {log.hogares_notificados_acepta_true}/
+                        {log.hogares_zona_total} (
+                        {log.hogares_excluidos_habeas_data ?? 0} excluidos)
+                      </span>
+                    )}
                 </div>
                 <p className="mt-1 text-slate-400">
                   Destino prueba: <code>{log.destinatario_prueba}</code> ·
                   Estado: <strong>{log.estado}</strong>
+                  {log.provider ? ` (${log.provider})` : ""}
+                  {log.provider_message_id
+                    ? ` · ID: ${log.provider_message_id}`
+                    : ""}
                 </p>
+                {log.error && (
+                  <p className="mt-0.5 text-rose-300">Detalle: {log.error}</p>
+                )}
               </div>
             ))}
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </section>
   );
 }

@@ -37,4 +37,17 @@ export const env = {
     process.env.QVAC_API_URL ?? "https://64.226.114.64/v1/chat/completions",
   qvacApiToken: process.env.QVAC_API_TOKEN ?? "",
   qvacModel: process.env.QVAC_MODEL ?? "Qwen3.8-27B-Q4_K_M",
+  smsProvider: process.env.SMS_PROVIDER ?? "android_gateway",
+  smsTestRecipient: process.env.SMS_TEST_RECIPIENT ?? "",
+  smsGatewayUrl: process.env.SMS_GATEWAY_URL ?? "",
+  smsGatewayUsername: process.env.SMS_GATEWAY_USERNAME ?? "",
+  smsGatewayPassword: process.env.SMS_GATEWAY_PASSWORD ?? "",
+  smsGatewayTimeoutMs:
+    Number.isFinite(Number(process.env.SMS_GATEWAY_TIMEOUT_MS)) &&
+    Number(process.env.SMS_GATEWAY_TIMEOUT_MS) > 0
+      ? Number(process.env.SMS_GATEWAY_TIMEOUT_MS)
+      : 10000,
+  twilioAccountSid: process.env.TWILIO_ACCOUNT_SID ?? "",
+  twilioAuthToken: process.env.TWILIO_AUTH_TOKEN ?? "",
+  twilioFromNumber: process.env.TWILIO_FROM_NUMBER ?? "",
 };
