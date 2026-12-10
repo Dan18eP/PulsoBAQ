@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { isAuthError } from "../../lib/api";
 import { CostComparisonCard } from "./components/CostComparisonCard";
 import { InmuebleDetailSheet } from "./components/InmuebleDetailSheet";
 import { InmueblesList } from "./components/InmueblesList";
@@ -12,11 +13,11 @@ import { VulnerableKpisBar } from "./components/VulnerableKpisBar";
 import { ZonePlanView } from "./components/ZonePlanView";
 import {
   applySimulationToInmuebles,
+  deriveBaselineKpisFromInmuebles,
   fetchRainThresholdAlerts,
   fetchZonesPreventionPlan,
   simulatePreventionPlan,
   VERIFIED_14_ZONE_PLANS,
-  VERIFIED_BASELINE_KPIS,
   VERIFIED_RAIN_THRESHOLD_ALERTS,
 } from "./planApi";
 import type {
@@ -103,8 +104,16 @@ export function GestionPage() {
   const [items, setItems] = useState<InmueblePriorizadoDto[]>([]);
   const [total, setTotal] = useState<number>(0);
   const [loading, setLoading] = useState<boolean>(true);
+  const [refreshing, setRefreshing] = useState<boolean>(false);
+  const [refreshTick, setRefreshTick] = useState<number>(0);
   const [isFallbackApi, setIsFallbackApi] = useState<boolean>(false);
+  const [isMapFallback, setIsMapFallback] = useState<boolean>(true);
+  const [isPlanFallback, setIsPlanFallback] = useState<boolean>(true);
+  const [isSimFallback, setIsSimFallback] = useState<boolean>(false);
   const [fallbackReason, setFallbackReason] = useState<string | undefined>();
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [csvError, setCsvError] = useState<string | null>(null);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
 
   const [selectedInmueble, setSelectedInmueble] =
     useState<InmueblePriorizadoDto | null>(null);
@@ -146,6 +155,16 @@ export function GestionPage() {
   );
   const [isRainFallback, setIsRainFallback] = useState<boolean>(true);
 
+  const clearPrivateStateOnAuthError = useCallback((message: string) => {
+    setAuthError(message);
+    setAllMapItems([]);
+    setItems([]);
+    setTotal(0);
+    setSelectedInmueble(null);
+    setSelectedDetail(null);
+    setSimulationResult(null);
+  }, []);
+
   // Carga del listado priorizado desde `/api/gestion/inmuebles` (HU-05)
   useEffect(() => {
     let cancelled = false;
@@ -154,10 +173,17 @@ export function GestionPage() {
     fetchPrioritizedInmuebles(filters)
       .then((res) => {
         if (cancelled) return;
+        setAuthError(null);
         setItems(res.data.items);
         setTotal(res.data.total);
         setIsFallbackApi(res.isFallback);
         setFallbackReason(res.reason);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        if (isAuthError(err)) {
+          clearPrivateStateOnAuthError(err.message);
+        }
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -175,52 +201,99 @@ export function GestionPage() {
     filters.solo_2026_sin_visita,
     filters.page,
     filters.pageSize,
+    refreshTick,
+    clearPrivateStateOnAuthError,
   ]);
 
-  // Carga de los 910 inmuebles para extrusión 2.5D en MapLibre, auditoría ETL, plan 14 zonas y lluvia
+  // Carga/refresco de los inmuebles 2.5D, auditoría ETL, plan 14 zonas y lluvia
   useEffect(() => {
     let cancelled = false;
+    setRefreshing(true);
 
-    fetchAllMapInmuebles().then(({ items: fullItems }) => {
-      if (cancelled) return;
-      setAllMapItems(fullItems);
-    });
-
-    fetchQualityAuditReport().then(({ report, isFallback }) => {
-      if (cancelled) return;
-      setAuditReport(report);
-      setIsAuditFallback(isFallback);
-    });
-
-    fetchZonesPreventionPlan().then(({ zones }) => {
-      if (cancelled) return;
-      setZonePlans(zones);
-    });
-
-    fetchRainThresholdAlerts().then(({ alerts, isFallback }) => {
-      if (cancelled) return;
-      setRainAlerts(alerts);
-      setIsRainFallback(isFallback);
-    });
+    Promise.all([
+      fetchAllMapInmuebles(),
+      fetchQualityAuditReport(),
+      fetchZonesPreventionPlan(),
+      fetchRainThresholdAlerts(),
+    ])
+      .then(([mapRes, auditRes, planRes, rainRes]) => {
+        if (cancelled) return;
+        setAuthError(null);
+        setAllMapItems(mapRes.items);
+        setIsMapFallback(mapRes.isFallback);
+        setAuditReport(auditRes.report);
+        setIsAuditFallback(auditRes.isFallback);
+        setZonePlans(planRes.zones);
+        setIsPlanFallback(planRes.isFallback);
+        setRainAlerts(rainRes.alerts);
+        setIsRainFallback(rainRes.isFallback);
+        setLastSyncedAt(
+          new Date().toLocaleTimeString("es-CO", { hour12: false }),
+        );
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        if (isAuthError(err)) {
+          clearPrivateStateOnAuthError(err.message);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setRefreshing(false);
+      });
 
     return () => {
       cancelled = true;
     };
+  }, [refreshTick, clearPrivateStateOnAuthError]);
+
+  // Refresco automático al volver a la pestaña/vista (ej. tras registrar visita en /campo)
+  useEffect(() => {
+    const triggerRefresh = () => {
+      if (document.visibilityState === "visible") {
+        setRefreshTick((t) => t + 1);
+      }
+    };
+    window.addEventListener("focus", triggerRefresh);
+    document.addEventListener("visibilitychange", triggerRefresh);
+    return () => {
+      window.removeEventListener("focus", triggerRefresh);
+      document.removeEventListener("visibilitychange", triggerRefresh);
+    };
   }, []);
 
-  // Ejecución del simulador Antes vs. Después cuando cambia el modo o las zonas seleccionadas
+  const mapBaseItems = useMemo(
+    () => (allMapItems.length > 0 ? allMapItems : items),
+    [allMapItems, items],
+  );
+
+  // Ejecución del simulador Antes vs. Después cuando cambia el modo, zonas o datos base
   useEffect(() => {
     if (simulationMode === "baseline") {
       setSimulationResult(null);
+      setIsSimFallback(false);
       return;
     }
 
     let cancelled = false;
     setSimulating(true);
 
-    simulatePreventionPlan(zonePlans, simulationMode, selectedSimZones)
-      .then(({ result }) => {
-        if (!cancelled) setSimulationResult(result);
+    simulatePreventionPlan(
+      zonePlans,
+      simulationMode,
+      selectedSimZones,
+      mapBaseItems,
+    )
+      .then(({ result, isFallback }) => {
+        if (!cancelled) {
+          setSimulationResult(result);
+          setIsSimFallback(isFallback);
+        }
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        if (isAuthError(err)) {
+          clearPrivateStateOnAuthError(err.message);
+        }
       })
       .finally(() => {
         if (!cancelled) setSimulating(false);
@@ -229,7 +302,14 @@ export function GestionPage() {
     return () => {
       cancelled = true;
     };
-  }, [simulationMode, selectedSimZones, zonePlans]);
+  }, [
+    simulationMode,
+    selectedSimZones,
+    zonePlans,
+    mapBaseItems,
+    refreshTick,
+    clearPrivateStateOnAuthError,
+  ]);
 
   const handleSelectInmueble = useCallback(
     (inmueble: InmueblePriorizadoDto) => {
@@ -240,21 +320,36 @@ export function GestionPage() {
         .then(({ detail }) => {
           setSelectedDetail(detail);
         })
+        .catch((err) => {
+          if (isAuthError(err)) {
+            clearPrivateStateOnAuthError(err.message);
+          }
+        })
         .finally(() => {
           setLoadingDetail(false);
         });
     },
-    [],
+    [clearPrivateStateOnAuthError],
   );
 
   const handleDownloadCsv = useCallback(async () => {
     setDownloadingCsv(true);
+    setCsvError(null);
     try {
-      await downloadOfficialPrioritizationCsv(items);
+      await downloadOfficialPrioritizationCsv();
+    } catch (err) {
+      if (isAuthError(err)) {
+        clearPrivateStateOnAuthError(err.message);
+      }
+      setCsvError(
+        err instanceof Error
+          ? err.message
+          : "No se pudo descargar el CSV oficial del servidor.",
+      );
     } finally {
       setDownloadingCsv(false);
     }
-  }, [items]);
+  }, [clearPrivateStateOnAuthError]);
 
   const activeSimZonesSet = useMemo(() => {
     if (simulationMode === "baseline") return new Set<string>();
@@ -264,8 +359,14 @@ export function GestionPage() {
     return new Set(zonePlans.map((z) => z.id_zona));
   }, [simulationMode, selectedSimZones, zonePlans]);
 
-  // Aplica dinámicamente los factores de simulación sobre los 910 inmuebles del Mapa 2.5D y la lista
-  const mapBaseItems = allMapItems.length > 0 ? allMapItems : items;
+  const baselineKpis = useMemo(() => {
+    const liveHogares = !isPlanFallback
+      ? zonePlans.reduce((acc, z) => acc + z.hogares_total, 0)
+      : undefined;
+    return deriveBaselineKpisFromInmuebles(mapBaseItems, liveHogares);
+  }, [mapBaseItems, isPlanFallback, zonePlans]);
+
+  // Aplica dinámicamente los factores de simulación sobre los inmuebles del Mapa 2.5D y la lista
   const simulatedMapItems = useMemo(
     () =>
       applySimulationToInmuebles(
@@ -386,6 +487,15 @@ export function GestionPage() {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              disabled={refreshing || loading}
+              onClick={() => setRefreshTick((t) => t + 1)}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-100 hover:border-sky-500/50 hover:bg-slate-800/80 disabled:opacity-50"
+            >
+              {refreshing ? "Actualizando..." : "↻ Actualizar datos"}
+            </button>
+
+            <button
+              type="button"
               onClick={() => setAuditModalOpen(true)}
               className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-100 hover:border-emerald-500/50 hover:bg-slate-800/80"
             >
@@ -395,7 +505,7 @@ export function GestionPage() {
 
             <button
               type="button"
-              disabled={downloadingCsv}
+              disabled={downloadingCsv || Boolean(authError)}
               onClick={handleDownloadCsv}
               className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
             >
@@ -415,7 +525,7 @@ export function GestionPage() {
                 : "border border-slate-800 bg-slate-950/70 text-slate-300 hover:border-slate-700"
             }`}
           >
-            1. Mapa 2.5D y Lista Priorizada (910)
+            1. Mapa 2.5D y Lista Priorizada ({baselineKpis.total_inmuebles})
           </button>
           <button
             type="button"
@@ -443,21 +553,50 @@ export function GestionPage() {
       </header>
 
       <main className="mx-auto max-w-7xl space-y-4 px-4 py-4">
-        {isFallbackApi && (
+        {authError && (
+          <div
+            role="alert"
+            className="rounded-xl border border-rose-500/50 bg-rose-500/15 px-4 py-3 text-xs text-rose-100"
+          >
+            <strong>Acceso restringido (401/403):</strong> {authError} Inicia
+            sesión con el rol <code>gestor_riesgo</code> en{" "}
+            <a href="/login" className="font-bold underline">
+              /login
+            </a>{" "}
+            para cargar datos operativos o exportar el CSV oficial.
+          </div>
+        )}
+
+        {csvError && (
+          <div
+            role="alert"
+            className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-200"
+          >
+            <strong>Error en exportación oficial:</strong> {csvError}
+          </div>
+        )}
+
+        {!authError && (isFallbackApi || isMapFallback || isPlanFallback) && (
           <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
-            <strong>Modo previsualización resiliente:</strong>{" "}
-            <code>/api/gestion/inmuebles</code> respondió{" "}
-            <code>{fallbackReason}</code>. Mostrando KPIs oficiales validados en{" "}
-            <code>validation_summary.json</code> y muestra tipada compatible con
-            HU-05 / HU-06 hasta autenticar sesión <code>gestor_riesgo</code>.
+            <strong>Modo respaldo local activo:</strong>{" "}
+            {fallbackReason ? <code>{fallbackReason}</code> : "API no disponible"}.
+            Mostrando únicamente los {mapBaseItems.length} registros del respaldo
+            local ({lastSyncedAt ? `verificado ${lastSyncedAt}` : "sin conexión"}).
           </div>
         )}
 
         {/* Barra transversal obligatoria de KPIs y población vulnerable crítica (HU-10) */}
         <VulnerableKpisBar
-          baseline={VERIFIED_BASELINE_KPIS}
+          baseline={baselineKpis}
           simulationMode={simulationMode}
           simulationResult={simulationResult}
+          isFallback={isMapFallback || isPlanFallback}
+          sourceLabel={
+            isMapFallback || isPlanFallback
+              ? "Respaldo local (muestra reducida)"
+              : "PostgreSQL en vivo"
+          }
+          lastUpdatedAt={lastSyncedAt}
         />
 
         {/* Simulador transversal siempre accesible para ver impacto Antes/Después en Mapa y Plan */}
@@ -465,8 +604,10 @@ export function GestionPage() {
           mode={simulationMode}
           selectedZones={selectedSimZones}
           zones={zonePlans}
+          baseline={baselineKpis}
           result={simulationResult}
           simulating={simulating}
+          isFallback={isSimFallback}
           onChangeMode={setSimulationMode}
           onToggleZone={handleToggleSimZone}
           onSelectTopCriticalZones={handleSelectTopCriticalZones}
