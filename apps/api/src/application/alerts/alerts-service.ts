@@ -523,11 +523,7 @@ export function createAlertsService(
 
       const excluidosCount = totalHogares - elegiblesCount;
       const targetChannels: SingleAlertChannel[] =
-        input.canal === "MULTICANAL"
-          ? whatsapp.isConfigured()
-            ? ["SMS", "TELEGRAM", "WHATSAPP"]
-            : ["SMS", "TELEGRAM"]
-          : [input.canal];
+        input.canal === "MULTICANAL" ? ["SMS", "TELEGRAM"] : [input.canal];
 
       const resolvedRecipient = resolveTestRecipient();
       const defaultSmsDest = resolvedRecipient

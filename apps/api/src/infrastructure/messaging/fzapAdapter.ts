@@ -78,7 +78,7 @@ function normalizeRecipientTarget(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) return "";
   if (trimmed.includes("@")) return trimmed;
-  return trimmed.replace(/[^\d+]/g, "");
+  return trimmed.replace(/\D/g, "");
 }
 
 function extractMessageId(body: unknown): string {

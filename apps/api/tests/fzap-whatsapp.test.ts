@@ -103,19 +103,31 @@ test("POST /api/webhooks/fzap exige secreto, ignora fromMe/grupos y responde tex
   assert.equal(sentTexts.length, 1);
   assert.equal(sentTexts[0]?.to, "573001112233@s.whatsapp.net");
 
-  const voiceRes = await app.request("/api/webhooks/fzap", {
+  const voiceRes = await app.request("/api/webhooks/fzap?secret=fzap-secret-test", {
     method: "POST",
-    headers: { "Content-Type": "application/json", "x-fzap-secret": "fzap-secret-test" },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      chatJid: "573001112233@s.whatsapp.net",
-      audioBase64: Buffer.from([1, 2, 3]).toString("base64"),
-      mimeType: "audio/ogg",
+      type: "Message",
+      event: {
+        Info: { IsFromMe: false, Chat: "573001112233@s.whatsapp.net" },
+        Message: { audioMessage: { mimetype: "audio/ogg; codecs=opus" } },
+      },
+      base64: Buffer.from([1, 2, 3]).toString("base64"),
+      mimeType: "audio/ogg; codecs=opus",
     }),
   });
   assert.equal(voiceRes.status, 200);
   assert.equal(sentTexts.length, 2);
   assert.equal(sentAudios.length, 1);
   assert.equal(sentAudios[0]?.len, 64);
+
+  const receiptIgnored = await app.request("/api/webhooks/fzap", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-fzap-secret": "fzap-secret-test" },
+    body: JSON.stringify({ type: "ReadReceipt", event: { Info: { Chat: "573001112233@s.whatsapp.net" } } }),
+  });
+  assert.equal(receiptIgnored.status, 200);
+  assert.deepEqual(await receiptIgnored.json(), { ok: true, ignored: true });
 });
 
 test("dispatchZoneAlertCampaign soporta canal WHATSAPP con Ley 1581 y TTS opcional", async () => {

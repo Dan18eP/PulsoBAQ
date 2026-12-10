@@ -30,6 +30,11 @@ function normalizeWebhookPayload(raw: unknown): NormalizedWebhookMessage | null 
   const root = asRecord(raw);
   if (!root) return null;
 
+  const rootType = typeof root.type === "string" ? root.type.trim() : "";
+  if (rootType && rootType !== "Message") {
+    return null;
+  }
+
   const event = asRecord(root.event) ?? root;
   const info = asRecord(event.Info) ?? asRecord(event.info);
   const message = asRecord(event.Message) ?? asRecord(event.message);
@@ -44,17 +49,27 @@ function normalizeWebhookPayload(raw: unknown): NormalizedWebhookMessage | null 
     message?.conversation ?? extText?.text ?? root.text ?? "",
   ).trim();
 
+  const rawMime = String(
+    root.mimeType ?? audioMsg?.mimetype ?? "",
+  ).trim();
+  const isAudioEvent = Boolean(audioMsg) || rawMime.toLowerCase().startsWith("audio/");
+
   const audioBase64 = String(
-    root.audioBase64 ?? audioMsg?.base64 ?? "",
+    root.audioBase64 ??
+      (isAudioEvent ? root.base64 : undefined) ??
+      audioMsg?.base64 ??
+      "",
   ).trim();
 
   const audioUrl = String(
-    root.audioUrl ?? audioMsg?.url ?? audioMsg?.URL ?? "",
+    root.audioUrl ??
+      (isAudioEvent ? root.downloadURL : undefined) ??
+      audioMsg?.url ??
+      audioMsg?.URL ??
+      "",
   ).trim();
 
-  const mimeType = String(
-    root.mimeType ?? audioMsg?.mimetype ?? "audio/ogg",
-  ).trim();
+  const mimeType = rawMime || "audio/ogg";
 
   return {
     fromMe,
@@ -82,9 +97,11 @@ export function createFzapWebhookRoutes(deps?: {
       return c.json({ error: "Webhook FZAP no configurado." }, 503);
     }
 
-    const headerSecret =
-      c.req.header("x-fzap-secret") ?? c.req.header("x-webhook-secret");
-    if (!verifyFzapWebhookSecret(headerSecret, webhookSecret)) {
+    const providedSecret =
+      c.req.header("x-fzap-secret") ??
+      c.req.header("x-webhook-secret") ??
+      c.req.query("secret");
+    if (!verifyFzapWebhookSecret(providedSecret, webhookSecret)) {
       return c.json({ error: "Firma de webhook FZAP inválida." }, 401);
     }
 
