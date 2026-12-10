@@ -212,6 +212,7 @@ export const visitasCampo = pgTable("visitas_campo", {
   observaciones: text("observaciones"),
   latitudCampo: doublePrecision("latitud_campo"),
   longitudCampo: doublePrecision("longitud_campo"),
+  idempotencyKey: text("idempotency_key"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
