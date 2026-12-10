@@ -19,6 +19,7 @@ import { createPublicRoutes } from "./interfaces/routes/public.js";
 import { createOpenDataRoutes } from './interfaces/routes/open-data.js';
 import { createVisitHistoryRoutes } from './interfaces/routes/visit-history.js';
 import { createIncidentRoutes } from './interfaces/routes/incidents.js';
+import { createFzapWebhookRoutes } from "./interfaces/routes/webhooks-fzap.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -118,6 +119,7 @@ export function createApp(options: CreateAppOptions = {}) {
   app.route("/", createVigiaRoutes());
   app.route("/", createVigiaOperationsRoutes());
   app.route("/", createAssistantRoutes());
+  app.route("/", createFzapWebhookRoutes());
   app.route("/", createPublicRoutes());
   app.route('/', createOpenDataRoutes());
   app.route('/', createVisitHistoryRoutes());

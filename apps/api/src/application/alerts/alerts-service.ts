@@ -1,5 +1,10 @@
 import { createHash } from "node:crypto";
 import { and, desc, eq, ne } from "drizzle-orm";
+import {
+  createQvacLocalBridge,
+  type QvacLocalBridge,
+} from "../../infrastructure/ai/qvacLocalBridge.js";
+import { env } from "../../infrastructure/config/env.js";
 import { db } from "../../infrastructure/db/index.js";
 import {
   estacionesLluvia,
@@ -9,6 +14,11 @@ import {
   notificacionesLog,
   zonasAmenaza,
 } from "../../infrastructure/db/schema.js";
+import {
+  createFzapAdapter,
+  maskWhatsappTarget,
+  type FzapAdapter,
+} from "../../infrastructure/messaging/fzapAdapter.js";
 import {
   maskPhoneForLog,
   mapProviderStateToDeliveryLifecycle,
@@ -22,8 +32,8 @@ import {
   type TelegramNotifier,
 } from "../../infrastructure/messaging/telegramNotify.js";
 
-export type AlertChannel = "SMS" | "TELEGRAM" | "MULTICANAL";
-export type SingleAlertChannel = "SMS" | "TELEGRAM";
+export type AlertChannel = "SMS" | "TELEGRAM" | "WHATSAPP" | "MULTICANAL";
+export type SingleAlertChannel = "SMS" | "TELEGRAM" | "WHATSAPP";
 
 const DEDUPE_WINDOW_MS = 15 * 60 * 1000;
 const DEFAULT_VIGENCIA_MINUTOS = 60;
@@ -71,7 +81,7 @@ export interface ChannelDispatchOutcome {
   id_campana: string;
   canal: SingleAlertChannel;
   estado: DeliveryLifecycleState;
-  provider: "android_gateway" | "twilio" | "simulated" | "telegram";
+  provider: "android_gateway" | "twilio" | "simulated" | "telegram" | "fzap";
   provider_message_id: string | null;
   destinatario_prueba: string;
   simulado: boolean;
@@ -91,12 +101,13 @@ export interface DispatchCampaignResult {
   hogares_elegibles: number;
   sms_prueba_aceptados: number;
   telegram_prueba_aceptados: number;
+  whatsapp_prueba_aceptados?: number;
   hogares_excluidos: number;
   solo_acepta_notificaciones_true: true;
   destinatario_prueba: string;
   mensaje: string;
   estado: DeliveryLifecycleState;
-  provider: "android_gateway" | "twilio" | "simulated" | "telegram" | "multicanal";
+  provider: "android_gateway" | "twilio" | "simulated" | "telegram" | "fzap" | "multicanal";
   provider_message_id: string;
   simulado: boolean;
   deduplicado: boolean;
@@ -457,6 +468,8 @@ export function createAlertsService(
   telegram: TelegramNotifier = createTelegramNotifier(),
   repo: AlertsRepository = drizzleAlertsRepository,
   clock: () => number = () => Date.now(),
+  whatsapp: FzapAdapter = createFzapAdapter(),
+  localBridge: QvacLocalBridge = createQvacLocalBridge(),
 ): AlertsService {
   return {
     async getRainThresholdAlerts(): Promise<{ alerts: RainThresholdEvent[] }> {
@@ -516,6 +529,9 @@ export function createAlertsService(
       const defaultSmsDest = resolvedRecipient
         ? maskPhoneForLog(resolvedRecipient)
         : "No configurado";
+      const defaultWhatsappDest = env.whatsappTestRecipient.trim()
+        ? maskWhatsappTarget(env.whatsappTestRecipient)
+        : "WhatsApp de prueba (simulado)";
 
       const channelOutcomes: ChannelDispatchOutcome[] = [];
 
@@ -541,7 +557,11 @@ export function createAlertsService(
             provider_message_id: existing.providerMessageId,
             destinatario_prueba:
               existing.destinatarioPrueba ??
-              (subChannel === "SMS" ? defaultSmsDest : "Chat Telegram de prueba"),
+              (subChannel === "SMS"
+                ? defaultSmsDest
+                : subChannel === "WHATSAPP"
+                  ? defaultWhatsappDest
+                  : "Chat Telegram de prueba"),
             simulado: existing.estado === "SIMULADO_AUDITADO",
             deduplicado: true,
             expires_at: existing.expiresAt ? existing.expiresAt.toISOString() : null,
@@ -555,7 +575,11 @@ export function createAlertsService(
           idZona: zona.idZona,
           canal: subChannel,
           destinatarioPrueba:
-            subChannel === "SMS" ? defaultSmsDest : "Chat Telegram de prueba",
+            subChannel === "SMS"
+              ? defaultSmsDest
+              : subChannel === "WHATSAPP"
+                ? defaultWhatsappDest
+                : "Chat Telegram de prueba",
           mensaje: trimmedMessage,
           idempotencyKey: key,
           expiresAt,
@@ -585,6 +609,43 @@ export function createAlertsService(
             estado = "SIMULADO_AUDITADO";
           } else {
             estado = smsRes.deliveryState;
+          }
+        } else if (subChannel === "WHATSAPP") {
+          const alertText = `[PulsoBQ · ${zona.idZona} ${zona.nombreZona}] ${trimmedMessage} (${elegiblesCount} hogares habilitados Ley 1581)`;
+          const audioWav = localBridge.isEnabled()
+            ? await localBridge.synthesizeSpeech(alertText).catch(() => null)
+            : null;
+          const waTest = await whatsapp.sendTestAlert(alertText, audioWav);
+          const waGroup = await whatsapp
+            .sendCommunityGroupBroadcast(alertText, audioWav)
+            .catch(() => ({ status: "not_configured" as const }));
+
+          if (waTest.status === "accepted" || waGroup.status === "accepted") {
+            provider = "fzap";
+            estado = "ACEPTADO";
+            providerMessageId =
+              waTest.status === "accepted"
+                ? waTest.messageId
+                : waGroup.status === "accepted"
+                  ? waGroup.messageId
+                  : null;
+            destinatarioLog =
+              waGroup.status === "accepted" && waTest.status === "accepted"
+                ? `${defaultWhatsappDest} + Grupo`
+                : waGroup.status === "accepted"
+                  ? "Grupo comunitario WhatsApp"
+                  : defaultWhatsappDest;
+          } else if (waTest.status === "not_configured" && waGroup.status === "not_configured") {
+            provider = "simulated";
+            estado = "SIMULADO_AUDITADO";
+            destinatarioLog = "WhatsApp de prueba (simulado)";
+          } else {
+            provider = "fzap";
+            estado = "FALLIDO";
+            errorMsg =
+              (waTest.status === "failed" ? waTest.error : undefined) ??
+              (waGroup.status === "failed" ? waGroup.error : undefined) ??
+              "No se pudo confirmar envío por WhatsApp FZAP.";
           }
         } else {
           const telegramResult = await telegram.sendTestAlert(
@@ -634,6 +695,7 @@ export function createAlertsService(
       const primary = channelOutcomes[0];
       const smsOutcome = channelOutcomes.find((o) => o.canal === "SMS");
       const tgOutcome = channelOutcomes.find((o) => o.canal === "TELEGRAM");
+      const waOutcome = channelOutcomes.find((o) => o.canal === "WHATSAPP");
 
       const smsAccepted =
         smsOutcome &&
@@ -647,6 +709,13 @@ export function createAlertsService(
         (tgOutcome.estado === "ACEPTADO" ||
           tgOutcome.estado === "ENVIADO" ||
           tgOutcome.estado === "ENTREGADO")
+          ? 1
+          : 0;
+      const waAccepted =
+        waOutcome &&
+        (waOutcome.estado === "ACEPTADO" ||
+          waOutcome.estado === "ENVIADO" ||
+          waOutcome.estado === "ENTREGADO")
           ? 1
           : 0;
 
@@ -683,6 +752,7 @@ export function createAlertsService(
         hogares_elegibles: elegiblesCount,
         sms_prueba_aceptados: smsAccepted,
         telegram_prueba_aceptados: tgAccepted,
+        whatsapp_prueba_aceptados: waAccepted,
         hogares_excluidos: excluidosCount,
         solo_acepta_notificaciones_true: true,
         destinatario_prueba: channelOutcomes
