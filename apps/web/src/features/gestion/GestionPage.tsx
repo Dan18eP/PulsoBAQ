@@ -41,6 +41,7 @@ import {
 } from "./types";
 
 import { GestionVigias } from "../vigia/GestionVigias";
+import { vigiaApi } from "../vigia/vigiaApi";
 
 type GestionTab = "mapa_predios" | "plan_simulador" | "lluvia_alertas" | "vigias";
 
@@ -99,6 +100,7 @@ const DEFAULT_OPEN_DATA_LAYERS: OpenDataLayerOption[] = [
 
 export function GestionPage() {
   const [activeTab, setActiveTab] = useState<GestionTab>("mapa_predios");
+  const [vigiaPendingCount, setVigiaPendingCount] = useState<number>(0);
 
   // --- Estado HU-09 (Mapa + Lista + Explicabilidad + Auditoría ETL) ---
   const [filters, setFilters] = useState<GestionFiltersState>(INITIAL_FILTERS);
@@ -262,6 +264,21 @@ export function GestionPage() {
       document.removeEventListener("visibilitychange", triggerRefresh);
     };
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.all([vigiaApi.applications(), vigiaApi.queue()])
+      .then(([reqs, queue]) => {
+        if (cancelled) return;
+        const pendingApps = reqs.items.filter((i) => i.status === "pending").length;
+        const pendingReports = queue.items.filter((i) => i.status === "pending").length;
+        setVigiaPendingCount(pendingApps + pendingReports);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [refreshTick]);
 
   const mapBaseItems = useMemo(
     () => (allMapItems.length > 0 ? allMapItems : items),
@@ -555,19 +572,32 @@ export function GestionPage() {
             type="button"
             aria-pressed={activeTab === "vigias"}
             onClick={() => setActiveTab("vigias")}
-            className={`min-h-[38px] shrink-0 rounded-xl border px-3.5 py-1.5 text-xs font-semibold transition ${
+            className={`inline-flex min-h-[38px] shrink-0 items-center gap-2 rounded-xl border px-3.5 py-1.5 text-xs font-semibold transition ${
               activeTab === "vigias"
                 ? "border-emerald-400/50 bg-emerald-500/20 text-emerald-100"
                 : "border-slate-800 bg-slate-900/70 text-slate-300 hover:bg-slate-800"
             }`}
           >
-            4. Vigías Urbanos
+            <span>4. Vigías Comunitarios</span>
+            {vigiaPendingCount > 0 && (
+              <span className="badge-clean bg-amber-100 text-amber-800">
+                {vigiaPendingCount}
+              </span>
+            )}
           </button>
         </div>
       </header>
 
       {activeTab === "vigias" ? (
-        <div className="bg-surface text-navy-600"><GestionVigias /></div>
+        <div className="bg-surface text-navy-600">
+          <GestionVigias
+            onPendingCountChange={setVigiaPendingCount}
+            onFocusZoneOnMap={(idZona) => {
+              setFilters((f) => ({ ...f, id_zona: idZona, page: 1 }));
+              setActiveTab("mapa_predios");
+            }}
+          />
+        </div>
       ) : (
       <main className="mx-auto max-w-7xl space-y-4 px-4 py-4">
         {authError && (

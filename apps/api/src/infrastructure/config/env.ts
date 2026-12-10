@@ -111,6 +111,11 @@ export const env = {
   qvacModel: process.env.QVAC_MODEL ?? "Qwen3.8-27B-Q4_K_M",
   qvacLocalEnabled: process.env.QVAC_LOCAL_ENABLED === "true",
   qvacLocalUrl: parseLoopbackUrl(process.env.QVAC_LOCAL_URL, "http://127.0.0.1:3010"),
+  visionWorkerEnabled: process.env.VISION_WORKER_ENABLED === "true",
+  visionWorkerUrl: parseLoopbackUrl(
+    process.env.VISION_WORKER_URL,
+    "http://127.0.0.1:8090",
+  ),
   smsProvider: process.env.SMS_PROVIDER ?? "android_gateway",
   smsTestRecipient: process.env.SMS_TEST_RECIPIENT ?? "",
   smsGatewayUrl: process.env.SMS_GATEWAY_URL ?? "",
@@ -125,4 +130,10 @@ export const env = {
   twilioAccountSid: process.env.TWILIO_ACCOUNT_SID ?? "",
   twilioAuthToken: process.env.TWILIO_AUTH_TOKEN ?? "",
   twilioFromNumber: process.env.TWILIO_FROM_NUMBER ?? "",
+  fzapApiUrl: process.env.FZAP_API_URL ?? "",
+  fzapApiKey: process.env.FZAP_API_KEY ?? "",
+  fzapWebhookSecret: process.env.FZAP_WEBHOOK_SECRET ?? "",
+  fzapInstanceId: process.env.FZAP_INSTANCE_ID ?? "pulsobq",
+  whatsappTestRecipient: process.env.WHATSAPP_TEST_RECIPIENT ?? "",
+  fzapCommunityGroupJid: process.env.FZAP_COMMUNITY_GROUP_JID ?? "",
 };

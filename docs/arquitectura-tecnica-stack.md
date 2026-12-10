@@ -2,7 +2,7 @@
 
 **Proyecto:** Pulso Barranquilla Previene (`PulsoBQ`) — Retos *"Territorio Previene"* + *"Sé tu propio Centro de Datos (QVAC by Tether)"*  
 **Documentos Relacionados:** [producto-casos-de-uso-y-ux.md](./producto-casos-de-uso-y-ux.md) · [datos-contratos-y-flujo-demo.md](./datos-contratos-y-flujo-demo.md) · [arquitectura-tether-caribe-hack-2026.md](./arquitectura-tether-caribe-hack-2026.md)  
-**Última actualización:** 09 de diciembre de 2026
+**Última actualización:** 10 de diciembre de 2026
 
 ---
 
@@ -14,8 +14,8 @@
 | **Workers / ETL** | **Python 3.14** (`scripts/clean_sample.py`, `scripts/seed_postgres.py`) | Limpieza auditada de los 5 errores intencionales del ZIP oficial, generación de `data/clean/` y carga idempotente hacia PostgreSQL (listo para futuros workers de visión/ingesta). |
 | **Backend + Auth** | **Node.js + TypeScript** (`apps/api` con **Hono** + **`better-auth`**) | Arquitectura por capas limpias, RBAC real (`gestor_riesgo`, `funcionario_campo`), motor determinista Ley 1523, simulador, costeo COP y exportación CSV. |
 | **Frontend Mobile-First** | **React + Vite + TypeScript + Tailwind CSS + MapLibre GL JS** (`apps/web`) | Diseño *mobile-first* (`>= 360px`), *bottom nav* / *bottom sheet* en móvil, panel dividido en escritorio y `@media print` para la ficha familiar. |
-| **IA Local / Delegada** | **QVAC Fabric** (`https://64.226.114.64/v1/chat/completions`, modelo `Qwen3.8-27B-Q4_K_M` con `tool_calls`) | **Regla estricta del Track QVAC:** cero APIs de IA en la nube cerradas (OpenAI, Anthropic, OpenRouter). Toda inferencia pasa por QVAC autenticado con token en `.env`. |
-| **Mensajería & Inclusión** | **Bot Asistente en Telegram (`grammY`)** + **Adaptador SMS en vivo** | Bot conectado a QVAC (`tool_calls`) + PostgreSQL para adultos mayores (puente hacia WhatsApp en producción); SMS en tiempo real a números de prueba respetando `acepta_notificaciones = True`. |
+| **IA Local / Delegada** | **QVAC Fabric** (`Qwen3.8-27B-Q4_K_M` con `tool_calls`) + **`qvac-local` (`@qvac/sdk` `:3010`)** + **`vision_worker` (`YOLOv8n :8090`)** | **Regla estricta del Track QVAC:** cero APIs de IA en la nube cerradas. Inferencia remota autorizada en QVAC + workers locales desacoplados para TTS Supertonic, Whisper STT, RAG, LLM fallback y conteo visual YOLO en RAM. |
+| **Mensajería & Inclusión** | **Bot Telegram (`grammY`)** + **WhatsApp FZAP (`:8085`, Bot 1-a-1 + Grupo `@g.us`)** + **SMS en vivo** | Atención ciudadana accesible por texto y notas de voz sin exponer PII; alertas en vivo respetando `acepta_notificaciones = True`. |
 | **Capa P2P (Track QVAC)** | **Holesail** (tunelización P2P) + **Pear Runtime** (módulo desacoplado) | Exposición directa sin nubes comerciales hacia móviles en `/campo` y sincronización P2P ligera de alertas críticas entre nodos locales. |
 
 | **Despliegue y Open Source** | **Railway** (`railway.toml` + `Dockerfile`) · **Licencia MIT** | Servicio unificado en Railway (Hono sirviendo `/api` + `apps/web/dist` sin CORS) y repositorio código abierto con créditos explícitos a Tether, Territorio Previene y fuentes abiertas. |
@@ -117,11 +117,17 @@ QVAC_MODEL=Qwen3.8-27B-Q4_K_M
 
 # Canales de notificación y accesibilidad (Opcional / Bonus)
 TELEGRAM_BOT_TOKEN=
-SMS_PROVIDER=twilio
+SMS_PROVIDER=android_gateway
 SMS_TEST_RECIPIENT=
-TWILIO_ACCOUNT_SID=
-TWILIO_AUTH_TOKEN=
-TWILIO_FROM_NUMBER=
+QVAC_LOCAL_ENABLED=false
+QVAC_LOCAL_URL=http://127.0.0.1:3010
+VISION_WORKER_ENABLED=false
+VISION_WORKER_URL=http://127.0.0.1:8090
+FZAP_API_URL=
+FZAP_API_KEY=
+FZAP_WEBHOOK_SECRET=
+WHATSAPP_TEST_RECIPIENT=
+FZAP_COMMUNITY_GROUP_JID=
 ```
 
 ## Circuito de vigías urbanos

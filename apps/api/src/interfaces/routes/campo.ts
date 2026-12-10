@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type MiddlewareHandler } from "hono";
 import {
   campoVisitasService,
   VisitConflictError,
@@ -10,6 +10,10 @@ import {
   createQvacLocalBridge,
   type QvacLocalBridge,
 } from "../../infrastructure/ai/qvacLocalBridge.js";
+import {
+  createVisionBridge,
+  type VisionBridge,
+} from "../../infrastructure/ai/visionBridge.js";
 import {
   requireRole,
   type AppVariables,
@@ -34,14 +38,64 @@ function parseBool(value: string | undefined): boolean {
 export function createCampoRoutes(
   service: CampoVisitasService = campoVisitasService,
   localBridge: QvacLocalBridge = createQvacLocalBridge(),
+  visionBridge: VisionBridge = createVisionBridge(),
+  campoAuthMiddleware: MiddlewareHandler<{ Variables: AppVariables }> = requireRole("funcionario_campo"),
 ) {
   const router = new Hono<{ Variables: AppVariables }>();
 
-  router.use("/api/campo/visitas", requireRole("funcionario_campo"));
-  router.use("/api/campo/visitas/*", requireRole("funcionario_campo"));
-  router.use("/api/campo/transcribe", requireRole("funcionario_campo"));
+  router.use("/api/campo/visitas", campoAuthMiddleware);
+  router.use("/api/campo/visitas/*", campoAuthMiddleware);
+  router.use("/api/campo/transcribe", campoAuthMiddleware);
+  router.use("/api/campo/vision-analyze", campoAuthMiddleware);
+
+  router.post("/api/campo/vision-analyze", async (c) => {
+    const contentLength = Number(c.req.header("content-length"));
+    if (Number.isFinite(contentLength) && contentLength > 8 * 1024 * 1024) {
+      return c.json({ error: "Imagen excede el límite permitido (4 MB)." }, 413);
+    }
+    const body = await c.req.json().catch(() => null);
+    const imageBase64 =
+      typeof body?.image_base64 === "string" ? body.image_base64.trim() : "";
+    const zoneId =
+      typeof body?.id_zona === "string" && body.id_zona.trim()
+        ? body.id_zona.trim().slice(0, 64)
+        : "CAMPO-ON-DEMAND";
+
+    if (!imageBase64 || imageBase64.length > 5_500_000) {
+      return c.json({ error: "Imagen inválida o supera el límite permitido (4 MB)." }, 400);
+    }
+
+    if (!visionBridge.isEnabled()) {
+      return c.json(
+        { error: "Worker local de Visión Edge (YOLO) no habilitado." },
+        503,
+      );
+    }
+
+    const user = c.get("user");
+    const analysis = await visionBridge.analyzeImage(
+      imageBase64,
+      zoneId,
+      user?.id ? `campo-${user.id}` : "campo-tablet",
+    );
+    if (!analysis) {
+      return c.json(
+        { error: "Worker local de Visión Edge (YOLO) no disponible en este momento." },
+        503,
+      );
+    }
+
+    return c.json({
+      ...analysis,
+      source: "yolo_edge",
+    });
+  });
 
   router.post("/api/campo/transcribe", async (c) => {
+    const contentLength = Number(c.req.header("content-length"));
+    if (Number.isFinite(contentLength) && contentLength > 8 * 1024 * 1024) {
+      return c.json({ error: "Audio excede el límite permitido (5 MB)." }, 413);
+    }
     const body = await c.req.json().catch(() => null);
     const audioBase64 =
       typeof body?.audio_base64 === "string" ? body.audio_base64.trim() : "";
@@ -51,6 +105,9 @@ export function createCampoRoutes(
       return c.json({ error: "Audio inválido o demasiado grande." }, 400);
     }
     const bytes = Buffer.from(audioBase64, "base64");
+    if (bytes.byteLength === 0 || bytes.byteLength > 5 * 1024 * 1024) {
+      return c.json({ error: "Audio inválido o supera 5 MB." }, 400);
+    }
     const text = await localBridge.transcribeAudio(bytes, mimeType);
     if (!text) {
       return c.json(

@@ -10,7 +10,7 @@ export interface RagSearchHit {
 
 export interface QvacLocalBridge {
   isEnabled(): boolean;
-  synthesizeSpeech(text: string): Promise<Buffer | null>;
+  synthesizeSpeech(text: string, format?: "wav" | "ogg"): Promise<Buffer | null>;
   transcribeAudio(audio: Uint8Array, mimeType?: string): Promise<string | null>;
   searchRag(query: string, topK?: number): Promise<RagSearchHit[]>;
 }
@@ -49,7 +49,7 @@ export function createQvacLocalBridge(
       return available;
     },
 
-    async synthesizeSpeech(text: string): Promise<Buffer | null> {
+    async synthesizeSpeech(text: string, format: "wav" | "ogg" = "wav"): Promise<Buffer | null> {
       if (!available) return null;
       const clean = text.trim().slice(0, 600);
       if (!clean) return null;
@@ -57,9 +57,12 @@ export function createQvacLocalBridge(
         const res = await fetchImpl(`${baseUrl}/tts`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text: clean }),
+          body: JSON.stringify({
+            text: clean,
+            ...(format === "ogg" ? { format: "ogg" } : {}),
+          }),
           redirect: "error",
-          signal: AbortSignal.timeout(20_000),
+          signal: AbortSignal.timeout(60_000),
         });
         if (!res.ok) return null;
         const buf = Buffer.from(await res.arrayBuffer());
@@ -85,7 +88,7 @@ export function createQvacLocalBridge(
             mime_type: mimeType,
           }),
           redirect: "error",
-          signal: AbortSignal.timeout(30_000),
+          signal: AbortSignal.timeout(90_000),
         });
         if (!res.ok) return null;
         const payload = (await res.json().catch(() => null)) as

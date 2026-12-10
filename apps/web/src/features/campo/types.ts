@@ -32,3 +32,17 @@ export interface VisitaResult {
   inmueble_actualizado: CampoInmueble;
   total_recalculados: number;
 }
+export interface VisionAnalyzeResponse {
+  threat_type: string;
+  confidence: number;
+  exposure_count: { pedestrians: number; vehicles: number };
+  sensor_hash: string;
+  signals: string[];
+  inference_ms: number;
+  raw_media_discarded: boolean;
+  source?: string;
+}
+export interface CampoTranscribeResponse {
+  text: string;
+  source?: string;
+}

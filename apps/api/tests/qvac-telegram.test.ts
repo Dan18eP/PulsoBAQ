@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createQvacClient, isAllowedQvacEndpoint } from "../src/infrastructure/ai/qvacClient.js";
 import { createQvacLocalBridge } from "../src/infrastructure/ai/qvacLocalBridge.js";
+import { createVisionBridge } from "../src/infrastructure/ai/visionBridge.js";
 import { citizenIntent, parseBarrioName, verifyTelegramBot } from "../src/infrastructure/messaging/telegramBot.js";
 import { createCitizenAssistant } from "../src/infrastructure/ai/citizenAssistant.js";
+import { createCitizenChatEngine } from "../src/infrastructure/ai/citizenChatEngine.js";
 import { createTelegramNotifier } from "../src/infrastructure/messaging/telegramNotify.js";
 import { resumenPlanZona, type ResumenPlanZonaItem } from "../src/infrastructure/ai/tools.js";
 import { createAssistantRoutes, validateGestionBriefFidelity } from "../src/interfaces/routes/assistant.js";
@@ -30,6 +32,10 @@ test("el chat admite barrios con números sin aceptar campos que parezcan teléf
   assert.equal(parseBarrioName("123456"), undefined);
   assert.deepEqual(citizenIntent("¿Cómo está el barrio Ciudadela 20 de Julio?"),
     { kind: "barrio", barrio: "Ciudadela 20 de Julio" });
+  assert.deepEqual(citizenIntent("Qué riesgo tiene San Isidro"),
+    { kind: "barrio", barrio: "San Isidro" });
+  assert.deepEqual(citizenIntent("¿Qué riesgo hay en La Esperanza?"),
+    { kind: "barrio", barrio: "La Esperanza" });
 });
 
 test("Qwen solo ordena hechos aprobados y se descarta cualquier salida distinta", async () => {
@@ -155,6 +161,7 @@ test("resumenPlanZona entrega indicadores vulnerables completos y validateGestio
 
   assert.equal(plan.length, 1);
   assert.equal(plan[0].inmuebles_criticos_despues, 1);
+  assert.equal(plan[0].personas_vulnerables_critico_antes, 14);
   assert.equal(plan[0].personas_vulnerables_critico_despues, 4);
   assert.equal(plan[0].k_anonimato_critico_suprimido, false);
   assert.equal(plan[0].costo_plan_recomendado_cop, 192_400_000);
@@ -175,7 +182,7 @@ test("resumenPlanZona entrega indicadores vulnerables completos y validateGestio
 
   // Acepta resumen fiel con población vulnerable residual != 0
   const goodSummary = validateGestionBriefFidelity(
-    "Datos sintéticos: en ZD-01 los críticos pasan de 3 a 1 (2 mitigados), permaneciendo 4 vulnerables residuales con plan recomendado de 192 M COP.",
+    "Datos sintéticos: en ZD-01 los críticos pasan de 3 a 1 (2 mitigados), permaneciendo 4 vulnerables residuales de 14 iniciales con plan recomendado de 192 M COP.",
     plan,
   );
   assert.equal(goodSummary.valid, true, goodSummary.reason);
@@ -280,4 +287,105 @@ test("POST /api/public/assistant pasa por citizenAssistant y /tts respeta Ley 15
     body: JSON.stringify({ audio_base64: Buffer.from([1, 2, 3]).toString("base64") }),
   });
   assert.equal(unauthTranscribe.status, 401);
+});
+
+test("citizenChatEngine resuelve texto (incl. RAG abierto y PII Ley 1581) y audio con Whisper+TTS", async () => {
+  const wav = Buffer.alloc(52);
+  wav.write("RIFF", 0, "ascii");
+  const engine = createCitizenChatEngine({
+    askCitizen: async (_topic, facts) => ({ facts, source: "qvac" }),
+    localBridge: {
+      isEnabled: () => true,
+      synthesizeSpeech: async () => wav,
+      transcribeAudio: async () => "¿Dónde me resguardo si hay arroyo?",
+      searchRag: async () => [
+        {
+          id: "plan:1",
+          title: "Plan Comunitario · Las Flores",
+          source: "planes_comunitarios.json",
+          text: "Punto de encuentro: Cancha La Floresta.",
+          score: 0.91,
+        },
+      ],
+    },
+  });
+
+  const piiRes = await engine.handleTextQuery("Mi ficha es FICHA-ZI01-99");
+  assert.equal(piiRes.text.includes("Mi ficha"), true);
+
+  const openRes = await engine.handleTextQuery("¿Dónde hay punto de encuentro por arroyo?");
+  assert.equal(openRes.usedRag, true);
+  assert.equal(openRes.source, "qvac");
+  assert.equal(openRes.text.includes("Cancha La Floresta"), true);
+
+  const voiceRes = await engine.handleVoiceQuery(new Uint8Array([1, 2, 3, 4]), "audio/ogg");
+  assert.equal(voiceRes.transcript, "¿Dónde me resguardo si hay arroyo?");
+  assert.ok(voiceRes.audioWav);
+  assert.equal(voiceRes.audioWav.toString("ascii", 0, 4), "RIFF");
+});
+
+test("POST /api/campo/vision-analyze exige auth, devuelve 503 si disabled y reenvía conteo YOLO", async () => {
+  const visionDisabled = createVisionBridge({ enabled: false, url: "http://127.0.0.1:8090" });
+  const unauthApp = createCampoRoutes(undefined, undefined, visionDisabled);
+  const unauthRes = await unauthApp.request("/api/campo/vision-analyze", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ image_base64: "AAAA", id_zona: "ZI-01" }),
+  });
+  assert.equal(unauthRes.status, 401);
+
+  const allowCampo = async (
+    c: { set: (k: "user", v: { id: string; email: string; name: string; role: "funcionario_campo" }) => void },
+    next: () => Promise<void>,
+  ) => {
+    c.set("user", {
+      id: "campo-1",
+      email: "campo@pulso.local",
+      name: "Campo",
+      role: "funcionario_campo",
+    });
+    await next();
+  };
+
+  const disabledApp = createCampoRoutes(undefined, undefined, visionDisabled, allowCampo as never);
+  const disabledRes = await disabledApp.request("/api/campo/vision-analyze", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ image_base64: "AAAA", id_zona: "ZI-01" }),
+  });
+  assert.equal(disabledRes.status, 503);
+
+  const visionMock = createVisionBridge(
+    { enabled: true, url: "http://127.0.0.1:8090" },
+    async (url) => {
+      assert.equal(url, "http://127.0.0.1:8090/analyze");
+      return Response.json({
+        threat_type: "inundacion",
+        confidence: 0.87,
+        exposure_count: { pedestrians: 3, vehicles: 2 },
+        sensor_hash: "sha256:abc",
+        signals: ["vehicle_in_flood_risk"],
+        inference_ms: 94.2,
+        raw_media_discarded: true,
+      });
+    },
+  );
+  const okApp = createCampoRoutes(undefined, undefined, visionMock, allowCampo as never);
+  const okRes = await okApp.request("/api/campo/vision-analyze", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ image_base64: "data:image/jpeg;base64,AAAA", id_zona: "ZI-01" }),
+  });
+  assert.equal(okRes.status, 200);
+  const okJson = (await okRes.json()) as {
+    threat_type: string;
+    exposure_count: { pedestrians: number; vehicles: number };
+    raw_media_discarded: boolean;
+    source: string;
+  };
+  assert.equal(okJson.threat_type, "inundacion");
+  assert.equal(okJson.exposure_count.pedestrians, 3);
+  assert.equal(okJson.exposure_count.vehicles, 2);
+  assert.equal(okJson.raw_media_discarded, true);
+  assert.equal(okJson.source, "yolo_edge");
 });

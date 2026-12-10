@@ -26,7 +26,7 @@ export function RainAlertsConsole({
     alerts[0]?.id_zona ?? "ZI-01",
   );
   const [customMessage, setCustomMessage] = useState<string>("");
-  const [channel, setChannel] = useState<"SMS" | "TELEGRAM" | "MULTICANAL">("SMS");
+  const [channel, setChannel] = useState<"SMS" | "TELEGRAM" | "WHATSAPP" | "MULTICANAL">("SMS");
   const [dispatching, setDispatching] = useState<boolean>(false);
   const [dispatchError, setDispatchError] = useState(false);
   const [refreshingId, setRefreshingId] = useState<string | null>(null);
@@ -234,19 +234,18 @@ export function RainAlertsConsole({
             <select
               value={channel}
               onChange={(event) => {
-                const val = event.target.value;
+                const next = event.target.value;
                 setChannel(
-                  val === "TELEGRAM"
-                    ? "TELEGRAM"
-                    : val === "MULTICANAL"
-                      ? "MULTICANAL"
-                      : "SMS",
+                  next === "TELEGRAM" || next === "WHATSAPP" || next === "MULTICANAL"
+                    ? next
+                    : "SMS",
                 );
               }}
               className="mt-1 block min-h-[44px] w-full rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs text-slate-100"
             >
               <option value="SMS">SMS (SMSGate Cloud / Local)</option>
               <option value="TELEGRAM">Telegram</option>
+              <option value="WHATSAPP">WhatsApp (FZAP)</option>
               <option value="MULTICANAL">Multicanal (SMS + Telegram)</option>
             </select>
           </label>
@@ -290,7 +289,9 @@ export function RainAlertsConsole({
                 ? "Enviar un SMS de prueba"
                 : channel === "TELEGRAM"
                   ? "Enviar un Telegram de prueba"
-                  : "Enviar prueba Multicanal (SMS + Telegram)"}
+                  : channel === "WHATSAPP"
+                    ? "Enviar alerta WhatsApp de prueba"
+                    : "Enviar prueba Multicanal (SMS + Telegram)"}
           </button>
         </div>
       </div>

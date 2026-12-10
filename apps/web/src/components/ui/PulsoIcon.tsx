@@ -31,7 +31,9 @@ export type PulsoIconName =
   | "clock"
   | "arrowRight"
   | "wifiOff"
-  | "shieldCheck";
+  | "shieldCheck"
+  | "camera"
+  | "mic";
 
 interface PulsoIconProps {
   name: PulsoIconName;
@@ -196,6 +198,19 @@ const ICON_PATHS: Record<PulsoIconName, ReactNode> = {
     <>
       <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
       <path d="m9 12 2 2 4-4" />
+    </>
+  ),
+  camera: (
+    <>
+      <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
+      <circle cx="12" cy="13" r="3" />
+    </>
+  ),
+  mic: (
+    <>
+      <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+      <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+      <line x1="12" x2="12" y1="19" y2="22" />
     </>
   ),
 };
