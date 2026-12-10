@@ -100,6 +100,8 @@ export default function App() {
         />
       )}
 
+<<<<<<< HEAD
+=======
       {pathname === "/vigia/unete" && <JoinVigia onNavigate={navigate} />}
       {pathname === "/vigia/alta" && <EnrollVigia onNavigate={navigate} />}
       {pathname === "/vigia" && (
@@ -107,6 +109,9 @@ export default function App() {
           <VigiaPage />
         </RoleGuard>
       )}
+      {pathname === "/login" && <LoginPage onNavigate={navigate} />}
+
+>>>>>>> origin/develop
       {pathname === "/gestion" && (
         <RoleGuard
           allowedRoles={["gestor_riesgo"]}
