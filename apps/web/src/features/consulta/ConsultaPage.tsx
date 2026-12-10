@@ -18,6 +18,7 @@ import { FichaControladaCard } from "./components/FichaControladaCard";
 import { PreventionGuidePanel } from "./components/PreventionGuidePanel";
 import { ZoneAggregateCards } from "./components/ZoneAggregateCards";
 import { ZoneExplainabilityPanel } from "./components/ZoneExplainabilityPanel";
+import { PublicPanicBar } from "../familia/PublicPanicBar";
 import {
   fetchActivePublicAlerts,
   fetchPublicSummary,
@@ -351,6 +352,8 @@ export function ConsultaPage({
             />
           </section>
 
+          <PublicPanicBar zones={summary.zonas} />
+
           <section id="seccion-mapa" className="space-y-3">
             {/* Barra funcional de escenarios de desastre para saltar directo a Inundación / Deslizamiento / Incendio en 2.5D */}
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-navy-100 bg-white/95 px-3.5 py-2.5 shadow-xs">
@@ -495,7 +498,7 @@ export function ConsultaPage({
         </div>
       )}
 
-      {/* Vista 4: Consulta Controlada de Ficha Familiar */}
+      {/* Vista 4: Consulta Controlada de Ficha Familiar (Ley 1581) */}
       {view === "ficha" && (
         <div className="no-print">
           <FichaControladaCard initialCodigo={initialFichaCode} />

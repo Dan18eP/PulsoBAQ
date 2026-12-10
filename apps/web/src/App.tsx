@@ -15,6 +15,8 @@ import { JoinVigia, EnrollVigia } from "./features/vigia/VigiaForms";
 const GestionPage = lazy(() => import('./features/gestion/GestionPage').then(m => ({ default: m.GestionPage })));
 const VigiaPage = lazy(() => import('./features/vigia/VigiaPage').then(m => ({ default: m.VigiaPage })));
 const CampoPage = lazy(() => import('./features/campo/CampoPage').then(m => ({ default: m.CampoPage })));
+const FamiliaPage = lazy(() => import('./features/familia/FamiliaPage').then(m => ({ default: m.FamiliaPage })));
+const PrediccionPage = lazy(() => import('./features/prediccion/PrediccionPage').then(m => ({ default: m.PrediccionPage })));
 
 export default function App() {
   const { pathname, search, isPublicPortal, navigate } = useNavigation();
@@ -100,6 +102,9 @@ export default function App() {
           onNavigate={navigate}
         />
       )}
+
+      {pathname === "/familia" && <FamiliaPage initialCodigo={fichaFromQuery} onNavigate={navigate} />}
+      {pathname === "/prediccion" && <PrediccionPage onNavigate={navigate} />}
 
       {pathname === "/vigia/unete" && <JoinVigia onNavigate={navigate} />}
       {pathname === "/vigia/alta" && <EnrollVigia onNavigate={navigate} />}

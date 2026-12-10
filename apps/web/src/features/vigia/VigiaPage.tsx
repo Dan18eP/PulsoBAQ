@@ -245,6 +245,20 @@ export function VigiaPage() {
           <p className="text-sm">Montos registrados por el ledger.</p>
           <p>Pendiente: {formatAmount(dashboard.rewards.pending)}</p>
           <p>Liquidado: {formatAmount(dashboard.rewards.paid)}</p>
+          {dashboard.incentiveModel && (
+            <div className="space-y-1.5 rounded-xl border border-navy-100 bg-navy-50/60 p-3 text-xs text-navy-600">
+              <p className="font-bold">Esquema en 2 capas (disponibilidad + corroboración):</p>
+              <p>
+                Base por vigilancia activa ({dashboard.incentiveModel.availabilityBase.activeDevicesCount} cámaras · racha {dashboard.incentiveModel.availabilityBase.streakDays} d):{" "}
+                <strong>{formatAmount(dashboard.incentiveModel.availabilityBase.estimatedBasePdemo)} PDEMO</strong>
+              </p>
+              <p>
+                Bono por señales corroboradas ({dashboard.incentiveModel.corroborationBonus.corroboratedReportsCount}):{" "}
+                <strong>{formatAmount(dashboard.incentiveModel.corroborationBonus.estimatedBonusPdemo)} PDEMO</strong>
+              </p>
+              <p className="text-[11px] text-ink-soft">{dashboard.incentiveModel.policyNote}</p>
+            </div>
+          )}
           {(dashboard.rewards.items ?? []).filter((reward) => reward.status === "paid" && reward.txHash).map((receipt) => <p key={receipt.reportId} className="break-all text-sm">Comprobante: {receipt.txHash}</p>)}
         </Card>
         <Card title="Reportes recientes">

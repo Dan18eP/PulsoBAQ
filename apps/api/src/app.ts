@@ -19,6 +19,9 @@ import { createPublicRoutes } from "./interfaces/routes/public.js";
 import { createOpenDataRoutes } from './interfaces/routes/open-data.js';
 import { createVisitHistoryRoutes } from './interfaces/routes/visit-history.js';
 import { createIncidentRoutes } from './interfaces/routes/incidents.js';
+import { createFamiliaRoutes } from "./interfaces/routes/familia.js";
+import { createEmergencyRoutes } from "./interfaces/routes/emergency.js";
+import { createCompromisedZonesRoutes } from "./interfaces/routes/compromised-zones.js";
 import { createFzapWebhookRoutes } from "./interfaces/routes/webhooks-fzap.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -124,6 +127,9 @@ export function createApp(options: CreateAppOptions = {}) {
   app.route('/', createOpenDataRoutes());
   app.route('/', createVisitHistoryRoutes());
   app.route('/', createIncidentRoutes());
+  app.route("/", createFamiliaRoutes());
+  app.route("/", createEmergencyRoutes());
+  app.route("/", createCompromisedZonesRoutes());
 
   app.all("/api/*", (c) => c.json({ error: "Ruta API no encontrada" }, 404));
 

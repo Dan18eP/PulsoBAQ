@@ -1,4 +1,4 @@
-import { doublePrecision, index, integer, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, doublePrecision, index, integer, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 import { user, zonasAmenaza } from "./schema.js";
 
 const date = (name: string) => timestamp(name, { withTimezone: true });
@@ -7,6 +7,11 @@ export const vigiaApplications = pgTable("vigia_applications", {
   id: text("id").primaryKey(),
   email: text("email").notNull().unique(),
   participation: text("participation").notNull(),
+  zoneId: text("zone_id"),
+  canCollaborate24h: boolean("can_collaborate_24h").notNull().default(false),
+  priorityScore: integer("priority_score").notNull().default(0),
+  priorityTier: text("priority_tier").notNull().default("estandar"),
+  priorityRationale: text("priority_rationale"),
   status: text("status").notNull().default("pending"),
   tokenHash: text("token_hash").unique(),
   expiresAt: date("expires_at"),
