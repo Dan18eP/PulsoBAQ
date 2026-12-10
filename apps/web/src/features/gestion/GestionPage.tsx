@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { isAuthError } from "../../lib/api";
+import { isAuthError, apiFetch } from "../../lib/api";
+import { PulsoIcon } from "../../components/ui/PulsoIcon";
 import { CostComparisonCard } from "./components/CostComparisonCard";
+import { EmergencyTriagePanel } from "./components/EmergencyTriagePanel";
 import { InmuebleDetailSheet } from "./components/InmuebleDetailSheet";
 import { InmueblesList } from "./components/InmueblesList";
 import { Map25D } from "./components/Map25D";
@@ -43,7 +45,7 @@ import {
 import { GestionVigias } from "../vigia/GestionVigias";
 import { vigiaApi } from "../vigia/vigiaApi";
 
-type GestionTab = "mapa_predios" | "plan_simulador" | "lluvia_alertas" | "vigias";
+type GestionTab = "mapa_predios" | "plan_simulador" | "lluvia_alertas" | "vigias" | "emergencias";
 
 const INITIAL_FILTERS: GestionFiltersState = {
   localidad: "",
@@ -101,6 +103,7 @@ const DEFAULT_OPEN_DATA_LAYERS: OpenDataLayerOption[] = [
 export function GestionPage() {
   const [activeTab, setActiveTab] = useState<GestionTab>("mapa_predios");
   const [vigiaPendingCount, setVigiaPendingCount] = useState<number>(0);
+  const [openEmergenciesCount, setOpenEmergenciesCount] = useState<number>(0);
 
   // --- Estado HU-09 (Mapa + Lista + Explicabilidad + Auditoría ETL) ---
   const [filters, setFilters] = useState<GestionFiltersState>(INITIAL_FILTERS);
@@ -267,12 +270,27 @@ export function GestionPage() {
 
   useEffect(() => {
     let cancelled = false;
-    void Promise.all([vigiaApi.applications(), vigiaApi.queue()])
-      .then(([reqs, queue]) => {
+    void Promise.allSettled([
+      vigiaApi.applications(),
+      vigiaApi.queue(),
+      apiFetch<{ incidents?: Array<{ status?: string }> }>("/api/gestion/emergencies"),
+    ])
+      .then(([reqs, queue, emerg]) => {
         if (cancelled) return;
-        const pendingApps = reqs.items.filter((i) => i.status === "pending").length;
-        const pendingReports = queue.items.filter((i) => i.status === "pending").length;
+        const pendingApps =
+          reqs.status === "fulfilled"
+            ? reqs.value.items.filter((i) => i.status === "pending").length
+            : 0;
+        const pendingReports =
+          queue.status === "fulfilled"
+            ? queue.value.items.filter((i) => i.status === "pending").length
+            : 0;
         setVigiaPendingCount(pendingApps + pendingReports);
+        if (emerg.status === "fulfilled" && Array.isArray(emerg.value.incidents)) {
+          setOpenEmergenciesCount(
+            emerg.value.incidents.filter((i) => i.status === "open").length,
+          );
+        }
       })
       .catch(() => {});
     return () => {
@@ -585,10 +603,34 @@ export function GestionPage() {
               </span>
             )}
           </button>
+          <button
+            type="button"
+            aria-pressed={activeTab === "emergencias"}
+            onClick={() => setActiveTab("emergencias")}
+            className={`inline-flex min-h-[38px] shrink-0 items-center gap-2 rounded-xl border px-3.5 py-1.5 text-xs font-semibold transition ${
+              activeTab === "emergencias"
+                ? "border-rose-400/70 bg-rose-500/25 text-rose-100"
+                : "border-slate-800 bg-slate-900/70 text-slate-300 hover:bg-slate-800"
+            }`}
+          >
+            <PulsoIcon name="siren" className="h-3.5 w-3.5" />
+            <span>5. Emergencias y Pánico</span>
+            {openEmergenciesCount > 0 && (
+              <span className="badge-clean bg-red-500 text-white">
+                {openEmergenciesCount}
+              </span>
+            )}
+          </button>
         </div>
       </header>
 
-      {activeTab === "vigias" ? (
+      {activeTab === "emergencias" ? (
+        <div className="mx-auto max-w-7xl px-4 py-4">
+          <div className="rounded-3xl bg-surface p-4 text-navy-600 sm:p-6">
+            <EmergencyTriagePanel />
+          </div>
+        </div>
+      ) : activeTab === "vigias" ? (
         <div className="bg-surface text-navy-600">
           <GestionVigias
             onPendingCountChange={setVigiaPendingCount}

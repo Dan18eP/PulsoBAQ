@@ -152,7 +152,32 @@ export function GestionVigias({ onFocusZoneOnMap, onPendingCountChange }: Gestio
                 {applicationStatus[item.status]}
               </span>
             </div>
-            <p className="text-xs text-ink-soft">{participationLabels[item.participation]}</p>
+            <p className="text-xs text-ink-soft">
+              {participationLabels[item.participation]}
+              {item.zoneId ? ` · Zona ${item.zoneId}` : ""}
+              {item.canCollaborate24h ? " · Colaboración continua" : ""}
+            </p>
+            {item.priorityTier && (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className={`badge-clean ${
+                  item.priorityTier === "critica"
+                    ? "bg-red-100 text-red-700"
+                    : item.priorityTier === "alta"
+                      ? "bg-amber-100 text-amber-800"
+                      : "bg-navy-50 text-navy-600"
+                }`}>
+                  {item.priorityTier === "critica"
+                    ? "Prioridad Zona Crítica"
+                    : item.priorityTier === "alta"
+                      ? "Prioridad Alta"
+                      : "Prioridad Estándar"}
+                  {typeof item.priorityScore === "number" ? ` (${item.priorityScore}/100)` : ""}
+                </span>
+                {item.priorityRationale && (
+                  <span className="text-[11px] text-ink-soft">{item.priorityRationale}</span>
+                )}
+              </div>
+            )}
             {item.status === "pending" && <div className="flex flex-wrap gap-2">
               <button className={button} disabled={action.pending} onClick={() => decide(item, "approved")}>Aprobar</button>
               <button className={secondary} disabled={action.pending} onClick={() => decide(item, "rejected")}>Rechazar</button>

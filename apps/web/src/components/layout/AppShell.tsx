@@ -50,6 +50,12 @@ const PUBLIC_NAV_ITEMS: Array<{
     icon: "shield",
   },
   {
+    path: "/prediccion",
+    match: ["/prediccion"],
+    label: "Proyección",
+    icon: "activity",
+  },
+  {
     path: "/ficha",
     match: ["/ficha"],
     label: "Mi Ficha",

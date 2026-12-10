@@ -7,9 +7,38 @@ export type Threat = keyof typeof threatLabels;
 export type Decision = "approved" | "rejected";
 export type Review = "confirmed" | "dismissed";
 export type DeviceStatus = "active" | "paused" | "revoked";
-export interface Application { id: string; email: string; participation: Participation; status: "pending" | Decision; userId?: string | null; }
+export type PriorityTier = "critica" | "alta" | "estandar";
+export interface Application {
+  id: string;
+  email: string;
+  participation: Participation;
+  zoneId?: string | null;
+  canCollaborate24h?: boolean;
+  priorityScore?: number;
+  priorityTier?: PriorityTier;
+  priorityRationale?: string | null;
+  status: "pending" | Decision;
+  userId?: string | null;
+}
 export interface Device { id: string; name: string; zoneId: string; status: DeviceStatus | "pending"; lastSeenAt?: string | null; lastDetectionAt?: string | null; }
 export interface Report { id?: string; eventId: string; threatType: Threat; zoneId: string; occurredAt: string; origin: "manual" | "edge"; status: "pending" | Review; description?: string; }
+export interface IncentiveModelSummary {
+  modelVersion: string;
+  availabilityBase: {
+    activeDevicesCount: number;
+    streakDays: number;
+    contributionDaysCount: number;
+    ratePerActiveDayPdemo: number;
+    estimatedBasePdemo: number;
+  };
+  corroborationBonus: {
+    corroboratedReportsCount: number;
+    ratePerCorroboratedPdemo: number;
+    estimatedBonusPdemo: number;
+  };
+  totalEstimatedPdemo: number;
+  policyNote: string;
+}
 export interface Dashboard {
   devices: Device[];
   reports: Report[];
@@ -18,6 +47,7 @@ export interface Dashboard {
   contributionDays: string[];
   lastAlert: { title?: string; message?: string; zoneId?: string; publishedAt?: string } | null;
   rewards: { pending?: string | number; paid?: string | number; items?: { reportId: string; txHash: string | null; amountMicrounits: number; status: "pending" | "paid" }[] };
+  incentiveModel?: IncentiveModelSummary;
 }
 export type DeliveryStatus = "simulated" | "dispatching" | "accepted" | "not_configured" | "failed";
 export interface Operation {
@@ -39,7 +69,18 @@ const base = "/api/vigia";
 const management = "/api/gestion/vigias";
 const post = <T,>(path: string, data: object, method = "POST") => apiFetch<T>(path, { method, body: JSON.stringify(data) });
 export const vigiaApi = {
-  apply: (email: string, participation: Participation) => post(base + "/solicitudes", { email, participation }),
+  apply: (
+    email: string,
+    participation: Participation,
+    zoneId?: string,
+    canCollaborate24h?: boolean,
+  ) =>
+    post(base + "/solicitudes", {
+      email,
+      participation,
+      ...(zoneId ? { zoneId } : {}),
+      ...(canCollaborate24h ? { canCollaborate24h: true } : {}),
+    }),
   enroll: (token: string, name: string, password: string) => post(base + "/alta", { token, name, password }),
   dashboard: () => apiFetch<Dashboard>(base + "/dashboard"),
   report: (data: { eventId: string; threatType: Threat; zoneId?: string; latitude?: number; longitude?: number; description?: string }) =>

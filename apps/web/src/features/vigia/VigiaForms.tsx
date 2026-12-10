@@ -1,5 +1,7 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { PulsoIconBadge } from "../../components/ui/PulsoIconBadge";
+import { fetchPublicSummary } from "../consulta/consultaApi";
+import type { PublicZoneAggregate } from "../consulta/types";
 import { participationLabels, vigiaApi, type Participation } from "./vigiaApi";
 
 export const button = "btn-pulso btn-pulso-primary";
@@ -28,12 +30,31 @@ export function useAction() {
 
 export function JoinVigia({ onNavigate }: { onNavigate: (to: string) => void }) {
   const [sent, setSent] = useState(false);
+  const [zones, setZones] = useState<PublicZoneAggregate[]>([]);
   const { pending, error, run } = useAction();
+  useEffect(() => {
+    let active = true;
+    void fetchPublicSummary()
+      .then(({ summary }) => {
+        if (active) setZones(summary.zonas);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
+    const zoneId = String(data.get("zoneId") ?? "").trim() || undefined;
+    const canCollaborate24h = data.get("canCollaborate24h") === "on";
     void run(async () => {
-      await vigiaApi.apply(String(data.get("email")).trim(), data.get("participation") as Participation);
+      await vigiaApi.apply(
+        String(data.get("email")).trim(),
+        data.get("participation") as Participation,
+        zoneId,
+        canCollaborate24h,
+      );
       setSent(true);
     });
   }
@@ -43,7 +64,7 @@ export function JoinVigia({ onNavigate }: { onNavigate: (to: string) => void }) 
         <PulsoIconBadge icon="shield" tone="green" size="md" />
         <h1 className={heading}>Únete como vigía urbano</h1>
         <p>Ayuda a tu barrio a detectar a tiempo arroyos, inundaciones y otras situaciones de riesgo en Barranquilla.</p>
-        <p>Envía reportes desde un lugar seguro o vincula una cámara para detectar señales en tu equipo. Las imágenes permanecen en el dispositivo.</p>
+        <p>Priorizamos solicitudes ubicadas en zonas críticas y comercios o vecinos con disponibilidad continua para alerta temprana.</p>
         <button className={secondary} onClick={() => onNavigate("/login")}>Ya tengo cuenta</button>
       </section>
       <Card title="Solicita tu ingreso">
@@ -52,6 +73,20 @@ export function JoinVigia({ onNavigate }: { onNavigate: (to: string) => void }) 
             <label className="block">Correo electrónico<input className={field} name="email" type="email" autoComplete="email" maxLength={254} required /></label>
             <label className="block">¿Cómo quieres participar?
               <select className={field} name="participation">{Object.entries(participationLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+            </label>
+            <label className="block">Zona territorial prioritaria (opcional)
+              <select className={field} name="zoneId" defaultValue="">
+                <option value="">Selecciona tu zona si la conoces</option>
+                {zones.map((z) => (
+                  <option key={z.id_zona} value={z.id_zona}>
+                    {z.nombre_zona} ({z.id_zona})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex items-start gap-2.5 rounded-xl border border-navy-100 bg-navy-50/50 p-3 text-xs text-navy-600">
+              <input type="checkbox" name="canCollaborate24h" className="mt-0.5 h-4 w-4 accent-green-600" />
+              <span>Puedo colaborar con monitoreo continuo (cámara/reporte) en zona crítica y recibir compensación base por disponibilidad activa.</span>
             </label>
             <button className={button} disabled={pending}>{pending ? "Enviando…" : "Enviar solicitud"}</button>
           </form>}

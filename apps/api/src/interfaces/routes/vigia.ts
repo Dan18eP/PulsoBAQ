@@ -1,13 +1,29 @@
 import { createHash, createPublicKey, randomBytes, randomUUID, verify } from "node:crypto";
-import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, gt, gte, isNull, ne, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { bodyLimit } from "hono/body-limit";
+import {
+  buildTwoLayerIncentiveSummary,
+  evaluateApplicantPriority,
+  findNearestFireStation,
+} from "../../application/vigia/eligibility.js";
 import { env } from "../../infrastructure/config/env.js";
 import { auth } from "../../infrastructure/auth/auth.js";
 import { requireRole, type AppVariables } from "../../infrastructure/auth/middleware.js";
 import { db } from "../../infrastructure/db/index.js";
-import { user, account, zonasAmenaza, vigiaApplications, vigiaDevices, vigiaReports } from "../../infrastructure/db/schema.js";
+import {
+  user,
+  account,
+  zonasAmenaza,
+  inmuebles,
+  emergencyIncidents,
+  vigiaApplications,
+  vigiaDevices,
+  vigiaReports,
+} from "../../infrastructure/db/schema.js";
+import { createFzapAdapter } from "../../infrastructure/messaging/fzapAdapter.js";
+import { createTelegramNotifier } from "../../infrastructure/messaging/telegramNotify.js";
 
 import { latestVigiaAlert } from "./vigia-operations.js";
 
@@ -129,13 +145,107 @@ async function signedDevice(c: RequestContext, work: (tx: Transaction, device: D
   });
 }
 
-async function insertReport(c: RequestContext, connection: Transaction | typeof db, data: typeof vigiaReports.$inferInsert) {
+async function insertReportRecord(connection: Transaction | typeof db, data: typeof vigiaReports.$inferInsert) {
   const [inserted] = await connection.insert(vigiaReports).values(data).onConflictDoNothing().returning();
-  if (inserted) return c.json({ report: reportView(inserted) }, 201);
+  if (inserted) return { status: 201 as const, report: inserted, created: true };
   const [existing] = await connection.select().from(vigiaReports).where(eq(vigiaReports.id, data.id));
   if (!existing || existing.environment !== data.environment || existing.ownerId !== data.ownerId ||
       existing.deviceId !== (data.deviceId ?? null) || existing.requestHash !== data.requestHash) fail(409, "ID de evento en uso.");
-  return c.json({ report: reportView(existing) });
+  return { status: 200 as const, report: existing, created: false };
+}
+
+async function maybeEscalateVigiaReport(report: Report) {
+  try {
+    const windowStart = new Date(report.occurredAt.getTime() - 15 * 60_000);
+    const [[zoneStats], peers] = await Promise.all([
+      db.select({
+        criticalCount: sql<number>`count(*) filter (where ${inmuebles.nivelRiesgo} = 'CRITICO')::int`,
+        avgLat: sql<number | null>`avg(${inmuebles.latitud})`,
+        avgLon: sql<number | null>`avg(${inmuebles.longitud})`,
+        barrio: sql<string | null>`min(${inmuebles.barrio})`,
+      }).from(inmuebles).where(eq(inmuebles.idZona, report.zoneId)),
+      db.select({
+        id: vigiaReports.id,
+        origin: vigiaReports.origin,
+        threatType: vigiaReports.threatType,
+      }).from(vigiaReports).where(and(
+        eq(vigiaReports.zoneId, report.zoneId),
+        eq(vigiaReports.environment, report.environment),
+        ne(vigiaReports.status, "dismissed"),
+        ne(vigiaReports.ownerId, report.ownerId),
+        gte(vigiaReports.occurredAt, windowStart),
+      )).limit(10),
+    ]);
+
+    const criticalCount = zoneStats?.criticalCount ?? 0;
+    const isEdge = report.origin === "edge";
+    const hasEdgePeer = peers.some((peer) => peer.origin === "edge");
+    const corroborated = isEdge ? peers.length > 0 : hasEdgePeer;
+    const shouldEscalate = isEdge
+      ? report.threatType === "incendio" || (criticalCount > 0 && corroborated)
+      : hasEdgePeer && (report.threatType === "incendio" || criticalCount > 0);
+    if (!shouldEscalate) return;
+
+    const latitude = report.latitude ?? zoneStats?.avgLat ?? 10.9685;
+    const longitude = report.longitude ?? zoneStats?.avgLon ?? -74.7813;
+    const nearestStation = await findNearestFireStation(latitude, longitude);
+
+    let priorityScore = report.threatType === "incendio" ? 80 : 70;
+    if (corroborated) priorityScore += 12;
+    if (criticalCount > 0) priorityScore += Math.min(10, criticalCount * 2);
+    priorityScore = Math.min(100, priorityScore);
+    const priorityLevel = priorityScore >= 80 ? "CRITICO" : "ALTO";
+
+    const priorityFactors: string[] = [
+      isEdge ? "Deteccion comercio/edge" : "Corroboracion de reporte comercio/edge",
+    ];
+    if (report.threatType === "incendio") priorityFactors.push("Alerta de incendio con atencion prioritaria");
+    if (corroborated) priorityFactors.push("Corroborado por multiples titulares en ventana de 15 min");
+    if (criticalCount > 0) priorityFactors.push(`Zona con ${criticalCount} inmuebles en riesgo critico`);
+
+    const alertMessage =
+      `PulsoBQ Alerta Vigia: ${report.threatType} en zona ${report.zoneId}` +
+      `${corroborated ? " (corroborado)" : ""}.` +
+      `${nearestStation ? ` Bomberos cercanos: ${nearestStation.nombre} (${nearestStation.distancia_km} km).` : ""}`;
+
+    const [fzapRes, tgRes] = await Promise.allSettled([
+      createFzapAdapter().sendTestAlert(alertMessage),
+      createTelegramNotifier().sendTestAlert(alertMessage),
+    ]);
+
+    let dispatchChannel: string | null = null;
+    let dispatchMessageId: string | null = null;
+    if (fzapRes.status === "fulfilled" && fzapRes.value.status === "accepted") {
+      dispatchChannel = "whatsapp";
+      dispatchMessageId = fzapRes.value.messageId;
+    } else if (tgRes.status === "fulfilled" && tgRes.value.status === "accepted") {
+      dispatchChannel = "telegram";
+      dispatchMessageId = tgRes.value.messageId;
+    }
+
+    await db.insert(emergencyIncidents).values({
+      id: `vigia-${report.id}`,
+      threatType: report.threatType,
+      source: "comercio_edge",
+      fichaCodigo: null,
+      idInmueble: null,
+      idZona: report.zoneId,
+      barrio: zoneStats?.barrio ?? null,
+      latitude,
+      longitude,
+      priorityScore,
+      priorityLevel,
+      priorityFactorsJson: priorityFactors,
+      householdSnapshotJson: null,
+      nearestFireStationJson: nearestStation,
+      corroborated,
+      status: "open",
+      dispatchChannel,
+      dispatchMessageId,
+    }).onConflictDoNothing();
+  } catch (error) {
+    console.warn("[vigia] Escalamiento automatico omitido:", (error as Error).name);
+  }
 }
 
 export function createVigiaRoutes() {
@@ -161,12 +271,62 @@ export function createVigiaRoutes() {
     const email = string(input.email, 254).toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail(400, "Correo inválido.");
     const participation = choice(input.participation, ["ciudadano", "conductor", "comercio_cctv"] as const);
-    await db.insert(vigiaApplications).values({ id: randomUUID(), email, participation }).onConflictDoNothing();
-    return c.json({ status: "received" }, 202);
+
+    let zoneId: string | null = null;
+    if (input.zoneId !== undefined && input.zoneId !== null && !(typeof input.zoneId === "string" && !input.zoneId.trim())) {
+      zoneId = string(input.zoneId, 100);
+      const [zone] = await db.select({ id: zonasAmenaza.idZona }).from(zonasAmenaza).where(eq(zonasAmenaza.idZona, zoneId));
+      if (!zone) fail(400, "Zona desconocida.");
+    }
+
+    let canCollaborate24h = false;
+    if (input.canCollaborate24h !== undefined) {
+      if (typeof input.canCollaborate24h !== "boolean") fail(400, "Disponibilidad 24h inválida.");
+      canCollaborate24h = input.canCollaborate24h;
+    }
+
+    let zoneCriticalCount = 0;
+    let zoneHighCount = 0;
+    if (zoneId) {
+      const [counts] = await db.select({
+        critical: sql<number>`count(*) filter (where ${inmuebles.nivelRiesgo} = 'CRITICO')::int`,
+        high: sql<number>`count(*) filter (where ${inmuebles.nivelRiesgo} = 'ALTO')::int`,
+      }).from(inmuebles).where(eq(inmuebles.idZona, zoneId));
+      zoneCriticalCount = counts?.critical ?? 0;
+      zoneHighCount = counts?.high ?? 0;
+    }
+
+    const priority = evaluateApplicantPriority({
+      participation,
+      zoneId,
+      zoneCriticalCount,
+      zoneHighCount,
+      canCollaborate24h,
+    });
+
+    await db.insert(vigiaApplications).values({
+      id: randomUUID(),
+      email,
+      participation,
+      zoneId,
+      canCollaborate24h,
+      priorityScore: priority.priorityScore,
+      priorityTier: priority.priorityTier,
+      priorityRationale: priority.priorityRationale,
+    }).onConflictDoNothing();
+    return c.json({
+      status: "received",
+      priorityScore: priority.priorityScore,
+      priorityTier: priority.priorityTier,
+    }, 202);
   });
 
   app.get("/api/gestion/vigias/solicitudes", manager, async (c) => {
-    const rows = await db.select().from(vigiaApplications).orderBy(desc(vigiaApplications.createdAt)).limit(100);
+    const rows = await db
+      .select()
+      .from(vigiaApplications)
+      .orderBy(desc(vigiaApplications.priorityScore), desc(vigiaApplications.createdAt))
+      .limit(100);
     return c.json({ items: rows.map(({ tokenHash, userId, ...row }) => ({ ...row, enrolled: userId !== null })) });
   });
 
@@ -269,38 +429,52 @@ export function createVigiaRoutes() {
     const fields = eventFields(input);
     const zoneId = await resolveZone(input.zoneId, fields.latitude, fields.longitude);
     const description = input.description === undefined ? null : string(input.description, 500);
-    return insertReport(c, db, {
+    const outcome = await insertReportRecord(db, {
       ...fields, description, zoneId, origin: "manual", occurredAt: new Date(),
       ownerId: c.get("user").id, environment: vigiaEnvironment, requestHash: hash(JSON.stringify({ ...fields, description, zoneId })),
     });
+    if (outcome.created) {
+      await maybeEscalateVigiaReport(outcome.report);
+    }
+    return c.json({ report: reportView(outcome.report) }, outcome.status);
   });
 
   app.post("/api/vigia/edge/heartbeat", (c) => signedDevice(c, async () => c.json({ ok: true })));
-  app.post("/api/vigia/edge/eventos", (c) => signedDevice(c, async (tx, device, input) => {
-    const fields = eventFields(input);
-    const occurredAt = new Date(string(input.occurredAt, 40));
-    if (!Number.isFinite(occurredAt.getTime()) || occurredAt.getTime() > Date.now() + 300_000) fail(400, "Fecha de captura inválida.");
-    const confidence = number(input.confidence, 0, 1);
-    const modelVersion = string(input.modelVersion, 120);
-    const sensorHash = string(input.sensorHash, 64).toLowerCase();
-    if (!/^[a-f0-9]{64}$/.test(sensorHash)) fail(400, "Hash de captura inválido.");
-    let exposureCount = null;
-    if (input.exposureCount !== undefined) {
-      const counts = object(input.exposureCount);
-      exposureCount = { pedestrians: number(counts.pedestrians, 0, 1e6), vehicles: number(counts.vehicles, 0, 1e6) };
-      if (!Object.values(exposureCount).every(Number.isInteger)) fail(400, "Conteos inválidos.");
-    }
-    const payload = { ...fields, occurredAt, confidence, modelVersion, sensorHash, exposureCount };
-    const response = await insertReport(c, tx, {
-      ...payload, zoneId: device.zoneId, origin: "edge", deviceId: device.id,
-      ownerId: device.ownerId, environment: vigiaEnvironment,
-      ledgerState: vigiaEnvironment === "demo" ? "queued" : "ineligible", requestHash: hash(JSON.stringify(payload)),
+  app.post("/api/vigia/edge/eventos", async (c) => {
+    let createdEdgeReport: Report | null = null;
+    const response = await signedDevice(c, async (tx, device, input) => {
+      const fields = eventFields(input);
+      const occurredAt = new Date(string(input.occurredAt, 40));
+      if (!Number.isFinite(occurredAt.getTime()) || occurredAt.getTime() > Date.now() + 300_000) fail(400, "Fecha de captura inválida.");
+      const confidence = number(input.confidence, 0, 1);
+      const modelVersion = string(input.modelVersion, 120);
+      const sensorHash = string(input.sensorHash, 64).toLowerCase();
+      if (!/^[a-f0-9]{64}$/.test(sensorHash)) fail(400, "Hash de captura inválido.");
+      let exposureCount = null;
+      if (input.exposureCount !== undefined) {
+        const counts = object(input.exposureCount);
+        exposureCount = { pedestrians: number(counts.pedestrians, 0, 1e6), vehicles: number(counts.vehicles, 0, 1e6) };
+        if (!Object.values(exposureCount).every(Number.isInteger)) fail(400, "Conteos inválidos.");
+      }
+      const payload = { ...fields, occurredAt, confidence, modelVersion, sensorHash, exposureCount };
+      const outcome = await insertReportRecord(tx, {
+        ...payload, zoneId: device.zoneId, origin: "edge", deviceId: device.id,
+        ownerId: device.ownerId, environment: vigiaEnvironment,
+        ledgerState: vigiaEnvironment === "demo" ? "queued" : "ineligible", requestHash: hash(JSON.stringify(payload)),
+      });
+      if (outcome.created) {
+        createdEdgeReport = outcome.report;
+        if (!device.lastDetectionAt || occurredAt > device.lastDetectionAt) {
+          await tx.update(vigiaDevices).set({ lastDetectionAt: occurredAt }).where(eq(vigiaDevices.id, device.id));
+        }
+      }
+      return c.json({ report: reportView(outcome.report) }, outcome.status);
     });
-    if (response.status === 201 && (!device.lastDetectionAt || occurredAt > device.lastDetectionAt)) {
-      await tx.update(vigiaDevices).set({ lastDetectionAt: occurredAt }).where(eq(vigiaDevices.id, device.id));
+    if (createdEdgeReport) {
+      await maybeEscalateVigiaReport(createdEdgeReport);
     }
     return response;
-  }));
+  });
 
   app.get("/api/gestion/vigias/reportes", manager, async (c) => {
     const rows = await db.select().from(vigiaReports).where(eq(vigiaReports.environment, vigiaEnvironment)).orderBy(desc(vigiaReports.createdAt)).limit(100);
@@ -342,11 +516,20 @@ export function createVigiaRoutes() {
         console.warn("[vigia] Consulta de incentivos no disponible:", (error as Error).name);
       }
     }
+    const activeDevicesCount = devices.filter((device) => device.status === "active").length;
+    const corroboratedReportsCount = reports.filter((report) => report.status === "confirmed").length;
+    const incentiveModel = buildTwoLayerIncentiveSummary({
+      activeDevicesCount,
+      streakDays: streak,
+      contributionDaysCount: contributionDays.length,
+      corroboratedReportsCount,
+    });
     c.header("Cache-Control", "no-store");
     return c.json({
       devices: devices.map(deviceView), reports: reports.map(reportView), contributionDays, streak,
       activeCameras: devices.filter((device) => device.status === "active" && device.lastSeenAt && Date.now() - device.lastSeenAt.getTime() < 300_000).length,
       lastAlert: await latestVigiaAlert([...new Set([...devices, ...reports].map(({ zoneId }) => zoneId))]),
+      incentiveModel,
       rewards: demoRewards ? {
         network: demoRewards.network, pending: demoRewards.pending, paid: demoRewards.paid,
         receipts: demoRewards.receipts.map((receipt) => ({

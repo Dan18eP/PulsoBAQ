@@ -244,3 +244,4 @@ export const dataQualityReports = pgTable("data_quality_reports", {
 export { vigiaApplications, vigiaDevices, vigiaReports } from "./vigia-schema.js";
 export { vigiaOperations } from './vigia-operations-schema.js';
 export { publicIncidents } from './public-incidents-schema.js';
+export { familiaAccounts, emergencyIncidents } from "./familia-schema.js";
