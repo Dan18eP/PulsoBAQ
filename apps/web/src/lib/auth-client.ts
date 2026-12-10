@@ -1,6 +1,6 @@
 import { createAuthClient } from "better-auth/react";
 
-export type AppRole = "gestor_riesgo" | "funcionario_campo" | "colaborador_vigia";
+export type AppRole = "gestor_riesgo" | "funcionario_campo" | "colaborador_vigia" | "familia";
 
 export const authClient = createAuthClient({
   baseURL:

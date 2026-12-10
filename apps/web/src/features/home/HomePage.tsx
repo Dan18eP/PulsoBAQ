@@ -19,49 +19,53 @@ const KPI_ITEMS = [
     value: "910",
     label: "Inmuebles evaluados",
     detail: "Registros prediales verificados y georreferenciados",
+    accentBar: "bg-[#16A34A]",
   },
   {
     value: "14",
     label: "Zonas oficiales",
     detail: "Cobertura territorial priorizada en Barranquilla",
+    accentBar: "bg-[#0284C7]",
   },
   {
     value: "992 / 1.220",
     label: "Hogares con SMS",
     detail: "Consentimiento activo bajo Ley 1581 de 2012",
+    accentBar: "bg-[#F59E0B]",
   },
   {
     value: "41",
     label: "Construcciones 2026",
     detail: "30 priorizadas para visita técnica en terreno",
+    accentBar: "bg-[#EF4444]",
   },
 ];
 
 const THREAT_COVERAGE = [
   {
     title: "Arroyos e Inundaciones",
-    count: "7 zonas",
+    badge: "50% · 7 zonas",
+    focus: "Arroyos urbanos",
     ratioWidth: "w-1/2",
     barColor: "bg-[#0284C7]",
-    tintBg: "bg-sky-50/70",
     desc: "Seguimiento de cauces urbanos, escorrentía y puntos críticos durante precipitaciones intensas.",
     borderColor: "border-t-[#0284C7]",
   },
   {
     title: "Laderas y Deslizamientos",
-    count: "5 zonas",
+    badge: "36% · 5 zonas",
+    focus: "Taludes y pendientes",
     ratioWidth: "w-[36%]",
     barColor: "bg-[#F59E0B]",
-    tintBg: "bg-amber-50/70",
     desc: "Vigilancia de taludes, pendientes pronunciadas y estabilidad del terreno en sectores altos.",
     borderColor: "border-t-[#F59E0B]",
   },
   {
     title: "Cobertura Vegetal",
-    count: "2 zonas",
+    badge: "14% · 2 zonas",
+    focus: "Bordes periurbanos",
     ratioWidth: "w-[14%]",
     barColor: "bg-[#EF4444]",
-    tintBg: "bg-rose-50/70",
     desc: "Control preventivo en áreas periurbanas, bordes de reserva y zonas verdes vulnerables.",
     borderColor: "border-t-[#EF4444]",
   },
@@ -71,6 +75,8 @@ const MODULES = [
   {
     id: "ciudadano",
     number: "01",
+    accentBorder: "border-l-[#22C55E]",
+    accentText: "text-[#22C55E]",
     title: "Portal Ciudadano",
     audience: "Ciudadanía y familias",
     summary:
@@ -86,6 +92,8 @@ const MODULES = [
   {
     id: "gestion",
     number: "02",
+    accentBorder: "border-l-[#38BDF8]",
+    accentText: "text-[#38BDF8]",
     title: "Centro de Gestión del Riesgo",
     audience: "Equipo técnico distrital",
     summary:
@@ -101,6 +109,8 @@ const MODULES = [
   {
     id: "campo",
     number: "03",
+    accentBorder: "border-l-[#FACC15]",
+    accentText: "text-[#FACC15]",
     title: "Operación en Terreno",
     audience: "Inspectores en campo",
     summary:
@@ -109,8 +119,25 @@ const MODULES = [
       "Organiza la cola priorizada de las 30 construcciones 2026 sin inspección previa, permite registrar visitas técnicas desde móvil y recalcula automáticamente el riesgo en el tablero central.",
     highlights: [
       "Cola priorizada de obras 2026 sin visita previa",
-      "Registro estructurado de condiciones físicas en sitio",
+      "Registro de condiciones físicas en sitio",
       "Emisión de ficha familiar y actualización en tiempo real",
+    ],
+  },
+  {
+    id: "vigia",
+    number: "04",
+    accentBorder: "border-l-[#F43F5E]",
+    accentText: "text-[#F43F5E]",
+    title: "Red de Vigías Urbanos",
+    audience: "Monitoreo comunitario",
+    summary:
+      "Reportes ciudadanos en tiempo real sobre crecientes de arroyos y puntos críticos.",
+    details:
+      "Permite a vigías urbanos reportar crecientes súbitas de arroyos, puntos críticos de infraestructura y exposición peatonal o vehicular de forma anónima, alimentando alertas tempranas en Barranquilla.",
+    highlights: [
+      "Reporte en tiempo real de crecientes y puntos críticos",
+      "Detección de exposición peatonal y vehicular sin PII",
+      "Corroboración automática con pronóstico de lluvia",
     ],
   },
 ];
@@ -231,8 +258,9 @@ export function HomePage({ onNavigate }: HomePageProps) {
 
       <main>
         {/* Hero institucional limpio */}
-        <section id="resumen" className="bg-[#0F172A] text-white">
-          <div className="mx-auto grid max-w-7xl items-center gap-12 px-6 py-16 lg:grid-cols-12 lg:px-8 lg:py-20">
+        <section id="resumen" className="relative overflow-hidden bg-[#0F172A] text-white">
+          <div className="pointer-events-none absolute -right-24 top-1/2 h-96 w-96 -translate-y-1/2 rounded-full bg-gradient-to-tr from-[#16A34A] via-[#0284C7] to-[#F59E0B] opacity-15 blur-3xl" />
+          <div className="relative z-10 mx-auto grid max-w-7xl items-center gap-12 px-6 py-16 lg:grid-cols-12 lg:px-8 lg:py-20">
             <div className="lg:col-span-7">
               <div className="flex gap-1.5">
                 <span className="h-1.5 w-9 rounded-full bg-[#EF4444]" />
@@ -256,7 +284,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
                   onClick={() => onNavigate("/login")}
                   className="inline-flex items-center gap-2 rounded-lg bg-[#16A34A] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-green-500 active:scale-[0.98]"
                 >
-                  <span>Iniciar sesión</span>
+                  <span>Acceder al sistema</span>
                   <ArrowRight className="h-4 w-4" />
                 </button>
 
@@ -340,6 +368,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
           <div className="mx-auto grid max-w-7xl grid-cols-1 divide-y divide-slate-200 px-6 sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4 lg:px-8">
             {KPI_ITEMS.map((kpi) => (
               <div key={kpi.label} className="py-7 sm:px-6 first:sm:pl-0 last:sm:pr-0">
+                <div className={`mb-3 h-1 w-8 rounded-full ${kpi.accentBar}`} />
                 <p className="font-display text-3xl font-bold tracking-tight text-[#0F172A]">
                   {kpi.value}
                 </p>
@@ -354,8 +383,9 @@ export function HomePage({ onNavigate }: HomePageProps) {
           </div>
         </section>
 
-        {/* Cobertura territorial sin tarjetas (border-t editorial) */}
-        <section id="cobertura" className="mx-auto max-w-7xl px-6 py-16 lg:px-8">
+        {/* Cobertura territorial limpia */}
+        <section id="cobertura" className="bg-[#F8FAFC] py-16">
+          <div className="mx-auto max-w-7xl px-6 lg:px-8">
           <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
             <h2 className="font-display text-2xl font-bold tracking-tight text-[#0F172A]">
               Cobertura por amenaza en Barranquilla
@@ -369,17 +399,20 @@ export function HomePage({ onNavigate }: HomePageProps) {
             {THREAT_COVERAGE.map((item) => (
               <div
                 key={item.title}
-                className={`border-t-2 p-6 ${item.borderColor} ${item.tintBg}`}
+                className={`border border-slate-200 border-t-2 bg-white p-6 ${item.borderColor}`}
               >
-                <div className="flex items-baseline justify-between gap-2">
+                <div className="flex items-center justify-between gap-2">
                   <h3 className="font-display text-base font-bold text-[#0F172A]">
                     {item.title}
                   </h3>
-                  <span className="text-xs font-bold text-slate-700">
-                    {item.count}
+                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
+                    {item.badge}
                   </span>
                 </div>
-                <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-slate-200/80">
+                <p className="mt-1 text-xs font-medium text-slate-500">
+                  Enfoque: {item.focus}
+                </p>
+                <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
                   <div className={`h-full rounded-full ${item.barColor} ${item.ratioWidth}`} />
                 </div>
                 <p className="mt-3 text-sm leading-relaxed text-slate-600">
@@ -388,30 +421,31 @@ export function HomePage({ onNavigate }: HomePageProps) {
               </div>
             ))}
           </div>
+          </div>
         </section>
 
-        {/* Sección interactiva: ¿Cómo funciona PulsoBQ? */}
+        {/* Sección interactiva: ¿Cómo funciona PulsoBQ? en #0F172A */}
         <section
           id="modulos"
-          className="border-t border-slate-200 bg-slate-50 py-16 lg:py-20"
+          className="bg-[#0F172A] py-16 text-white lg:py-20"
           style={{
             backgroundImage:
-              "radial-gradient(circle at 92% 12%, rgba(2, 132, 199, 0.06), transparent 35%), radial-gradient(circle at 8% 88%, rgba(245, 158, 11, 0.06), transparent 35%)",
+              "radial-gradient(circle at 85% 20%, rgba(22, 163, 74, 0.12), transparent 40%), radial-gradient(circle at 15% 80%, rgba(2, 132, 199, 0.12), transparent 40%)",
           }}
         >
           <div className="mx-auto max-w-7xl px-6 lg:px-8">
             <div className="max-w-2xl">
-              <h2 className="font-display text-2xl font-bold tracking-tight text-[#0F172A] sm:text-3xl">
+              <h2 className="font-display text-2xl font-bold tracking-tight text-white sm:text-3xl">
                 ¿Cómo funciona PulsoBQ?
               </h2>
-              <p className="mt-2 text-sm text-slate-600">
+              <p className="mt-2 text-sm text-slate-300">
                 Selecciona un entorno para conocer su alcance y flujo operativo.
               </p>
             </div>
 
             <div className="mt-10 grid gap-8 lg:grid-cols-12">
               {/* Selector lateral */}
-              <div className="divide-y divide-slate-200 border-y border-slate-200 lg:col-span-5">
+              <div className="divide-y divide-white/10 border-y border-white/10 lg:col-span-5">
                 {MODULES.map((mod) => {
                   const isActive = mod.id === activeModule.id;
                   return (
@@ -421,22 +455,22 @@ export function HomePage({ onNavigate }: HomePageProps) {
                       onClick={() => setActiveModuleId(mod.id)}
                       className={`flex w-full items-start gap-4 border-l-4 px-4 py-5 text-left transition-colors ${
                         isActive
-                          ? "border-l-[#16A34A] bg-white"
-                          : "border-l-transparent bg-white/60 hover:bg-white"
+                          ? `${mod.accentBorder} bg-white/5`
+                          : "border-l-transparent bg-transparent hover:bg-white/[0.03]"
                       }`}
                     >
                       <span
                         className={`font-display text-lg font-bold ${
-                          isActive ? "text-[#16A34A]" : "text-slate-400"
+                          isActive ? mod.accentText : "text-slate-500"
                         }`}
                       >
                         {mod.number}
                       </span>
                       <div>
-                        <p className="font-display text-base font-bold text-[#0F172A]">
+                        <p className="font-display text-base font-bold text-white">
                           {mod.title}
                         </p>
-                        <p className="mt-0.5 text-xs text-slate-500">
+                        <p className="mt-0.5 text-xs text-slate-400">
                           {mod.audience}
                         </p>
                       </div>
@@ -446,20 +480,20 @@ export function HomePage({ onNavigate }: HomePageProps) {
               </div>
 
               {/* Panel de detalle limpio con borde 1px */}
-              <div className="border border-slate-200 bg-[#F8FAFC] p-8 lg:col-span-7">
-                <p className="text-xs font-semibold uppercase tracking-wider text-[#16A34A]">
+              <div className="border border-white/10 bg-white/5 p-8 lg:col-span-7">
+                <p className={`text-xs font-semibold uppercase tracking-wider ${activeModule.accentText}`}>
                   {activeModule.number} · {activeModule.audience}
                 </p>
-                <h3 className="mt-2 font-display text-2xl font-bold text-[#0F172A]">
+                <h3 className="mt-2 font-display text-2xl font-bold text-white">
                   {activeModule.title}
                 </h3>
-                <p className="mt-3 text-sm leading-relaxed text-slate-700">
+                <p className="mt-3 text-sm leading-relaxed text-slate-300">
                   {activeModule.details}
                 </p>
 
-                <dl className="mt-6 divide-y divide-slate-200 border-t border-slate-200">
+                <dl className="mt-6 divide-y divide-white/10 border-t border-white/10">
                   {activeModule.highlights.map((item) => (
-                    <div key={item} className="py-3 text-sm text-slate-700">
+                    <div key={item} className="py-3 text-sm text-slate-200">
                       {item}
                     </div>
                   ))}
@@ -468,21 +502,18 @@ export function HomePage({ onNavigate }: HomePageProps) {
             </div>
           </div>
         </section>
-      </main>
 
-      {/* Cierre unificado con Footer en #0F172A */}
-      <footer id="marco-legal" className="bg-[#0F172A] text-slate-300">
-        <div className="h-1 w-full bg-gradient-to-r from-red-600 via-yellow-400 to-green-600" />
-        <div className="mx-auto max-w-7xl px-6 py-16 lg:px-8">
-          <div className="flex flex-col items-start justify-between gap-8 lg:flex-row lg:items-center">
+        {/* Bloque Ley 1523 y Ley 1581 en verde institucional suave */}
+        <section id="marco-legal" className="border-t border-emerald-200/70 bg-emerald-50">
+          <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-8 px-6 py-14 lg:flex-row lg:items-center lg:px-8">
             <div className="max-w-2xl">
-              <p className="text-xs font-semibold uppercase tracking-wider text-emerald-400">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#16A34A]">
                 Ley 1523 de 2012 · Ley 1581 de 2012
               </p>
-              <h2 className="mt-2 font-display text-2xl font-bold text-white">
+              <h2 className="mt-2 font-display text-2xl font-bold text-[#0F172A]">
                 Gestión del riesgo con protección de datos personales
               </h2>
-              <p className="mt-2 text-sm leading-relaxed text-slate-300">
+              <p className="mt-2 text-sm leading-relaxed text-slate-700">
                 La consulta pública expone únicamente indicadores agregados por
                 zona y barrio sin datos personales. Los módulos operativos de
                 Centro de Gestión y Operación en Terreno operan bajo control de
@@ -493,14 +524,20 @@ export function HomePage({ onNavigate }: HomePageProps) {
             <button
               type="button"
               onClick={() => onNavigate("/login")}
-              className="inline-flex shrink-0 items-center gap-2 rounded-lg bg-[#16A34A] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-green-500 active:scale-[0.98]"
+              className="inline-flex shrink-0 items-center gap-1.5 text-sm font-semibold text-[#0F172A] underline decoration-[#16A34A]/60 underline-offset-4 transition-colors hover:text-[#16A34A]"
             >
-              <span>Iniciar sesión</span>
+              <span>Solicitar acceso institucional</span>
               <ArrowRight className="h-4 w-4" />
             </button>
           </div>
+        </section>
+      </main>
 
-          <div className="mt-12 flex flex-col items-start justify-between gap-4 border-t border-white/10 pt-8 text-xs sm:flex-row sm:items-center">
+      {/* Footer Institucional */}
+      <footer className="bg-[#0F172A] text-slate-300">
+        <div className="h-1 w-full bg-gradient-to-r from-red-600 via-yellow-400 to-green-600" />
+        <div className="mx-auto max-w-7xl px-6 py-8 lg:px-8">
+          <div className="flex flex-col items-start justify-between gap-4 text-xs sm:flex-row sm:items-center">
             <div className="flex items-center gap-3">
               <img
                 src="/brand/alcaldia-barranquilla-blanco.png"
