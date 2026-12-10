@@ -44,6 +44,7 @@ export function Map25D({
   inmueblesGeoJson,
   filters,
   simulationState,
+  contextLayers,
   selectedInmuebleId,
   selectedZonaId,
   defaultBaseStyle = "liberty",
@@ -436,6 +437,44 @@ export function Map25D({
       );
     }
   }, [applyDomainLayers, filters, mode]);
+
+  const contextIdsRef = useRef<string[]>([]);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const layers = mode === "gestion" ? contextLayers ?? [] : [];
+    const syncContext = () => {
+      const desiredIds = layers.map((layer) => `pulsobq-open-${layer.id}`);
+      for (const id of contextIdsRef.current) {
+        if (desiredIds.includes(id)) continue;
+        if (map.getLayer(id)) map.removeLayer(id);
+        if (map.getSource(id)) map.removeSource(id);
+      }
+      for (const layer of layers) {
+        const id = `pulsobq-open-${layer.id}`;
+        if (!map.getSource(id)) map.addSource(id, { type: "geojson", data: layer.url });
+        if (map.getLayer(id)) continue;
+        map.addLayer(layer.type === "line" ? {
+          id, source: id, type: "line",
+          paint: { "line-color": layer.color, "line-width": 3 },
+        } : {
+          id, source: id, type: "circle",
+          paint: {
+            "circle-color": layer.color, "circle-radius": 6,
+            "circle-stroke-color": "#0f172a", "circle-stroke-width": 2,
+          },
+        });
+      }
+      contextIdsRef.current = desiredIds;
+    };
+    if (map.isStyleLoaded()) syncContext();
+    else map.once("idle", syncContext);
+    map.on("style.load", syncContext);
+    return () => {
+      map.off("idle", syncContext);
+      map.off("style.load", syncContext);
+    };
+  }, [contextLayers, mode]);
 
   // Sincronización en vivo vía feature-state (Simulador Antes vs. Después + Selección)
   const prevSimIdsRef = useRef<string[]>([]);

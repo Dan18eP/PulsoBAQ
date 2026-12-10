@@ -10,6 +10,7 @@ RUN pnpm install --frozen-lockfile=false
 
 # Copiar código fuente y compilar frontend + backend
 COPY apps ./apps
+COPY data/open_data/arroyos.geojson data/open_data/bomberos.geojson ./data/open_data/
 COPY data/clean/guia_ciudadana_amenazas.json ./data/clean/
 RUN pnpm --filter @pulsobq/web build && pnpm --filter @pulsobq/api build
 
