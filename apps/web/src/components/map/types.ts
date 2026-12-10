@@ -42,6 +42,8 @@ export type Map25DMode = "consulta" | "gestion" | "campo";
 
 export type Map25DBaseStyle = "liberty" | "satellite";
 
+export type SimulatorIntensity = "moderado" | "alerta" | "critico";
+
 export interface ZonaAmenazaProperties {
   id_zona: string;
   nombre_zona: string;

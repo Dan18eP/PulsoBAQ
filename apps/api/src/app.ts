@@ -1,3 +1,5 @@
+import { createVigiaRoutes } from './interfaces/routes/vigia.js';
+import { createVigiaOperationsRoutes } from "./interfaces/routes/vigia-operations.js";
 import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -110,6 +112,8 @@ export function createApp(options: CreateAppOptions = {}) {
   app.route("/", createGestionPlanRoutes());
   app.route("/", createCampoRoutes());
   app.route("/", createAlertsRoutes());
+  app.route("/", createVigiaRoutes());
+  app.route("/", createVigiaOperationsRoutes());
   app.route("/", createAssistantRoutes());
   app.route("/", createPublicRoutes());
 

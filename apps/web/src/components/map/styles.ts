@@ -1,5 +1,93 @@
 import type { ExpressionSpecification, FilterSpecification, StyleSpecification } from "maplibre-gl";
-import type { Map25DFilters, Map25DMode, RiskLevel, TipoAmenaza } from "./types";
+import type { Map25DFilters, Map25DMode, RiskLevel, SimulatorIntensity, TipoAmenaza } from "./types";
+
+export const TERRAIN_SOURCE_ID = "terreno-mapzen";
+export const DEFAULT_TERRAIN_EXAGGERATION = 2.5;
+
+export const TERRAIN_DEM_SOURCE = {
+  type: "raster-dem" as const,
+  tiles: ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"],
+  tileSize: 256,
+  encoding: "terrarium" as const,
+  maxzoom: 15,
+};
+
+export function resolveTerrainSpec(options: {
+  viewDimension: "2.5d" | "2d";
+  showTerrain: boolean;
+  isOfflineFallback: boolean;
+  exaggeration?: number;
+}): { source: string; exaggeration: number } | null {
+  if (
+    options.viewDimension !== "2.5d" ||
+    !options.showTerrain ||
+    options.isOfflineFallback
+  ) {
+    return null;
+  }
+  return {
+    source: TERRAIN_SOURCE_ID,
+    exaggeration: options.exaggeration ?? DEFAULT_TERRAIN_EXAGGERATION,
+  };
+}
+
+export const SIMULATOR_INTENSITY_MULTIPLIER: Record<SimulatorIntensity, number> = {
+  moderado: 0.55,
+  alerta: 0.8,
+  critico: 1.0,
+};
+
+/**
+ * Escala de color suave -> saturado directamente sobre cada vivienda según tipo de amenaza
+ * y nivel de afectación (`intensidad` en [0.15, 1.0]).
+ */
+export const AFFECTED_BUILDING_COLOR_EXPR: ExpressionSpecification = [
+  "match",
+  ["get", "tipo_amenaza"],
+  "inundacion",
+  [
+    "interpolate",
+    ["linear"],
+    ["coalesce", ["get", "intensidad"], 0.4],
+    0.15,
+    "#dbeafe",
+    0.5,
+    "#60a5fa",
+    0.8,
+    "#2563eb",
+    1.0,
+    "#1e3a8a",
+  ],
+  "incendio_forestal",
+  [
+    "interpolate",
+    ["linear"],
+    ["coalesce", ["get", "intensidad"], 0.4],
+    0.15,
+    "#fed7aa",
+    0.5,
+    "#f87171",
+    0.8,
+    "#dc2626",
+    1.0,
+    "#991b1b",
+  ],
+  "deslizamiento",
+  [
+    "interpolate",
+    ["linear"],
+    ["coalesce", ["get", "intensidad"], 0.4],
+    0.15,
+    "#fef3c7",
+    0.5,
+    "#fb923c",
+    0.8,
+    "#c2410c",
+    1.0,
+    "#7c2d12",
+  ],
+  "#94a3b8",
+];
 
 export const BARRANQUILLA_CENTER: [number, number] = [-74.8299, 10.976];
 

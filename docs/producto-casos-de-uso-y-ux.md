@@ -136,3 +136,7 @@ Durante emergencias, lluvias intensas o visitas técnicas en territorio, tanto l
    * Las listas priorizadas de inmuebles (`1..910`) y el ranking de zonas (`#1..#14`) se muestran como **tarjetas apiladas escaneables en móvil** (semáforo + barrio + puntaje + acción) y como **tabla completa en escritorio**, evitando scroll horizontal incómodo.
 5. **Ficha Familiar Dual (Pantalla Móvil + Impresión):**
    * Diseñada para leerse con claridad en celular con tipografía grande y colores de alto contraste, y con hoja de estilos `@media print` limpia para imprimir y entregar puerta a puerta.
+
+## Circuito de vigías urbanos
+
+Consulta el [contrato y criterios de entrega del circuito](./circuito-vigias.md). QVAC Edge y Tether WDK son requisitos de esa entrega.
