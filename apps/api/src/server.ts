@@ -1,6 +1,14 @@
 import { serve } from "@hono/node-server";
 import { createApp } from "./app.js";
-import { env } from "./infrastructure/config/env.js";
+import { env, validateProductionEnv } from "./infrastructure/config/env.js";
+
+const prodEnvCheck = validateProductionEnv();
+if (!prodEnvCheck.ok) {
+  console.error(
+    `[pulsobq-api] Configuración de producción inválida: ${prodEnvCheck.errors.join("; ")}`,
+  );
+  process.exit(1);
+}
 
 const app = createApp();
 
