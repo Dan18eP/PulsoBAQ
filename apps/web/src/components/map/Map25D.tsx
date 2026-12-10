@@ -423,6 +423,27 @@ function extractRenderedRoadPaths(
   return results;
 }
 
+function applySafeTerrain(
+  map: MapLibreMap,
+  spec: { source: string; exaggeration: number } | null,
+  allowAddSource: boolean,
+) {
+  try {
+    if (!spec) {
+      map.setTerrain(null);
+      return;
+    }
+    if (allowAddSource && !map.getSource(TERRAIN_SOURCE_ID) && map.getStyle()) {
+      map.addSource(TERRAIN_SOURCE_ID, TERRAIN_DEM_SOURCE);
+    }
+    if (map.getSource(TERRAIN_SOURCE_ID)) {
+      map.setTerrain(spec);
+    }
+  } catch {
+    // Evita que un fallo de fuente DEM externa aborte el renderizado del mapa.
+  }
+}
+
 function registerAlertPinImages(_map: MapLibreMap) {
   // Pines de radio removidos: la afectación se renderiza directamente sobre las viviendas y el terreno.
 }
@@ -692,7 +713,7 @@ export function Map25D({
 
   const applyDomainLayers = useCallback(
     (map: MapLibreMap) => {
-      if (!map.isStyleLoaded()) return;
+      if (!map.getStyle()) return;
 
       registerAlertPinImages(map);
 
@@ -767,36 +788,42 @@ export function Map25D({
 
       // 0. Relieve 3D real (`terreno-mapzen` Terrarium DEM) + sombreado topográfico suave
       if (!isOfflineFallback) {
-        if (!map.getSource(TERRAIN_SOURCE_ID)) {
-          map.addSource(TERRAIN_SOURCE_ID, TERRAIN_DEM_SOURCE);
-        }
-        if (!map.getLayer(LAYER_IDS.terrainHillshade)) {
-          map.addLayer(
-            {
-              id: LAYER_IDS.terrainHillshade,
-              type: "hillshade",
-              source: TERRAIN_SOURCE_ID,
-              paint: {
-                "hillshade-exaggeration": 0.2,
-                "hillshade-shadow-color": "#142334",
-                "hillshade-highlight-color": "#ffffff",
-                "hillshade-accent-color": "#279b48",
+        try {
+          if (!map.getSource(TERRAIN_SOURCE_ID)) {
+            map.addSource(TERRAIN_SOURCE_ID, TERRAIN_DEM_SOURCE);
+          }
+          if (!map.getLayer(LAYER_IDS.terrainHillshade)) {
+            map.addLayer(
+              {
+                id: LAYER_IDS.terrainHillshade,
+                type: "hillshade",
+                source: TERRAIN_SOURCE_ID,
+                paint: {
+                  "hillshade-exaggeration": 0.2,
+                  "hillshade-shadow-color": "#142334",
+                  "hillshade-highlight-color": "#ffffff",
+                  "hillshade-accent-color": "#279b48",
+                },
               },
-            },
-            insertBeforeId,
-          );
+              insertBeforeId,
+            );
+          }
+        } catch {
+          // Fuente DEM opcional: no bloquear el resto de capas territoriales
         }
       }
       const currentZoom = map.getZoom();
       const effective3D = resolveEffectiveIs3D(viewDimension, currentZoom);
       setIsAuto3DActive(effective3D);
-      map.setTerrain(
+      applySafeTerrain(
+        map,
         resolveTerrainSpec({
           viewDimension: effective3D ? "2.5d" : "2d",
           showTerrain,
           isOfflineFallback,
           exaggeration: terrainExaggeration,
         }),
+        !isOfflineFallback,
       );
 
       // 0.5 Delimitación jurisdiccional oficial del Distrito de Barranquilla y 5 Localidades (POT)
@@ -1810,6 +1837,9 @@ export function Map25D({
 
     map.on("idle", () => {
       setIsStyleLoading(false);
+      if (!map.getLayer(LAYER_IDS.zonasFill)) {
+        applyDomainLayersRef.current(map);
+      }
     });
 
     map.on("error", (ev) => {
@@ -2027,15 +2057,17 @@ export function Map25D({
         const lod = computeF4MapCameraForZoom(z);
         setIsAuto3DActive((prev) => {
           if (prev !== lod.is3DActive) {
-            map.setTerrain(
+            applySafeTerrain(
+              map,
               resolveTerrainSpec({
                 viewDimension: lod.is3DActive ? "2.5d" : "2d",
                 showTerrain,
                 isOfflineFallback,
                 exaggeration: terrainExaggeration,
               }),
+              !isOfflineFallback,
             );
-            if (map.isStyleLoaded()) {
+            if (map.getStyle()) {
               syncVisibilityForDimension(
                 map,
                 "auto",
@@ -2055,7 +2087,7 @@ export function Map25D({
         });
       }
 
-      if (map.isStyleLoaded()) {
+      if (map.getStyle()) {
         syncViewportSources(map);
       }
     };
@@ -2091,7 +2123,7 @@ export function Map25D({
     setIsAuto3DActive(effective3D);
 
     if (!effective3D) {
-      map.setTerrain(null);
+      applySafeTerrain(map, null, false);
       if (next === "2d") {
         map.setMaxPitch(0);
         map.dragRotate.disable();
@@ -2106,13 +2138,15 @@ export function Map25D({
       map.setMaxPitch(70);
       map.dragRotate.enable();
       map.touchPitch.enable();
-      map.setTerrain(
+      applySafeTerrain(
+        map,
         resolveTerrainSpec({
           viewDimension: "2.5d",
           showTerrain,
           isOfflineFallback,
           exaggeration: terrainExaggeration,
         }),
+        !isOfflineFallback,
       );
       const lod = next === "auto" ? computeF4MapCameraForZoom(map.getZoom()) : null;
       map.easeTo({
@@ -2122,7 +2156,7 @@ export function Map25D({
       });
     }
 
-    if (map.isStyleLoaded()) {
+    if (map.getStyle()) {
       syncVisibilityForDimension(
         map,
         next,
@@ -2235,7 +2269,7 @@ export function Map25D({
   // Sincronización de filtros, modo 2D/2.5D, aislamiento y vegetación
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !map.isStyleLoaded()) return;
+    if (!map || !map.getStyle()) return;
 
     applyDomainLayers(map);
 
@@ -2262,6 +2296,7 @@ export function Map25D({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !selectedZonaId) return;
+    setFocusedZonaId(selectedZonaId);
     const targetFeat = activeZonas.features.find(
       (f) =>
         f.properties.id_zona === selectedZonaId &&
