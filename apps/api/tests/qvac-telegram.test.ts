@@ -132,12 +132,10 @@ test("resumenPlanZona entrega indicadores vulnerables completos y validateGestio
       inmuebles_criticos_mitigados: 2,
       personas_total: 360,
       personas_critico_antes: 27,
-      menores_5_critico_antes: 9,
-      menores_5_critico_despues: 2,
-      adultos_mayores_critico_antes: 3,
-      adultos_mayores_critico_despues: 1,
-      discapacidad_critico_antes: 2,
-      discapacidad_critico_despues: 1,
+      personas_vulnerables_total: 14,
+      personas_vulnerables_critico_antes: 14,
+      personas_vulnerables_critico_despues: 4,
+      k_anonimato_critico_suprimido: false,
       obras_2026_sin_visita: 4,
       hogares_total: 94,
       hogares_acepta_notificaciones: 74,
@@ -157,10 +155,8 @@ test("resumenPlanZona entrega indicadores vulnerables completos y validateGestio
 
   assert.equal(plan.length, 1);
   assert.equal(plan[0].inmuebles_criticos_despues, 1);
-  assert.equal(plan[0].menores_5_critico_despues, 2);
-  assert.equal(plan[0].adultos_mayores_critico_despues, 1);
-  assert.equal(plan[0].discapacidad_critico_despues, 1);
-  assert.equal(plan[0].vulnerables_critico_despues, 4);
+  assert.equal(plan[0].personas_vulnerables_critico_despues, 4);
+  assert.equal(plan[0].k_anonimato_critico_suprimido, false);
   assert.equal(plan[0].costo_plan_recomendado_cop, 192_400_000);
 
   // Rechaza afirmar 0 vulnerables cuando quedan 4 vulnerables residuales
@@ -179,7 +175,7 @@ test("resumenPlanZona entrega indicadores vulnerables completos y validateGestio
 
   // Acepta resumen fiel con población vulnerable residual != 0
   const goodSummary = validateGestionBriefFidelity(
-    "Datos sintéticos: en ZD-01 los críticos pasan de 3 a 1 (2 mitigados), permaneciendo 4 vulnerables residuales (2 menores <5a, 1 adultos 60+, 1 discapacidad) con plan recomendado de 192 M COP.",
+    "Datos sintéticos: en ZD-01 los críticos pasan de 3 a 1 (2 mitigados), permaneciendo 4 vulnerables residuales con plan recomendado de 192 M COP.",
     plan,
   );
   assert.equal(goodSummary.valid, true, goodSummary.reason);

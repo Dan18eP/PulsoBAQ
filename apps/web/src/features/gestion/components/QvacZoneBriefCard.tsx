@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiFetch } from "../../../lib/api";
-import { formatCopCurrency } from "../planApi";
 import type { ZonePreventionPlan } from "../planTypes";
-import { formatThreatLabel, getMeasureBadgeClasses } from "../types";
+import { getMeasureBadgeClasses } from "../types";
+import { buildDeterministicTop3Brief, buildDeterministicZoneBrief } from "./qvacBriefHelpers";
 
 export interface QvacZoneBriefCardProps {
   zones: ZonePreventionPlan[];
@@ -22,64 +22,6 @@ interface GestionAssistantApiResponse {
 }
 
 const TOP3_SCOPE = "__TOP_3__";
-
-function buildDeterministicZoneBrief(zone: ZonePreventionPlan): string {
-  const medidasComp =
-    zone.medidas_complementarias.length > 0
-      ? ` (+ ${zone.medidas_complementarias.join(", ")})`
-      : "";
-  const vulnTotal = zone.personas_vulnerables_critico_antes ?? 0;
-  const vulnResumen = zone.k_anonimato_critico_suprimido
-    ? "suprimida por k-anonimato (k < 3)"
-    : `${vulnTotal} vulnerables priorizados`;
-
-  return [
-    `RESUMEN EJECUTIVO — ZONA ${zone.id_zona} (${zone.nombre_zona})`,
-    `• Prioridad territorial: Orden #${zone.orden_intervencion} de 14 (${zone.localidad} · Barrios: ${zone.barrios.join(", ")})`,
-    `• Amenaza dominante: ${formatThreatLabel(zone.tipo_amenaza)}${zone.umbral_lluvia_mm_h != null ? ` (umbral lluvia: ${zone.umbral_lluvia_mm_h} mm/h)` : ""}`,
-    `• Medida oficial Ley 1523: ${zone.medida_principal}${medidasComp}`,
-    `• Cobertura y exposición crítica: ${zone.inmuebles_total} inmuebles (${zone.personas_total} personas). En nivel CRÍTICO: ${zone.inmuebles_criticos_antes} inmuebles (${zone.personas_critico_antes} personas; población vulnerable: ${vulnResumen}).`,
-    `• Meta de reducción esperada: Baja de ${zone.inmuebles_criticos_antes} a ${zone.inmuebles_criticos_despues} inmuebles críticos (−${zone.inmuebles_criticos_mitigados} predios salen de riesgo crítico) y 0 personas vulnerables en condición crítica.`,
-    `• Justificación técnica: ${zone.porque_explicable.join("; ")}.`,
-    `• Acciones operativas y Habeas Data (Ley 1581): ${zone.acciones_concretas[0] ?? "Intervención priorizada"}. Obras 2026 sin visita: ${zone.obras_2026_sin_visita}. Hogares habilitados (acepta_notificaciones=True): ${zone.hogares_acepta_notificaciones}/${zone.hogares_total}.`,
-    `• Viabilidad financiera (costos_referencia.csv): Plan recomendado ${formatCopCurrency(zone.costo_plan_recomendado_cop)} (Mitigar puro: ${formatCopCurrency(zone.costo_mitigar_cop)} vs. Reubicar VIP/VIS: ${formatCopCurrency(zone.costo_reubicar_cop)}).`,
-  ].join("\n");
-}
-
-function buildDeterministicTop3Brief(zones: ZonePreventionPlan[]): string {
-  const top3 = [...zones]
-    .sort((a, b) => a.orden_intervencion - b.orden_intervencion)
-    .slice(0, 3);
-
-  const totalCriticos = top3.reduce(
-    (acc, z) => acc + z.inmuebles_criticos_antes,
-    0,
-  );
-  const totalPersonasCrit = top3.reduce(
-    (acc, z) => acc + z.personas_critico_antes,
-    0,
-  );
-  const totalVuln = top3.reduce(
-    (acc, z) => acc + (z.personas_vulnerables_critico_antes ?? 0),
-    0,
-  );
-  const costoTop3 = top3.reduce(
-    (acc, z) => acc + z.costo_plan_recomendado_cop,
-    0,
-  );
-
-  const lines = [
-    "RESUMEN EJECUTIVO — TOP 3 ZONAS PRIORITARIAS (#1 a #3 · PulsoBQ)",
-    `• Impacto concentrado: Atender las 3 primeras zonas (${top3.map((z) => z.id_zona).join(", ")}) cubre ${totalCriticos} de los 21 inmuebles críticos del territorio (${totalPersonasCrit} personas en crítico; ${totalVuln} personas vulnerables priorizadas).`,
-    ...top3.map(
-      (z) =>
-        `  #${z.orden_intervencion} ${z.id_zona} (${z.nombre_zona} · ${formatThreatLabel(z.tipo_amenaza)}): Medida ${z.medida_principal} — reduce críticos de ${z.inmuebles_criticos_antes} a ${z.inmuebles_criticos_despues} (${z.k_anonimato_critico_suprimido ? "vuln. suprimida k<3" : `${z.personas_vulnerables_critico_antes ?? 0} vulnerables`}) · Plan ${formatCopCurrency(z.costo_plan_recomendado_cop)}.`,
-    ),
-    `• Meta conjunta #1–#3: Reducción del 100 % de los ${totalCriticos} predios críticos intervenidos (${totalCriticos} -> 0) con inversión combinada de ${formatCopCurrency(costoTop3)} y notificación preventiva estricta sobre hogares con acepta_notificaciones = True (Ley 1581).`,
-  ];
-
-  return lines.join("\n");
-}
 
 export function QvacZoneBriefCard({
   zones,
