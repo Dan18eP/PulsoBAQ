@@ -22,14 +22,21 @@
    - Nuevo generador `urbanCommonsGenerator.ts` con prados verdes vecinales, canchas múltiples, plazoletas, espejos de agua/piscinas de conjuntos y kioscos/puntos de encuentro comunitarios alrededor de las 14 zonas monitoreadas.
    - Blindaje en `fetchPublicSummary()` para conservar el respaldo verificado (`14 / 910 / 21`) si una BD local responde `200 OK` con `0` filas, y encuadre inicial panorámico sin aislar `ZD-01` al abrir `/consulta`.
 
+7. **Rendimiento GPU/CPU, Satelital limpio, Arroyos oficiales 414/417 y Amenazas realistas GPU (`threatSimulationEngine.ts`, `Map25D.tsx`, `ConsultaPage.tsx`, `MapLegend.tsx`):**
+   - Vista Satelital 100 % limpia ocultando automáticamente todos los modelados 2.5D sintéticos sobre fotografía aérea Esri.
+   - Eliminados por defecto los árboles 3D sintéticos sobre vías, potenciando las zonas verdes reales OSM (`#9fd38c`, `0.78`), con `showTerrain=false`, `showMobility=false`, `maxTileCacheSize=80` y loop GPU-only a ~8 FPS (`0` `setData()` en reposo).
+   - Habilitados los **414 de 417 arroyos oficiales** (`data/open_data/arroyos.geojson`) tanto en `/consulta` (toggle directo + chip `Arroyos: 414 de 417`) como en `/gestion`.
+   - Rediseño realista GPU de las 3 amenazas: puntos de anegamiento pluvial por déficit de alcantarillado/cota baja (`ZI-*`), socavones/baches oscuros con profundidad y grietas (`ZD-*`), y focos térmicos difusos (`ZF-*`).
+   - QA End-to-End Backend ↔ PostgreSQL (`200 OK` en todos los endpoints reales) y QA visual en navegador (`http://localhost:5173/consulta`, cero errores en consola).
+
 ## Verificación ejecutada
 ```bash
 pnpm --filter @pulsobq/web typecheck
 # 0 errores
 
 pnpm --filter @pulsobq/web build
-# 283 modules transformed · built in 7.28s
+# 283 modules transformed · built in 9.22s
 
 node --test apps/web/tests/*.test.ts
-# ℹ tests 40 · ℹ pass 40 · ℹ fail 0
+# ℹ tests 41 · ℹ pass 41 · ℹ fail 0
 ```

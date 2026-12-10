@@ -33,16 +33,16 @@ interface MapLegendProps {
 
 const DISASTER_LEGEND = [
   {
-    label: "Inundación (Celeste → Azul)",
-    gradient: "linear-gradient(90deg, #dbeafe, #3b82f6, #1e3a8a)",
+    label: "Anegamiento (sin alcantarillado)",
+    gradient: "linear-gradient(90deg, #bae6fd, #0ea5e9, #0369a1)",
   },
   {
-    label: "Incendio (Coral → Rojo + Fuego)",
-    gradient: "linear-gradient(90deg, #fed7aa, #ef4444, #991b1b)",
+    label: "Incendio (foco térmico)",
+    gradient: "linear-gradient(90deg, #fde047, #f97316, #b91c1c)",
   },
   {
-    label: "Deslizamiento (Ocre → Baches)",
-    gradient: "linear-gradient(90deg, #fef3c7, #fb923c, #7c2d12)",
+    label: "Deslizamiento (socavón y grietas)",
+    gradient: "linear-gradient(90deg, #d97706, #9a3412, #1c1917)",
   },
 ] as const;
 
@@ -258,6 +258,12 @@ export function MapLegend({
               ))}
             </div>
           </div>
+
+          {baseStyle === "satellite" && (
+            <p className="mt-2 rounded-lg bg-sky-50 px-2 py-1 text-[10px] font-medium text-sky-800">
+              Satelital limpio: capas 2.5D sintéticas ocultas para correlación real.
+            </p>
+          )}
 
           {isOfflineFallback && (
             <p className="mt-2 rounded-lg bg-yellow-50 px-2 py-1 text-[10px] font-medium text-yellow-700">

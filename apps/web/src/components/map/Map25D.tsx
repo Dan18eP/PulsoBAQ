@@ -75,6 +75,9 @@ const SIM_FLOOD_RIPPLES_SOURCE_ID = "pulsobq-sim-flood-ripples";
 const SIM_FIRE_SOURCE_ID = "pulsobq-sim-fire";
 const SIM_SLIDE_PITS_SOURCE_ID = "pulsobq-sim-slide-pits";
 const SIM_SLIDE_CRACKS_SOURCE_ID = "pulsobq-sim-slide-cracks";
+const SIM_FLOOD_HOTSPOTS_SOURCE_ID = "pulsobq-sim-flood-hotspots";
+const SIM_FIRE_HOTSPOTS_SOURCE_ID = "pulsobq-sim-fire-hotspots";
+const SIM_SLIDE_HOTSPOTS_SOURCE_ID = "pulsobq-sim-slide-hotspots";
 const OPEN_LAYER_PREFIX = "pulsobq-open-";
 
 const LAYER_IDS = {
@@ -96,13 +99,21 @@ const LAYER_IDS = {
   simFlood2d: "pulsobq-sim-flood-2d",
   simFlood3d: "pulsobq-sim-flood-3d",
   simFloodRipples: "pulsobq-sim-flood-ripples",
+  simFloodSpotHalo: "pulsobq-sim-flood-spot-halo",
+  simFloodSpotCore: "pulsobq-sim-flood-spot-core",
+  simFloodSpotPulse: "pulsobq-sim-flood-spot-pulse",
   simSlidePits2d: "pulsobq-sim-slide-pits-2d",
   simSlidePits3d: "pulsobq-sim-slide-pits-3d",
+  simSlideSpotRim: "pulsobq-sim-slide-spot-rim",
+  simSlideSpotPit: "pulsobq-sim-slide-spot-pit",
   simSlideCracks: "pulsobq-sim-slide-cracks",
   simBuildings2d: "pulsobq-sim-buildings-2d",
   simBuildings3d: "pulsobq-sim-buildings-3d",
   simFire2d: "pulsobq-sim-fire-2d",
   simFire3d: "pulsobq-sim-fire-3d",
+  simFireSpotGlow: "pulsobq-sim-fire-spot-glow",
+  simFireSpotMid: "pulsobq-sim-fire-spot-mid",
+  simFireSpotCore: "pulsobq-sim-fire-spot-core",
   mobilityVehicles2d: "pulsobq-mobility-vehicles-2d",
   mobilityVehicles3d: "pulsobq-mobility-vehicles-3d",
   mobilityPedestrians: "pulsobq-mobility-pedestrians",
@@ -474,11 +485,11 @@ export function Map25D({
   const [isAuto3DActive, setIsAuto3DActive] = useState<boolean>(
     DEFAULT_CAMERA.zoom >= F4_TRANSITION_START_ZOOM,
   );
-  const [showVegetation, setShowVegetation] = useState(true);
-  const [showCommons, setShowCommons] = useState(true);
+  const [showVegetation, setShowVegetation] = useState(false);
+  const [showCommons, setShowCommons] = useState(false);
   const [showJurisdiction, setShowJurisdiction] = useState(true);
-  const [showMobility, setShowMobility] = useState(true);
-  const [showTerrain, setShowTerrain] = useState(true);
+  const [showMobility, setShowMobility] = useState(false);
+  const [showTerrain, setShowTerrain] = useState(false);
   const [terrainExaggeration, setTerrainExaggeration] = useState(DEFAULT_TERRAIN_EXAGGERATION);
   const [simIntensity, setSimIntensity] = useState<SimulatorIntensity>("alerta");
   const [simPlaying, setSimPlaying] = useState(true);
@@ -621,6 +632,15 @@ export function Map25D({
       const simCracks = map.getSource(SIM_SLIDE_CRACKS_SOURCE_ID) as GeoJSONSource | undefined;
       if (simCracks) simCracks.setData(filterByFocus(simScene.landslideCracks));
 
+      const simFloodSpots = map.getSource(SIM_FLOOD_HOTSPOTS_SOURCE_ID) as GeoJSONSource | undefined;
+      if (simFloodSpots) simFloodSpots.setData(filterByFocus(simScene.floodHotspots));
+
+      const simFireSpots = map.getSource(SIM_FIRE_HOTSPOTS_SOURCE_ID) as GeoJSONSource | undefined;
+      if (simFireSpots) simFireSpots.setData(filterByFocus(simScene.fireHotspots));
+
+      const simSlideSpots = map.getSource(SIM_SLIDE_HOTSPOTS_SOURCE_ID) as GeoJSONSource | undefined;
+      if (simSlideSpots) simSlideSpots.setData(filterByFocus(simScene.landslideHotspots));
+
       if (mode !== "consulta" && activeInmuebles) {
         const inmSrc = map.getSource(INMUEBLES_SOURCE_ID) as GeoJSONSource | undefined;
         if (inmSrc) {
@@ -675,7 +695,8 @@ export function Map25D({
       jurisVisible: boolean,
       mobVisible: boolean,
     ) => {
-      const is2D = !resolveEffectiveIs3D(dim, map.getZoom());
+      const isSat = baseStyleRef.current === "satellite";
+      const is2D = isSat || !resolveEffectiveIs3D(dim, map.getZoom());
       const toggle = (id: string, visible: boolean) => {
         if (map.getLayer(id)) {
           map.setLayoutProperty(id, "visibility", visible ? "visible" : "none");
@@ -686,27 +707,44 @@ export function Map25D({
       toggle(LAYER_IDS.districtBorderHalo, jurisVisible);
       toggle(LAYER_IDS.districtBorderLine, jurisVisible);
       toggle(LAYER_IDS.localityLabels, jurisVisible);
-      toggle(LAYER_IDS.contextBuildings2d, is2D);
-      toggle(LAYER_IDS.contextBuildings3d, !is2D);
-      toggle(LAYER_IDS.contextBuildingsOutline, !is2D);
-      toggle(LAYER_IDS.vegetationParkFill, vegVisible);
-      toggle(LAYER_IDS.vegetationCanopy2d, vegVisible && is2D);
-      toggle(LAYER_IDS.vegetationTrees3d, vegVisible && !is2D);
-      toggle(LAYER_IDS.commons2d, commonsVisible && is2D);
-      toggle(LAYER_IDS.commons3d, commonsVisible && !is2D);
-      toggle(LAYER_IDS.simBuildings2d, is2D);
-      toggle(LAYER_IDS.simBuildings3d, !is2D);
-      toggle(LAYER_IDS.simFlood2d, is2D);
-      toggle(LAYER_IDS.simFlood3d, !is2D);
-      toggle(LAYER_IDS.simFire2d, is2D);
-      toggle(LAYER_IDS.simFire3d, !is2D);
-      toggle(LAYER_IDS.simSlidePits2d, is2D);
-      toggle(LAYER_IDS.simSlidePits3d, !is2D);
-      toggle(LAYER_IDS.mobilityVehicles2d, mobVisible && is2D);
-      toggle(LAYER_IDS.mobilityVehicles3d, mobVisible && !is2D);
-      toggle(LAYER_IDS.mobilityPedestrians, mobVisible);
-      toggle(LAYER_IDS.inmuebles2d, is2D && mode !== "consulta");
-      toggle(LAYER_IDS.inmueblesExtrusion, !is2D && mode !== "consulta");
+
+      // En vista Satelital ocultamos todos los modelados 2.5D sintéticos para mantener correlación real con la fotografía aérea
+      toggle(LAYER_IDS.contextBuildings2d, !isSat && is2D);
+      toggle(LAYER_IDS.contextBuildings3d, !isSat && !is2D);
+      toggle(LAYER_IDS.contextBuildingsOutline, !isSat && !is2D);
+      toggle(LAYER_IDS.vegetationParkFill, !isSat && vegVisible);
+      toggle(LAYER_IDS.vegetationCanopy2d, !isSat && vegVisible && is2D);
+      toggle(LAYER_IDS.vegetationTrees3d, !isSat && vegVisible && !is2D);
+      toggle(LAYER_IDS.commons2d, !isSat && commonsVisible && is2D);
+      toggle(LAYER_IDS.commons3d, !isSat && commonsVisible && !is2D);
+
+      // Amenazas realistas GPU (visibles tanto en Vectorial como en Satelital limpio)
+      toggle(LAYER_IDS.simFloodSpotHalo, true);
+      toggle(LAYER_IDS.simFloodSpotCore, true);
+      toggle(LAYER_IDS.simFloodSpotPulse, true);
+      toggle(LAYER_IDS.simFireSpotGlow, true);
+      toggle(LAYER_IDS.simFireSpotMid, true);
+      toggle(LAYER_IDS.simFireSpotCore, true);
+      toggle(LAYER_IDS.simSlideSpotRim, true);
+      toggle(LAYER_IDS.simSlideSpotPit, true);
+      toggle(LAYER_IDS.simSlideCracks, true);
+
+      // Ocultar bloques/manchas planas sintéticas en Satelital y reemplazar baches planos por socavones GPU con profundidad
+      toggle(LAYER_IDS.simBuildings2d, false);
+      toggle(LAYER_IDS.simBuildings3d, !isSat && !is2D);
+      toggle(LAYER_IDS.simFlood2d, false);
+      toggle(LAYER_IDS.simFlood3d, false);
+      toggle(LAYER_IDS.simFloodRipples, !isSat);
+      toggle(LAYER_IDS.simFire2d, false);
+      toggle(LAYER_IDS.simFire3d, false);
+      toggle(LAYER_IDS.simSlidePits2d, false);
+      toggle(LAYER_IDS.simSlidePits3d, false);
+
+      toggle(LAYER_IDS.mobilityVehicles2d, !isSat && mobVisible && is2D);
+      toggle(LAYER_IDS.mobilityVehicles3d, !isSat && mobVisible && !is2D);
+      toggle(LAYER_IDS.mobilityPedestrians, !isSat && mobVisible);
+      toggle(LAYER_IDS.inmuebles2d, (isSat || is2D) && mode !== "consulta");
+      toggle(LAYER_IDS.inmueblesExtrusion, !isSat && !is2D && mode !== "consulta");
     },
     [mode, resolveEffectiveIs3D],
   );
@@ -755,11 +793,14 @@ export function Map25D({
             lid.includes("scrub") ||
             lid.includes("wetland") ||
             lid.includes("recreation") ||
-            lid.includes("pitch"))
+            lid.includes("pitch") ||
+            lid.includes("garden") ||
+            lid.includes("cemetery") ||
+            lid.includes("allotment"))
         ) {
           try {
-            map.setPaintProperty(layer.id, "fill-color", "#a7d796");
-            map.setPaintProperty(layer.id, "fill-opacity", 0.68);
+            map.setPaintProperty(layer.id, "fill-color", "#9fd38c");
+            map.setPaintProperty(layer.id, "fill-opacity", 0.78);
           } catch {
             // Capa externa no mutable
           }
@@ -1226,6 +1267,226 @@ export function Map25D({
       ensureGeoSource(SIM_FIRE_SOURCE_ID, scopeSim(simScene.fireVolumes));
       ensureGeoSource(SIM_SLIDE_PITS_SOURCE_ID, scopeSim(simScene.landslidePits));
       ensureGeoSource(SIM_SLIDE_CRACKS_SOURCE_ID, scopeSim(simScene.landslideCracks));
+      ensureGeoSource(SIM_FLOOD_HOTSPOTS_SOURCE_ID, scopeSim(simScene.floodHotspots));
+      ensureGeoSource(SIM_FIRE_HOTSPOTS_SOURCE_ID, scopeSim(simScene.fireHotspots));
+      ensureGeoSource(SIM_SLIDE_HOTSPOTS_SOURCE_ID, scopeSim(simScene.landslideHotspots));
+
+      // Focos realistas de INUNDACIÓN en puntos bajos / sin alcantarillado (blur radial GPU + pulso)
+      if (!map.getLayer(LAYER_IDS.simFloodSpotHalo)) {
+        map.addLayer(
+          {
+            id: LAYER_IDS.simFloodSpotHalo,
+            type: "circle",
+            source: SIM_FLOOD_HOTSPOTS_SOURCE_ID,
+            paint: {
+              "circle-color": "#38bdf8",
+              "circle-radius": [
+                "interpolate",
+                ["linear"],
+                ["zoom"],
+                11,
+                ["*", ["coalesce", ["get", "radio_px"], 20], 0.45],
+                15.5,
+                ["*", ["coalesce", ["get", "radio_px"], 20], 1.45],
+                18,
+                ["*", ["coalesce", ["get", "radio_px"], 20], 2.2],
+              ],
+              "circle-blur": 0.85,
+              "circle-opacity": 0.46,
+            },
+          },
+          insertBeforeId,
+        );
+      }
+      if (!map.getLayer(LAYER_IDS.simFloodSpotCore)) {
+        map.addLayer(
+          {
+            id: LAYER_IDS.simFloodSpotCore,
+            type: "circle",
+            source: SIM_FLOOD_HOTSPOTS_SOURCE_ID,
+            paint: {
+              "circle-color": "#0284c7",
+              "circle-radius": [
+                "interpolate",
+                ["linear"],
+                ["zoom"],
+                11,
+                ["*", ["coalesce", ["get", "radio_px"], 20], 0.22],
+                15.5,
+                ["*", ["coalesce", ["get", "radio_px"], 20], 0.72],
+                18,
+                ["*", ["coalesce", ["get", "radio_px"], 20], 1.15],
+              ],
+              "circle-blur": 0.45,
+              "circle-opacity": 0.68,
+            },
+          },
+          insertBeforeId,
+        );
+      }
+      if (!map.getLayer(LAYER_IDS.simFloodSpotPulse)) {
+        map.addLayer(
+          {
+            id: LAYER_IDS.simFloodSpotPulse,
+            type: "circle",
+            source: SIM_FLOOD_HOTSPOTS_SOURCE_ID,
+            paint: {
+              "circle-color": "rgba(14, 165, 233, 0.08)",
+              "circle-stroke-color": "#e0f2fe",
+              "circle-stroke-width": 1.6,
+              "circle-stroke-opacity": 0.72,
+              "circle-radius": [
+                "interpolate",
+                ["linear"],
+                ["zoom"],
+                11,
+                5,
+                15.5,
+                ["coalesce", ["get", "radio_px"], 20],
+                18,
+                ["*", ["coalesce", ["get", "radio_px"], 20], 1.6],
+              ],
+            },
+          },
+          insertBeforeId,
+        );
+      }
+
+      // Focos realistas de INCENDIO (brasa difusa GPU -> naranja -> núcleo incandescente)
+      if (!map.getLayer(LAYER_IDS.simFireSpotGlow)) {
+        map.addLayer(
+          {
+            id: LAYER_IDS.simFireSpotGlow,
+            type: "circle",
+            source: SIM_FIRE_HOTSPOTS_SOURCE_ID,
+            paint: {
+              "circle-color": "#b91c1c",
+              "circle-radius": [
+                "interpolate",
+                ["linear"],
+                ["zoom"],
+                11,
+                ["*", ["coalesce", ["get", "radio_px"], 18], 0.5],
+                15.5,
+                ["*", ["coalesce", ["get", "radio_px"], 18], 1.5],
+                18,
+                ["*", ["coalesce", ["get", "radio_px"], 18], 2.2],
+              ],
+              "circle-blur": 0.95,
+              "circle-opacity": 0.56,
+            },
+          },
+          insertBeforeId,
+        );
+      }
+      if (!map.getLayer(LAYER_IDS.simFireSpotMid)) {
+        map.addLayer(
+          {
+            id: LAYER_IDS.simFireSpotMid,
+            type: "circle",
+            source: SIM_FIRE_HOTSPOTS_SOURCE_ID,
+            paint: {
+              "circle-color": "#f97316",
+              "circle-radius": [
+                "interpolate",
+                ["linear"],
+                ["zoom"],
+                11,
+                ["*", ["coalesce", ["get", "radio_px"], 18], 0.3],
+                15.5,
+                ["*", ["coalesce", ["get", "radio_px"], 18], 0.85],
+                18,
+                ["*", ["coalesce", ["get", "radio_px"], 18], 1.3],
+              ],
+              "circle-blur": 0.55,
+              "circle-opacity": 0.82,
+            },
+          },
+          insertBeforeId,
+        );
+      }
+      if (!map.getLayer(LAYER_IDS.simFireSpotCore)) {
+        map.addLayer(
+          {
+            id: LAYER_IDS.simFireSpotCore,
+            type: "circle",
+            source: SIM_FIRE_HOTSPOTS_SOURCE_ID,
+            paint: {
+              "circle-color": "#fef08a",
+              "circle-radius": [
+                "interpolate",
+                ["linear"],
+                ["zoom"],
+                11,
+                2.5,
+                15.5,
+                ["*", ["coalesce", ["get", "radio_px"], 18], 0.38],
+                18,
+                ["*", ["coalesce", ["get", "radio_px"], 18], 0.6],
+              ],
+              "circle-blur": 0.35,
+              "circle-opacity": 0.94,
+            },
+          },
+          insertBeforeId,
+        );
+      }
+
+      // Socavones y baches realistas de DESLIZAMIENTO (halo tierra removida + cavidad oscura profunda de tamaños variados)
+      if (!map.getLayer(LAYER_IDS.simSlideSpotRim)) {
+        map.addLayer(
+          {
+            id: LAYER_IDS.simSlideSpotRim,
+            type: "circle",
+            source: SIM_SLIDE_HOTSPOTS_SOURCE_ID,
+            paint: {
+              "circle-color": "#9a3412",
+              "circle-radius": [
+                "interpolate",
+                ["linear"],
+                ["zoom"],
+                11,
+                ["*", ["coalesce", ["get", "radio_px"], 14], 0.35],
+                15.5,
+                ["*", ["coalesce", ["get", "radio_px"], 14], 1.25],
+                18,
+                ["*", ["coalesce", ["get", "radio_px"], 14], 1.9],
+              ],
+              "circle-blur": 0.6,
+              "circle-opacity": 0.62,
+            },
+          },
+          insertBeforeId,
+        );
+      }
+      if (!map.getLayer(LAYER_IDS.simSlideSpotPit)) {
+        map.addLayer(
+          {
+            id: LAYER_IDS.simSlideSpotPit,
+            type: "circle",
+            source: SIM_SLIDE_HOTSPOTS_SOURCE_ID,
+            paint: {
+              "circle-color": "#1c1917",
+              "circle-stroke-color": "#78350f",
+              "circle-stroke-width": 1.8,
+              "circle-radius": [
+                "interpolate",
+                ["linear"],
+                ["zoom"],
+                11,
+                ["*", ["coalesce", ["get", "radio_px"], 14], 0.18],
+                15.5,
+                ["*", ["coalesce", ["get", "radio_px"], 14], 0.65],
+                18,
+                ["*", ["coalesce", ["get", "radio_px"], 14], 1.05],
+              ],
+              "circle-blur": 0.25,
+              "circle-opacity": 0.92,
+            },
+          },
+          insertBeforeId,
+        );
+      }
 
       // Agua inundando la zona (2D y 2.5D)
       if (!map.getLayer(LAYER_IDS.simFlood2d)) {
@@ -1275,7 +1536,7 @@ export function Map25D({
         );
       }
 
-      // Baches, huecos y grietas en la superficie para deslizamientos (2D y 2.5D)
+      // Baches, huecos escalonados, escombros 3D y grietas para deslizamientos (2D y 2.5D)
       if (!map.getLayer(LAYER_IDS.simSlidePits2d)) {
         map.addLayer(
           {
@@ -1284,7 +1545,7 @@ export function Map25D({
             source: SIM_SLIDE_PITS_SOURCE_ID,
             paint: {
               "fill-color": ["get", "color"],
-              "fill-opacity": 0.9,
+              "fill-opacity": 0.92,
             },
           },
           insertBeforeId,
@@ -1298,9 +1559,10 @@ export function Map25D({
             source: SIM_SLIDE_PITS_SOURCE_ID,
             paint: {
               "fill-extrusion-color": ["get", "color"],
-              "fill-extrusion-base": 0,
-              "fill-extrusion-height": ["coalesce", ["get", "altura_m"], 0.25],
-              "fill-extrusion-opacity": 0.94,
+              "fill-extrusion-base": ["coalesce", ["get", "base_m"], 0],
+              "fill-extrusion-height": ["coalesce", ["get", "altura_m"], 0.45],
+              "fill-extrusion-vertical-gradient": true,
+              "fill-extrusion-opacity": 0.96,
             },
           },
           insertBeforeId,
@@ -1591,9 +1853,9 @@ export function Map25D({
    */
   const syncContextLayers = useCallback(
     (map: MapLibreMap) => {
-      if (!map.isStyleLoaded()) return;
+      if (!map.getStyle()) return;
 
-      const active = mode === "gestion" ? (contextLayers ?? []) : [];
+      const active = contextLayers ?? [];
       const requestId = ++openContextRequestRef.current;
       const desiredIds = active.map(
         (layer) => `${OPEN_LAYER_PREFIX}${layer.id}`,
@@ -1820,7 +2082,7 @@ export function Map25D({
       minZoom: 11,
       maxZoom: baseStyle === "satellite" ? MAX_SATELLITE_ZOOM : MAX_VECTOR_ZOOM,
       maxBounds: BARRANQUILLA_MAX_BOUNDS,
-      maxTileCacheSize: 250,
+      maxTileCacheSize: 80,
       refreshExpiredTiles: false,
       fadeDuration: 120,
       cancelPendingTileRequestsWhileZooming: true,
@@ -1902,14 +2164,13 @@ export function Map25D({
 
     const simInteractiveLayers = [
       LAYER_IDS.zonasFill,
+      LAYER_IDS.simFloodSpotCore,
+      LAYER_IDS.simFloodSpotHalo,
+      LAYER_IDS.simFireSpotMid,
+      LAYER_IDS.simFireSpotGlow,
+      LAYER_IDS.simSlideSpotPit,
+      LAYER_IDS.simSlideSpotRim,
       LAYER_IDS.simBuildings3d,
-      LAYER_IDS.simBuildings2d,
-      LAYER_IDS.simFlood3d,
-      LAYER_IDS.simFlood2d,
-      LAYER_IDS.simFire3d,
-      LAYER_IDS.simFire2d,
-      LAYER_IDS.simSlidePits3d,
-      LAYER_IDS.simSlidePits2d,
       LAYER_IDS.simSlideCracks,
     ];
     for (const lid of simInteractiveLayers) {
@@ -2168,64 +2429,68 @@ export function Map25D({
     }
   };
 
-  // Loop unificado (~18-20 FPS): agua ascendente, fuego en cubiertas y tránsito de vehículos/peatones
-  // En modo Auto 2D lejos (zoom < 14.6), no consume CPU/GPU en absoluto.
+  // Loop ultraligero (~8 FPS GPU-only) para pulso de anegamiento, brasas de incendio y movilidad opcional.
+  // Cero llamadas a setData() cuando movilidad está apagada y 0% CPU en 2D panorámico o pestaña oculta.
   useEffect(() => {
     const reduce =
       typeof window !== "undefined" &&
       window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    const effective3D =
-      viewDimension === "2.5d" || (viewDimension === "auto" && isAuto3DActive);
-    if (reduce || !effective3D || (!simPlaying && !showMobility)) return;
+    if (reduce || (!simPlaying && !showMobility)) return;
 
     let raf = 0;
     let lastTick = 0;
+    let lastMobTick = 0;
     const animate = (ts: number) => {
       raf = requestAnimationFrame(animate);
       if (typeof document !== "undefined" && document.hidden) return;
       if (isMovingRef.current) return;
-      if (ts - lastTick < 55) return;
-      const deltaSec = lastTick === 0 ? 0.055 : (ts - lastTick) / 1000;
+      if (ts - lastTick < 125) return;
       lastTick = ts;
       const map = mapRef.current;
-      if (!map || !map.isStyleLoaded()) return;
+      if (!map || !map.getStyle()) return;
 
-      if (simPlaying) {
-        const wave = 0.85 + 0.3 * Math.sin(ts * 0.0028);
-        const flamePulse = 0.88 + 0.28 * Math.sin(ts * 0.0075);
+      const z = map.getZoom();
+      if (simPlaying && z >= 12.2) {
+        const pulse = 0.5 + 0.5 * Math.sin(ts * 0.0034);
+        const fireFlicker = 0.55 + 0.45 * Math.sin(ts * 0.0078);
 
-        if (map.getLayer(LAYER_IDS.simFlood3d)) {
-          map.setPaintProperty(LAYER_IDS.simFlood3d, "fill-extrusion-height", [
-            "*",
-            ["coalesce", ["get", "altura_m"], 0.7],
-            wave,
-          ]);
-        }
-        if (map.getLayer(LAYER_IDS.simFloodRipples)) {
+        if (map.getLayer(LAYER_IDS.simFloodSpotPulse)) {
           map.setPaintProperty(
-            LAYER_IDS.simFloodRipples,
-            "line-opacity",
-            0.45 + 0.4 * Math.abs(Math.sin(ts * 0.003)),
+            LAYER_IDS.simFloodSpotPulse,
+            "circle-stroke-opacity",
+            0.25 + 0.65 * pulse,
+          );
+          map.setPaintProperty(
+            LAYER_IDS.simFloodSpotPulse,
+            "circle-stroke-width",
+            1.2 + 1.4 * pulse,
           );
         }
-        if (map.getLayer(LAYER_IDS.simFire3d)) {
-          map.setPaintProperty(LAYER_IDS.simFire3d, "fill-extrusion-height", [
-            "+",
-            ["coalesce", ["get", "base_m"], 4],
-            [
-              "*",
-              ["-", ["coalesce", ["get", "altura_m"], 7], ["coalesce", ["get", "base_m"], 4]],
-              flamePulse,
-            ],
-          ]);
+        if (map.getLayer(LAYER_IDS.simFireSpotCore)) {
+          map.setPaintProperty(
+            LAYER_IDS.simFireSpotCore,
+            "circle-opacity",
+            0.65 + 0.35 * fireFlicker,
+          );
+        }
+        if (map.getLayer(LAYER_IDS.simFireSpotGlow)) {
+          map.setPaintProperty(
+            LAYER_IDS.simFireSpotGlow,
+            "circle-opacity",
+            0.38 + 0.32 * fireFlicker,
+          );
         }
       }
 
       if (
         showMobility &&
-        map.getZoom() >= MOBILITY_MIN_ZOOM &&
-        mobilityStateRef.current.paths.length > 0
+        baseStyleRef.current !== "satellite" &&
+        z >= MOBILITY_MIN_ZOOM &&
+        mobilityStateRef.current.paths.length > 0 &&
+        ts - lastMobTick >= 240
       ) {
+        const deltaSec = lastMobTick === 0 ? 0.24 : (ts - lastMobTick) / 1000;
+        lastMobTick = ts;
         const nextFrame = stepMobilityState(mobilityStateRef.current, deltaSec);
         const vehSrc = map.getSource(MOBILITY_VEHICLES_SOURCE_ID) as GeoJSONSource | undefined;
         const pedSrc = map.getSource(MOBILITY_PEDESTRIANS_SOURCE_ID) as GeoJSONSource | undefined;
@@ -2373,7 +2638,7 @@ export function Map25D({
     });
   };
 
-  const activeContextLayers = mode === "gestion" ? (contextLayers ?? []) : [];
+  const activeContextLayers = contextLayers ?? [];
   const contextLoading = activeContextLayers.some(
     (layer) => contextStatus[layer.id]?.state === "loading",
   );

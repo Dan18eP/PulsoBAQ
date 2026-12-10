@@ -203,3 +203,17 @@ test("fetchPublicSummary evita mostrar 0-0-0 si la BD local aún no tiene seed",
     globalThis.fetch = originalFetch;
   }
 });
+
+test("buildThreatSimulationScene genera focos GPU realistas (anegamiento sin alcantarillado, fuego y socavones)", () => {
+  const scene = buildThreatSimulationScene(SAMPLE_ZONAS_MOCK, "critico");
+  assert.ok(scene.floodHotspots.features.length > 0);
+  assert.ok(
+    scene.floodHotspots.features.every((f) =>
+      f.properties.causa.toLowerCase().includes("alcantarillado"),
+    ),
+  );
+  assert.ok(scene.fireHotspots.features.length > 0);
+  assert.ok(scene.landslideHotspots.features.length > 0);
+  const slideRadii = new Set(scene.landslideHotspots.features.map((f) => f.properties.radio_px));
+  assert.ok(slideRadii.size >= 3, "Los socavones/baches deben tener múltiples tamaños realistas");
+});

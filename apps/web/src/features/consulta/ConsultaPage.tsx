@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   Map25D,
+  type MapContextLayer,
   type TipoAmenaza,
   type ZonaAmenazaProperties,
 } from "../../components/map";
+import arroyosUrl from "../../../../../data/open_data/arroyos.geojson?url";
 import type { PulsoIconName } from "../../components/ui/PulsoIcon";
 import { PulsoIconBadge } from "../../components/ui/PulsoIconBadge";
 import type { BadgeTone } from "../../components/ui/iconBadgeTokens.ts";
@@ -139,6 +141,7 @@ export function ConsultaPage({
   const [isLiveApi, setIsLiveApi] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedThreat, setSelectedThreat] = useState<string>("todas");
+  const [showOfficialArroyos, setShowOfficialArroyos] = useState(true);
 
   useEffect(() => {
     if (initialAlertsResult) {
@@ -208,6 +211,21 @@ export function ConsultaPage({
           : undefined,
     }),
     [selectedThreat],
+  );
+
+  const publicContextLayers = useMemo<readonly MapContextLayer[]>(
+    () =>
+      showOfficialArroyos
+        ? [
+            {
+              id: "arroyos_miciudad",
+              url: arroyosUrl,
+              type: "line",
+              color: "#0ea5e9",
+            },
+          ]
+        : [],
+    [showOfficialArroyos],
   );
 
   const handleMapSelectZona = (zonaProps: ZonaAmenazaProperties) => {
@@ -331,31 +349,80 @@ export function ConsultaPage({
             />
           </section>
 
-          <section
-            id="seccion-mapa"
-            className="grid gap-4 lg:grid-cols-[1fr_360px]"
-          >
-            <div className="relative h-[450px] sm:h-[520px]">
-              <Map25D
-                mode="consulta"
-                zonasGeoJson={enrichedZonasGeoJson}
-                filters={mapFilters}
-                selectedZonaId={selectedZonaId}
-                defaultIsolateZone={false}
-                onSelectZona={handleMapSelectZona}
-                height="100%"
-              />
+          <section id="seccion-mapa" className="space-y-3">
+            {/* Barra funcional de escenarios de desastre para saltar directo a Inundación / Deslizamiento / Incendio en 2.5D */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-navy-100 bg-white/95 px-3.5 py-2.5 shadow-xs">
+              <span className="text-xs font-bold text-navy-600">
+                Explorar escenarios en Mapa:
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { id: "todas", label: "Panorama BAQ (14)", targetZone: null as string | null },
+                  { id: "inundacion", label: "Inundación · ZI-01", targetZone: "ZI-01" },
+                  { id: "deslizamiento", label: "Deslizamiento · ZD-01", targetZone: "ZD-01" },
+                  { id: "incendio_forestal", label: "Incendio · ZF-01", targetZone: "ZF-01" },
+                ].map((preset) => {
+                  const active = selectedThreat === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedThreat(preset.id);
+                        onSelectZonaId(preset.targetZone);
+                      }}
+                      className={`min-h-[34px] rounded-xl px-3 py-1 text-xs font-semibold transition ${
+                        active
+                          ? "bg-navy-600 text-yellow-400 shadow-xs"
+                          : "bg-navy-50 text-navy-600 hover:bg-navy-100"
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => setShowOfficialArroyos((prev) => !prev)}
+                  aria-pressed={showOfficialArroyos}
+                  className={`min-h-[34px] rounded-xl border px-3 py-1 text-xs font-semibold transition ${
+                    showOfficialArroyos
+                      ? "border-sky-400 bg-sky-50 text-sky-800"
+                      : "border-navy-100 bg-white text-ink-soft hover:bg-navy-50"
+                  }`}
+                >
+                  Arroyos oficiales (414)
+                </button>
+              </div>
             </div>
 
-            <ZoneExplainabilityPanel
-              zone={activeZoneDetail}
-              isExplicitSelection={selectedZonaId !== null}
-              onResetSelection={() => onSelectZonaId(null)}
-              onOpenFicha={(code) =>
-                onNavigate(`/ficha?ficha=${encodeURIComponent(code)}`)
-              }
-              onPrintReport={() => window.print()}
-            />
+            <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
+              <div className="relative h-[450px] sm:h-[520px]">
+                <Map25D
+                  mode="consulta"
+                  zonasGeoJson={enrichedZonasGeoJson}
+                  contextLayers={publicContextLayers}
+                  filters={mapFilters}
+                  selectedZonaId={selectedZonaId}
+                  defaultIsolateZone={false}
+                  onSelectZona={handleMapSelectZona}
+                  height="100%"
+                />
+              </div>
+
+              <ZoneExplainabilityPanel
+                zone={activeZoneDetail}
+                isExplicitSelection={selectedZonaId !== null}
+                onResetSelection={() => {
+                  setSelectedThreat("todas");
+                  onSelectZonaId(null);
+                }}
+                onOpenFicha={(code) =>
+                  onNavigate(`/ficha?ficha=${encodeURIComponent(code)}`)
+                }
+                onPrintReport={() => window.print()}
+              />
+            </div>
           </section>
         </div>
       )}
