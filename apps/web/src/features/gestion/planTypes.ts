@@ -170,6 +170,14 @@ export interface NotificationDispatchRequest {
   mensaje: string;
 }
 
+export interface NotificationChannelOutcome {
+  id_campana: string;
+  canal: "SMS" | "TELEGRAM";
+  estado: string;
+  provider: string;
+  provider_message_id?: string | null;
+}
+
 export interface NotificationAuditLogEntry {
   id_campana: string;
   id_registro?: number;
@@ -197,6 +205,7 @@ export interface NotificationAuditLogEntry {
     | "ERROR_ENVIO"
     | string;
   idempotente?: boolean;
+  resultados_canales?: NotificationChannelOutcome[];
   provider?: string;
   provider_message_id?: string;
   error?: string;
