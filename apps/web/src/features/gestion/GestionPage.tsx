@@ -283,7 +283,6 @@ export function GestionPage() {
       zonePlans,
       simulationMode,
       selectedSimZones,
-      mapBaseItems,
     )
       .then(({ result, isFallback }) => {
         if (!cancelled) {

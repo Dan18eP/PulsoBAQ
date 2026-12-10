@@ -879,10 +879,35 @@ export function applySimulationToInmuebles(
  * Calcula el resultado global Antes vs. Después sobre las 14 zonas verificadas
  * cuando `/api/gestion/plan/simulate` (HU-06) aún no está disponible.
  */
+
+export function deriveBaselineKpisFromInmuebles(
+  items: Array<{ nivel_riesgo: string; num_personas: number; personas_vulnerables: number; construccion_2026?: boolean; sin_visita_tecnica?: boolean }>,
+  liveHogares?: number,
+): typeof VERIFIED_BASELINE_KPIS {
+  const base = VERIFIED_BASELINE_KPIS;
+  if (!items.length) return base;
+  const crit = items.filter((i) => i.nivel_riesgo === "CRITICO");
+  const alto = items.filter((i) => i.nivel_riesgo === "ALTO");
+  const mod = items.filter((i) => i.nivel_riesgo === "MODERADO");
+  const bajo = items.filter((i) => i.nivel_riesgo === "BAJO");
+  return {
+    ...base,
+    total_inmuebles: items.length,
+    total_personas: items.reduce((a, i) => a + i.num_personas, 0),
+    por_nivel: {
+      CRITICO: { inmuebles: crit.length, personas: crit.reduce((a, i) => a + i.num_personas, 0), personas_vulnerables: crit.reduce((a, i) => a + i.personas_vulnerables, 0) },
+      ALTO: { inmuebles: alto.length, personas: alto.reduce((a, i) => a + i.num_personas, 0), personas_vulnerables: alto.reduce((a, i) => a + i.personas_vulnerables, 0) },
+      MODERADO: { inmuebles: mod.length, personas: mod.reduce((a, i) => a + i.num_personas, 0), personas_vulnerables: mod.reduce((a, i) => a + i.personas_vulnerables, 0) },
+      BAJO: { inmuebles: bajo.length, personas: bajo.reduce((a, i) => a + i.num_personas, 0), personas_vulnerables: bajo.reduce((a, i) => a + i.personas_vulnerables, 0) },
+    },
+  };
+}
+
 export function computeLocalSimulationResult(
   zones: ZonePreventionPlan[],
   mode: Exclude<SimulationMode, "baseline">,
   selectedZones: string[],
+  _inmuebles?: unknown[],
 ): MitigationSimulationResult {
   const activeSet =
     mode === "zonas_seleccionadas"
