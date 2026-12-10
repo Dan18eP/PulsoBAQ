@@ -27,7 +27,7 @@ export function RoleGuard({
         <div className="card-alcaldia">
           <md-linear-progress indeterminate class="mb-4" />
           <p className="text-sm font-semibold text-navy-600">
-            Validando sesión institucional (`better-auth`)...
+            Validando sesión…
           </p>
           <p className="mt-1 text-xs text-ink-soft">
             Verificando permisos RBAC para {routeName}.
@@ -51,8 +51,7 @@ export function RoleGuard({
             Inicia sesión para acceder a {routeName}
           </h2>
           <p className="mt-1.5 text-xs leading-relaxed text-ink-soft">
-            Esta vista contiene información operativa restringida a funcionarios
-            autorizados (<code>{allowedRoles.join(" | ")}</code>).
+            Inicia sesión con una cuenta autorizada para esta vista.
           </p>
           <div className="mt-5 flex flex-col gap-2 sm:flex-row">
             <md-filled-button
