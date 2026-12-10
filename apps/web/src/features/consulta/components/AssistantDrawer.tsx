@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { createPortal } from 'react-dom';
 import type { TipoAmenaza } from "../../../components/map/types";
 import { PulsoIcon } from "../../../components/ui/PulsoIcon";
 import { PulsoIconBadge } from "../../../components/ui/PulsoIconBadge";
@@ -12,6 +13,7 @@ import {
   type GuidePhase,
 } from "../assistantApi";
 import type { PublicZoneAggregate } from "../types";
+import { PulsiGreeting } from '../../../components/mascot/PulsiGreeting';
 
 interface AssistantDrawerProps {
   zones: readonly PublicZoneAggregate[];
@@ -416,7 +418,7 @@ export function AssistantDrawer({
         <span>Asistente Ciudadano</span>
       </button>
 
-      {open && (
+      {open && createPortal(
         <div
           className="no-print fixed inset-0 z-50 flex items-end justify-end bg-navy-700/45 p-0 backdrop-blur-xs sm:p-4"
           role="dialog"
@@ -475,6 +477,13 @@ export function AssistantDrawer({
             </header>
 
             <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
+              <div className="flex items-center gap-3 rounded-2xl border border-green-200 bg-white p-3">
+                <PulsiGreeting variant="chat" />
+                <div className="min-w-0 text-navy-600">
+                  <p className="text-sm font-bold">¡Hola! Soy Pulsi 💚</p>
+                  <p className="mt-1 text-sm">¿En qué te puedo ayudar?</p>
+                </div>
+              </div>
               {/* Tarjeta Bot de Telegram */}
               <div className="rounded-2xl border border-green-200 bg-green-50/75 p-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -678,7 +687,8 @@ export function AssistantDrawer({
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   );
