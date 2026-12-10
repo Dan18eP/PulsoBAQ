@@ -40,3 +40,9 @@ pnpm --filter @pulsobq/web build
 node --test apps/web/tests/*.test.ts
 # ℹ tests 41 · ℹ pass 41 · ℹ fail 0
 ```
+
+## Seguimiento de la revisión del PR #76
+
+- La consola muestra el estado de cada canal. La verificación de SMSGate actualiza su propio registro y conserva el resultado de Telegram.
+- La bitácora usa el indicador de deduplicación de la API. Se conservaron las entradas de mapa, integración frontend y QVAC al resolver el changelog.
+- La suite web sobre la combinación de los PR #76 y #77 pasó 43 pruebas, incluido el caso de una campaña deduplicada con SMS entregado y Telegram fallido.

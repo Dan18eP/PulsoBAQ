@@ -32,6 +32,13 @@ function getSeedAccounts(): SeedAccount[] {
       name: "Inspección Técnica en Terreno",
       role: "funcionario_campo",
     },
+    {
+      email: process.env.SEED_FAMILIA_EMAIL ?? "familia@pulsobq.gov.co",
+      password:
+        process.env.SEED_FAMILIA_PASSWORD ?? "PulsoBQ_Local_Familia_QA_2026!",
+      name: "Familia / Consulta Ciudadana",
+      role: "familia" as unknown as AppRole,
+    },
   ];
 }
 

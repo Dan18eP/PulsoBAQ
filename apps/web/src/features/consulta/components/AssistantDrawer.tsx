@@ -7,6 +7,7 @@ import {
   queryBarrioRisk,
   queryPreventionGuide,
   queryZoneHistoricalAlerts,
+  requestCitizenSpeechAudio,
   sanitizeTelegramBotUrl,
   type GuidePhase,
 } from "../assistantApi";
@@ -98,6 +99,9 @@ export function AssistantDrawer({
   });
 
   const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioObjectUrlRef = useRef<string | null>(null);
+  const speechAbortRef = useRef<AbortController | null>(null);
   const telegramUrl = useMemo(
     () => sanitizeTelegramBotUrl(import.meta.env.VITE_TELEGRAM_BOT_URL),
     [],
@@ -123,28 +127,63 @@ export function AssistantDrawer({
     };
   }, [open]);
 
-  useEffect(() => {
-    return () => {
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-      }
-    };
-  }, []);
-
   const stopSpeech = () => {
+    speechAbortRef.current?.abort();
+    speechAbortRef.current = null;
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.src = "";
+      audioRef.current = null;
+    }
+    if (audioObjectUrlRef.current) {
+      URL.revokeObjectURL(audioObjectUrlRef.current);
+      audioObjectUrlRef.current = null;
+    }
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
     }
     setSpeaking(false);
   };
 
-  const toggleSpeech = () => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+  useEffect(() => {
+    return () => {
+      stopSpeech();
+    };
+  }, []);
+
+  const toggleSpeech = async () => {
+    if (typeof window === "undefined") return;
     if (speaking) {
       stopSpeech();
       return;
     }
     const text = `${reply.title}. ${reply.lines.join(". ")}. ${reply.disclaimer}`;
+    const controller = new AbortController();
+    speechAbortRef.current = controller;
+    setSpeaking(true);
+
+    const wavBlob = await requestCitizenSpeechAudio(text, controller.signal);
+    if (controller.signal.aborted) return;
+
+    if (wavBlob) {
+      const objectUrl = URL.createObjectURL(wavBlob);
+      audioObjectUrlRef.current = objectUrl;
+      const audio = new Audio(objectUrl);
+      audioRef.current = audio;
+      audio.onended = () => stopSpeech();
+      audio.onerror = () => stopSpeech();
+      try {
+        await audio.play();
+        return;
+      } catch {
+        stopSpeech();
+      }
+    }
+
+    if (!("speechSynthesis" in window)) {
+      setSpeaking(false);
+      return;
+    }
     const utter = new SpeechSynthesisUtterance(text);
     utter.lang = "es-CO";
     utter.rate = 0.92;

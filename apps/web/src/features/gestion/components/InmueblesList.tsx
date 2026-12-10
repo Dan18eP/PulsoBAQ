@@ -78,10 +78,7 @@ export function InmueblesList({
           <div className="divide-y divide-slate-800 lg:hidden">
             {items.map((item) => {
               const isSelected = item.id_inmueble === selectedId;
-              const vulnCount =
-                item.menores_5 +
-                item.adultos_mayores +
-                item.personas_discapacidad;
+              const vulnCount = item.personas_vulnerables;
 
               return (
                 <button
@@ -165,10 +162,7 @@ export function InmueblesList({
               <tbody className="divide-y divide-slate-800/80">
                 {items.map((item) => {
                   const isSelected = item.id_inmueble === selectedId;
-                  const vulnCount =
-                    item.menores_5 +
-                    item.adultos_mayores +
-                    item.personas_discapacidad;
+                  const vulnCount = item.personas_vulnerables;
 
                   return (
                     <tr
@@ -232,7 +226,7 @@ export function InmueblesList({
                         </div>
                         <div className="text-[11px] text-slate-400">
                           {vulnCount > 0
-                            ? `${item.menores_5} <5a · ${item.adultos_mayores} 60+ · ${item.personas_discapacidad} disc.`
+                            ? `${vulnCount} personas vulnerables`
                             : "Sin grupos priorizados"}
                         </div>
                       </td>

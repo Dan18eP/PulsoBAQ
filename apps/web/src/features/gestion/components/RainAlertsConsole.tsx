@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import {
   dispatchZoneAlertCampaign,
   fetchNotificationAuditLogs,
-  refreshNotificationDeliveryStatus,
+  getRefreshableSms,
+  refreshCampaignSmsDelivery,
 } from "../planApi";
 import type {
   NotificationAuditLogEntry,
@@ -41,69 +42,7 @@ export function RainAlertsConsole({
         setLogsFromDb(true);
       }
     });
-    const handleRefreshDelivery = async (log: NotificationAuditLogEntry) => {
-    const target = log.id_registro ?? log.id_campana;
-    setRefreshingId(log.id_campana);
-    try {
-      const updated = await refreshNotificationDeliveryStatus(target);
-      setAuditLogs((prev) =>
-        prev.map((entry) =>
-          entry.id_campana === log.id_campana
-            ? {
-                ...entry,
-                estado: updated.estado,
-                provider_message_id:
-                  updated.provider_message_id ?? entry.provider_message_id,
-                error: updated.error ?? entry.error,
-              }
-            : entry,
-        ),
-      );
-    } catch {
-      // Mantiene estado actual si el proveedor/API no responde
-    } finally {
-      setRefreshingId(null);
-    }
-  };
-
-  const renderDeliveryBadge = (estado: string) => {
-    const norm = estado.toUpperCase();
-    if (norm === "ENTREGADO") {
-      return (
-        <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
-          ✓ ENTREGADO EN TELÉFONO
-        </span>
-      );
-    }
-    if (norm === "ACEPTADO" || norm === "ENVIADO" || norm === "ENVIADO_API") {
-      return (
-        <span className="rounded-full bg-sky-500/20 px-2 py-0.5 text-[10px] font-bold text-sky-300">
-          {norm} (pendiente confirmación)
-        </span>
-      );
-    }
-    if (norm === "SIMULADO_AUDITADO") {
-      return (
-        <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-200">
-          SIMULADO AUDITADO (sin envío real)
-        </span>
-      );
-    }
-    if (norm === "FALLIDO" || norm === "ERROR_ENVIO") {
-      return (
-        <span className="rounded-full bg-rose-500/20 px-2 py-0.5 text-[10px] font-bold text-rose-300">
-          FALLIDO
-        </span>
-      );
-    }
-    return (
-      <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-slate-200">
-        {estado}
-      </span>
-    );
-  };
-
-  return () => {
+    return () => {
       cancelled = true;
     };
   }, [zones]);
@@ -141,25 +80,14 @@ export function RainAlertsConsole({
   };
 
   const handleRefreshDelivery = async (log: NotificationAuditLogEntry) => {
-    const target = log.id_registro ?? log.id_campana;
     setRefreshingId(log.id_campana);
     try {
-      const updated = await refreshNotificationDeliveryStatus(target);
+      const updated = await refreshCampaignSmsDelivery(log);
       setAuditLogs((prev) =>
-        prev.map((entry) =>
-          entry.id_campana === log.id_campana
-            ? {
-                ...entry,
-                estado: updated.estado,
-                provider_message_id:
-                  updated.provider_message_id ?? entry.provider_message_id,
-                error: updated.error ?? entry.error,
-              }
-            : entry,
-        ),
+        prev.map((entry) => entry === log ? updated : entry),
       );
     } catch {
-      // Mantiene estado actual si el proveedor/API no responde
+      // Conserva el último estado conocido si el proveedor no responde.
     } finally {
       setRefreshingId(null);
     }
@@ -236,69 +164,7 @@ export function RainAlertsConsole({
       <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
         {alerts.slice(0, 6).map((a) => {
           const isSelected = a.id_zona === selectedZoneId;
-          const handleRefreshDelivery = async (log: NotificationAuditLogEntry) => {
-    const target = log.id_registro ?? log.id_campana;
-    setRefreshingId(log.id_campana);
-    try {
-      const updated = await refreshNotificationDeliveryStatus(target);
-      setAuditLogs((prev) =>
-        prev.map((entry) =>
-          entry.id_campana === log.id_campana
-            ? {
-                ...entry,
-                estado: updated.estado,
-                provider_message_id:
-                  updated.provider_message_id ?? entry.provider_message_id,
-                error: updated.error ?? entry.error,
-              }
-            : entry,
-        ),
-      );
-    } catch {
-      // Mantiene estado actual si el proveedor/API no responde
-    } finally {
-      setRefreshingId(null);
-    }
-  };
-
-  const renderDeliveryBadge = (estado: string) => {
-    const norm = estado.toUpperCase();
-    if (norm === "ENTREGADO") {
-      return (
-        <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
-          ✓ ENTREGADO EN TELÉFONO
-        </span>
-      );
-    }
-    if (norm === "ACEPTADO" || norm === "ENVIADO" || norm === "ENVIADO_API") {
-      return (
-        <span className="rounded-full bg-sky-500/20 px-2 py-0.5 text-[10px] font-bold text-sky-300">
-          {norm} (pendiente confirmación)
-        </span>
-      );
-    }
-    if (norm === "SIMULADO_AUDITADO") {
-      return (
-        <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-200">
-          SIMULADO AUDITADO (sin envío real)
-        </span>
-      );
-    }
-    if (norm === "FALLIDO" || norm === "ERROR_ENVIO") {
-      return (
-        <span className="rounded-full bg-rose-500/20 px-2 py-0.5 text-[10px] font-bold text-rose-300">
-          FALLIDO
-        </span>
-      );
-    }
-    return (
-      <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-slate-200">
-        {estado}
-      </span>
-    );
-  };
-
-  return (
+          return (
             <button
               key={a.id_alerta}
               type="button"
@@ -470,35 +336,36 @@ export function RainAlertsConsole({
                 </div>
                 {(log.sms_prueba_aceptados != null || log.telegram_prueba_aceptados != null) && (
                   <p className="mt-1 text-slate-400">
-                    {log.canal === "TELEGRAM"
-                      ? `Telegram de prueba aceptados: ${log.telegram_prueba_aceptados ?? 0}`
-                      : `SMS de prueba aceptados: ${log.sms_prueba_aceptados ?? 0}`} ·
+                    {log.canal !== "SMS" && `Telegram de prueba aceptados: ${log.telegram_prueba_aceptados ?? 0} · `}
+                    {log.canal !== "TELEGRAM" && `SMS de prueba aceptados: ${log.sms_prueba_aceptados ?? 0} · `}
                     Hogares notificados: {log.hogares_notificados ?? 0}
                   </p>
                 )}
                 <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-slate-400">
                   <p>
                     Destino prueba: <code>{log.destinatario_prueba}</code> ·{" "}
-                    {renderDeliveryBadge(log.estado)}
-                    {log.idempotente ? " · Reutilizada (idempotente 15m)" : ""}
-                    {log.provider ? ` (${log.provider})` : ""}
-                    {log.provider_message_id
+                    {log.canal !== "MULTICANAL" && renderDeliveryBadge(log.estado)}
+                    {log.idempotente && " · Campaña reutilizada"}
+                    {log.canal !== "MULTICANAL" && log.provider ? ` (${log.provider})` : ""}
+                    {log.canal !== "MULTICANAL" && log.provider_message_id
                       ? ` · ID: ${log.provider_message_id}`
                       : ""}
                   </p>
-                  {log.canal !== "TELEGRAM" &&
-                    log.estado.toUpperCase() !== "SIMULADO_AUDITADO" &&
-                    log.estado.toUpperCase() !== "ENTREGADO" &&
-                    (log.id_registro || log.id_campana.startsWith("CMP-")) && (
+                  {log.canal === "MULTICANAL" && log.resultados_canales?.map((channel) => (
+                    <span key={channel.id_campana} className="flex items-center gap-1">
+                      {channel.canal} {renderDeliveryBadge(channel.estado)}
+                    </span>
+                  ))}
+                  {getRefreshableSms(log) && (
                       <button
                         type="button"
-                        disabled={refreshingId === log.id_campana}
+                        disabled={refreshingId !== null}
                         onClick={() => void handleRefreshDelivery(log)}
                         className="rounded-lg border border-sky-400/50 bg-sky-500/15 px-2 py-1 text-[10px] font-semibold text-sky-200 hover:bg-sky-500/25 disabled:opacity-50"
                       >
                         {refreshingId === log.id_campana
                           ? "Consultando SMSGate…"
-                          : "Verificar entrega"}
+                          : "Verificar entrega del SMS"}
                       </button>
                     )}
                 </div>

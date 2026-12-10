@@ -199,6 +199,20 @@ export function assignMeasure(
 /**
  * Construye la lista explicable de factores que elevaron el puntaje del predio.
  */
+export function computeAggregatedVulnerables(input: {
+  numPersonas: number;
+  menores5: number;
+  adultosMayores: number;
+  personasDiscapacidad: number;
+}): number {
+  const totalPoblacion = Math.max(0, Math.trunc(input.numPersonas || 0));
+  const sumaVulnerables =
+    Math.max(0, Math.trunc(input.menores5 || 0)) +
+    Math.max(0, Math.trunc(input.adultosMayores || 0)) +
+    Math.max(0, Math.trunc(input.personasDiscapacidad || 0));
+  return Math.min(totalPoblacion, sumaVulnerables);
+}
+
 export function buildExplanatoryFactors(
   input: InmuebleRiskInput,
 ): FactorExplicativo[] {
@@ -331,30 +345,11 @@ export function buildExplanatoryFactors(
     });
   }
 
-  if (input.menores5 > 0) {
-    const pts = Math.min(18, 8 + input.menores5 * 4);
+  const vulnerables = computeAggregatedVulnerables(input);
+  if (vulnerables > 0) {
+    const pts = Math.min(24, 8 + vulnerables * 4);
     candidates.push({
-      factor: `${input.menores5} menores_5 en el hogar`,
-      componente: "vuln_social",
-      impacto: `+${pts} pts`,
-      weight: pts,
-    });
-  }
-
-  if (input.adultosMayores > 0) {
-    const pts = Math.min(18, 8 + input.adultosMayores * 4);
-    candidates.push({
-      factor: `${input.adultosMayores} adultos_mayores en el hogar`,
-      componente: "vuln_social",
-      impacto: `+${pts} pts`,
-      weight: pts,
-    });
-  }
-
-  if (input.personasDiscapacidad > 0) {
-    const pts = Math.min(20, 10 + input.personasDiscapacidad * 5);
-    candidates.push({
-      factor: `${input.personasDiscapacidad} personas_discapacidad`,
+      factor: "Vulnerabilidad social prioritaria en la vivienda",
       componente: "vuln_social",
       impacto: `+${pts} pts`,
       weight: pts,

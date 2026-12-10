@@ -2,6 +2,7 @@ import {
   W1_FISICA,
   W2_SOCIAL,
   classifyRiskLevel,
+  computeAggregatedVulnerables,
 } from "../risk/ley1523-engine.js";
 import type {
   OfficialMeasure,
@@ -223,9 +224,7 @@ function buildSnapshot(
     moderados: 0,
     bajos: 0,
     personas_critico: 0,
-    menores_5_critico: 0,
-    adultos_mayores_critico: 0,
-    discapacidad_critico: 0,
+    personas_vulnerables_critico: 0,
   };
 
   for (const item of items) {
@@ -233,9 +232,7 @@ function buildSnapshot(
     if (nivel === "CRITICO") {
       snap.criticos += 1;
       snap.personas_critico += item.numPersonas;
-      snap.menores_5_critico += item.menores5;
-      snap.adultos_mayores_critico += item.adultosMayores;
-      snap.discapacidad_critico += item.personasDiscapacidad;
+      snap.personas_vulnerables_critico += computeAggregatedVulnerables(item);
     } else if (nivel === "ALTO") {
       snap.altos += 1;
     } else if (nivel === "MODERADO") {
@@ -379,17 +376,19 @@ export function buildZonePreventionPlans(
 
     const priorityScore = Math.round(
       snapAntes.criticos * 12 +
-        (snapAntes.menores_5_critico +
-          snapAntes.adultos_mayores_critico +
-          snapAntes.discapacidad_critico) *
-          4 +
+        snapAntes.personas_vulnerables_critico * 4 +
         avgPuntaje,
     );
+
+    const vulnLabel =
+      snapAntes.criticos > 0 && snapAntes.criticos < 3
+        ? "suprimida por k-anonimato (k < 3)"
+        : `${snapAntes.personas_vulnerables_critico} personas vulnerables`;
 
     const porqueExplicable: string[] = [
       `${snapAntes.criticos} inmuebles CRITICO y ${snapAntes.altos} ALTO de ${items.length} predios evaluados.`,
       `Plan mixto por predio: ${measureCounts.REUBICAR} REUBICAR, ${measureCounts.MITIGAR} MITIGAR, ${measureCounts.VIGILAR} VIGILAR, ${measureCounts.COMUNICAR} COMUNICAR.`,
-      `Población vulnerable en crítico: ${snapAntes.menores_5_critico} menores_5, ${snapAntes.adultos_mayores_critico} adultos_mayores, ${snapAntes.discapacidad_critico} discapacidad.`,
+      `Población vulnerable en crítico: ${vulnLabel}.`,
     ];
     if (obras2026SinVisita > 0) {
       porqueExplicable.push(
@@ -429,12 +428,20 @@ export function buildZonePreventionPlans(
       inmuebles_criticos_mitigados: zoneExits.inmuebles,
       personas_total: items.reduce((acc, i) => acc + i.numPersonas, 0),
       personas_critico_antes: snapAntes.personas_critico,
-      menores_5_critico_antes: snapAntes.menores_5_critico,
-      menores_5_critico_despues: snapDespues.menores_5_critico,
-      adultos_mayores_critico_antes: snapAntes.adultos_mayores_critico,
-      adultos_mayores_critico_despues: snapDespues.adultos_mayores_critico,
-      discapacidad_critico_antes: snapAntes.discapacidad_critico,
-      discapacidad_critico_despues: snapDespues.discapacidad_critico,
+      personas_vulnerables_total: items.reduce(
+        (acc, i) => acc + computeAggregatedVulnerables(i),
+        0,
+      ),
+      personas_vulnerables_critico_antes:
+        snapAntes.criticos > 0 && snapAntes.criticos < 3
+          ? null
+          : snapAntes.personas_vulnerables_critico,
+      personas_vulnerables_critico_despues:
+        snapAntes.criticos > 0 && snapAntes.criticos < 3
+          ? null
+          : snapDespues.personas_vulnerables_critico,
+      k_anonimato_critico_suprimido:
+        snapAntes.criticos > 0 && snapAntes.criticos < 3,
       obras_2026_sin_visita: obras2026SinVisita,
       hogares_total: hogaresTotal,
       hogares_acepta_notificaciones: hogaresAceptaNotif,
@@ -453,14 +460,8 @@ export function buildZonePreventionPlans(
     if (b.inmuebles_criticos_antes !== a.inmuebles_criticos_antes) {
       return b.inmuebles_criticos_antes - a.inmuebles_criticos_antes;
     }
-    const vulnA =
-      a.menores_5_critico_antes +
-      a.adultos_mayores_critico_antes +
-      a.discapacidad_critico_antes;
-    const vulnB =
-      b.menores_5_critico_antes +
-      b.adultos_mayores_critico_antes +
-      b.discapacidad_critico_antes;
+    const vulnA = a.personas_vulnerables_critico_antes ?? 0;
+    const vulnB = b.personas_vulnerables_critico_antes ?? 0;
     if (vulnB !== vulnA) return vulnB - vulnA;
     if (b._avgPuntaje !== a._avgPuntaje) return b._avgPuntaje - a._avgPuntaje;
     return a.id_zona.localeCompare(b.id_zona);
@@ -539,9 +540,8 @@ export function simulateMitigationPlan(
     desglose_intervenciones: desgloseIntervenciones,
     inmuebles_criticos_bajan_nivel: exitStats.inmuebles,
     personas_salen_de_critico: exitStats.personas,
-    menores_5_protegidos: exitStats.menores5,
-    adultos_mayores_protegidos: exitStats.adultosMayores,
-    discapacidad_protegidos: exitStats.discapacidad,
+    personas_vulnerables_protegidas:
+      antes.personas_vulnerables_critico - despues.personas_vulnerables_critico,
     costo_total_plan_cop: costoTotalPlanCop,
     costo_fase_48h_cop: costoFase48hCop,
     costo_fase_estructural_cop: costoFaseEstructuralCop,

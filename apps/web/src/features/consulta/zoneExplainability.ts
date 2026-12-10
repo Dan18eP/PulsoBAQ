@@ -3,7 +3,7 @@ import type { PublicZoneAggregate } from "./types.ts";
 
 /**
  * Total agregado verificado de personas en riesgo CRÍTICO (`validation_summary.json`):
- * 160 personas (42 menores <5a, 20 adultos mayores, 4 con discapacidad) — 0 PII por Ley 1581.
+ * 160 personas (66 personas vulnerables priorizadas) — 0 PII por Ley 1581.
  */
 export const VERIFIED_PUBLIC_VULNERABLES_CRITICOS = 160;
 

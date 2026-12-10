@@ -121,12 +121,10 @@ export interface ZonePreventionPlan {
   inmuebles_criticos_mitigados: number;
   personas_total: number;
   personas_critico_antes: number;
-  menores_5_critico_antes: number;
-  menores_5_critico_despues: number;
-  adultos_mayores_critico_antes: number;
-  adultos_mayores_critico_despues: number;
-  discapacidad_critico_antes: number;
-  discapacidad_critico_despues: number;
+  personas_vulnerables_total: number;
+  personas_vulnerables_critico_antes: number | null;
+  personas_vulnerables_critico_despues: number | null;
+  k_anonimato_critico_suprimido: boolean;
   obras_2026_sin_visita: number;
   hogares_total: number;
   hogares_acepta_notificaciones: number;
@@ -145,9 +143,7 @@ export interface SimulationSnapshot {
   moderados: number;
   bajos: number;
   personas_critico: number;
-  menores_5_critico: number;
-  adultos_mayores_critico: number;
-  discapacidad_critico: number;
+  personas_vulnerables_critico: number;
 }
 
 export interface MitigationSimulationResult {
@@ -158,9 +154,7 @@ export interface MitigationSimulationResult {
   desglose_intervenciones: MeasureCounts;
   inmuebles_criticos_bajan_nivel: number;
   personas_salen_de_critico: number;
-  menores_5_protegidos: number;
-  adultos_mayores_protegidos: number;
-  discapacidad_protegidos: number;
+  personas_vulnerables_protegidas: number;
   costo_total_plan_cop: number;
   costo_fase_48h_cop: number;
   costo_fase_estructural_cop: number;

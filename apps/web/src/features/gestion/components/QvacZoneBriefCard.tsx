@@ -1,12 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { apiFetch } from "../../../lib/api";
 import type { ZonePreventionPlan } from "../planTypes";
-import { formatThreatLabel, getMeasureBadgeClasses } from "../types";
-import {
-  buildDeterministicTop3Brief,
-  buildDeterministicZoneBrief,
-  createLatestBriefController,
-} from "./qvacBriefHelpers";
+import { getMeasureBadgeClasses } from "../types";
+import { buildDeterministicTop3Brief, buildDeterministicZoneBrief } from "./qvacBriefHelpers";
 
 export interface QvacZoneBriefCardProps {
   zones: ZonePreventionPlan[];
@@ -42,7 +38,6 @@ export function QvacZoneBriefCard({
   );
   const [modelLabel, setModelLabel] = useState<string>("Qwen3.8-27B-Q4_K_M");
   const [copied, setCopied] = useState<boolean>(false);
-  const briefControllerRef = useRef(createLatestBriefController());
 
   // Sincroniza selector cuando el funcionario hace clic en una tarjeta de ZonePlanView
   useEffect(() => {
@@ -67,7 +62,6 @@ export function QvacZoneBriefCard({
   }, [activeZone, zones]);
 
   const generateBrief = useCallback(async () => {
-    const { token, signal } = briefControllerRef.current.begin();
     setLoading(true);
     setCopied(false);
 
@@ -78,15 +72,14 @@ export function QvacZoneBriefCard({
           .slice(0, 3);
 
     const prompt = activeZone
-      ? `Redacta un resumen ejecutivo claro, auditable y sin inventar cifras para justificar la intervención en la zona ${activeZone.id_zona} (${activeZone.nombre_zona}), indicando medida recomendada (${activeZone.medida_principal}), población vulnerable crítica antes y después (menores_5, adultos_mayores, personas_discapacidad) y reducción esperada.`
-      : "Redacta un resumen ejecutivo claro, auditable y sin inventar cifras para las Top 3 zonas críticas (#1 a #3), indicando medidas recomendadas, población vulnerable crítica antes y después y reducción esperada.";
+      ? `Redacta un resumen ejecutivo claro, auditable y sin inventar cifras para justificar la intervención en la zona ${activeZone.id_zona} (${activeZone.nombre_zona}), indicando medida recomendada (${activeZone.medida_principal}), población vulnerable crítica agregada y reducción esperada.`
+      : "Redacta un resumen ejecutivo claro, auditable y sin inventar cifras para las Top 3 zonas críticas (#1 a #3), indicando medidas recomendadas, población vulnerable crítica protegida y reducción esperada.";
 
     try {
       const res = await apiFetch<GestionAssistantApiResponse>(
         "/api/gestion/assistant",
         {
           method: "POST",
-          signal,
           body: JSON.stringify({
             id_zona: activeZone?.id_zona ?? null,
             scope: activeZone ? "single_zone" : "top_3_zones",
@@ -96,8 +89,6 @@ export function QvacZoneBriefCard({
           }),
         },
       );
-
-      if (!briefControllerRef.current.isCurrent(token)) return;
 
       const text = (
         res.reply ??
@@ -117,23 +108,15 @@ export function QvacZoneBriefCard({
         setMode("deterministic_fallback");
       }
     } catch {
-      if (!briefControllerRef.current.isCurrent(token) || signal.aborted) {
-        return;
-      }
       setBriefText(deterministicBrief);
       setMode("deterministic_fallback");
     } finally {
-      if (briefControllerRef.current.isCurrent(token)) {
-        setLoading(false);
-      }
+      setLoading(false);
     }
   }, [activeZone, deterministicBrief, zones]);
 
   useEffect(() => {
     void generateBrief();
-    return () => {
-      briefControllerRef.current.abort();
-    };
   }, [generateBrief]);
 
   const handleScopeChange = (nextScope: string) => {
@@ -184,8 +167,8 @@ export function QvacZoneBriefCard({
               }`}
             >
               {mode === "qvac_live"
-                ? `QVAC Activo (${modelLabel} · validado)`
-                : "Respaldo determinista verificado (sin QVAC)"}
+                ? `QVAC Activo (${modelLabel} · tool_calls)`
+                : "Modo determinista verificado (sin alucinaciones)"}
             </span>
           </div>
           <h3 className="mt-1.5 text-sm font-bold text-slate-100">
@@ -243,9 +226,10 @@ export function QvacZoneBriefCard({
             </strong>
           </span>
           <span className="text-slate-400">
-            · {activeZone.menores_5_critico_antes} &lt;5a ·{" "}
-            {activeZone.adultos_mayores_critico_antes} 60+ ·{" "}
-            {activeZone.discapacidad_critico_antes} disc.
+            ·{" "}
+            {activeZone.k_anonimato_critico_suprimido
+              ? "vuln. suprimida (k < 3)"
+              : `${activeZone.personas_vulnerables_critico_antes ?? 0} vulnerables`}
           </span>
         </div>
       )}
