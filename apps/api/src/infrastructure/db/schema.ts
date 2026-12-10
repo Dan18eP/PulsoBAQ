@@ -208,6 +208,7 @@ export const visitasCampo = pgTable("visitas_campo", {
     .notNull()
     .references(() => user.id),
   estadoEstructuralReportado: text("estado_estructural_reportado").notNull(),
+  estadoAnterior: text('estado_anterior'),
   esObraNueva2026: boolean("es_obra_nueva_2026").notNull().default(false),
   observaciones: text("observaciones"),
   latitudCampo: doublePrecision("latitud_campo"),
@@ -242,3 +243,5 @@ export const dataQualityReports = pgTable("data_quality_reports", {
 
 export { vigiaApplications, vigiaDevices, vigiaReports } from "./vigia-schema.js";
 export { vigiaOperations } from './vigia-operations-schema.js';
+export { publicIncidents } from './public-incidents-schema.js';
+export { familiaAccounts, emergencyIncidents } from "./familia-schema.js";

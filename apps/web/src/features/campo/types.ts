@@ -25,9 +25,24 @@ export interface VisitaInput {
   estado_estructural_reportado: EstadoEstructural;
   es_obra_nueva_2026: boolean;
   observaciones?: string;
+  idempotency_key?: string;
 }
 export interface VisitaResult {
   visita: { id: number; id_inmueble: string; created_at: string };
   inmueble_actualizado: CampoInmueble;
   total_recalculados: number;
+}
+export interface VisionAnalyzeResponse {
+  threat_type: string;
+  confidence: number;
+  exposure_count: { pedestrians: number; vehicles: number };
+  sensor_hash: string;
+  signals: string[];
+  inference_ms: number;
+  raw_media_discarded: boolean;
+  source?: string;
+}
+export interface CampoTranscribeResponse {
+  text: string;
+  source?: string;
 }

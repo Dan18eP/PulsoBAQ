@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { VisitHistoryPanel } from '../../campo/VisitHistoryPanel';
 import {
   formatThreatLabel,
   getMeasureBadgeClasses,
@@ -300,6 +301,8 @@ export function InmuebleDetailSheet({
           </div>
         )
       )}
+
+      <VisitHistoryPanel scope="gestion" inmuebleId={inmueble.id_inmueble} />
 
       <div className="mt-4 pt-1">
         <button

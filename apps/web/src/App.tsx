@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { AppShell } from "./components/layout/AppShell";
 import { useNavigation } from "./components/layout/navigation";
 import { LoginPage } from "./features/auth/LoginPage";
@@ -11,10 +11,12 @@ import {
   fetchActivePublicAlerts,
   type PublicAlertsFetchResult,
 } from "./features/consulta/consultaApi";
-import { GestionPage } from "./features/gestion/GestionPage";
 import { JoinVigia, EnrollVigia } from "./features/vigia/VigiaForms";
-import { VigiaPage } from "./features/vigia/VigiaPage";
-import { CampoPage } from "./features/campo/CampoPage";
+const GestionPage = lazy(() => import('./features/gestion/GestionPage').then(m => ({ default: m.GestionPage })));
+const VigiaPage = lazy(() => import('./features/vigia/VigiaPage').then(m => ({ default: m.VigiaPage })));
+const CampoPage = lazy(() => import('./features/campo/CampoPage').then(m => ({ default: m.CampoPage })));
+const FamiliaPage = lazy(() => import('./features/familia/FamiliaPage').then(m => ({ default: m.FamiliaPage })));
+const PrediccionPage = lazy(() => import('./features/prediccion/PrediccionPage').then(m => ({ default: m.PrediccionPage })));
 
 export default function App() {
   const { pathname, search, isPublicPortal, navigate } = useNavigation();
@@ -28,7 +30,7 @@ export default function App() {
 
   useEffect(() => {
     if (isSessionPending) return;
-    if (!isAuthenticated && pathname !== "/" && pathname !== "/login") {
+    if (!isAuthenticated && ["/gestion", "/campo", "/vigia"].includes(pathname)) {
       navigate("/login", { replace: true });
       return;
     }
@@ -77,7 +79,7 @@ export default function App() {
     return <HomePage onNavigate={navigate} />;
   }
 
-  if (pathname === "/login" || !isAuthenticated) {
+  if (pathname === "/login") {
     return <LoginPage onNavigate={navigate} />;
   }
 
@@ -89,6 +91,7 @@ export default function App() {
       alertsStatus={alertsResult.status}
       onClickAlertsBell={handleClickAlertsBell}
     >
+      <Suspense fallback={<p role="status" className="p-6">Cargando vista autorizada…</p>}>
       {isPublicPortal && (
         <ConsultaPage
           view={activePublicView}
@@ -99,6 +102,9 @@ export default function App() {
           onNavigate={navigate}
         />
       )}
+
+      {pathname === "/familia" && <FamiliaPage initialCodigo={fichaFromQuery} onNavigate={navigate} />}
+      {pathname === "/prediccion" && <PrediccionPage onNavigate={navigate} />}
 
       {pathname === "/vigia/unete" && <JoinVigia onNavigate={navigate} />}
       {pathname === "/vigia/alta" && <EnrollVigia onNavigate={navigate} />}
@@ -126,6 +132,7 @@ export default function App() {
           <CampoPage />
         </RoleGuard>
       )}
+      </Suspense>
     </AppShell>
   );
 }

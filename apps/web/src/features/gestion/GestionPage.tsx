@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { isAuthError } from "../../lib/api";
+import { isAuthError, apiFetch } from "../../lib/api";
+import { PulsoIcon } from "../../components/ui/PulsoIcon";
 import { CostComparisonCard } from "./components/CostComparisonCard";
+import { EmergencyTriagePanel } from "./components/EmergencyTriagePanel";
 import { InmuebleDetailSheet } from "./components/InmuebleDetailSheet";
 import { InmueblesList } from "./components/InmueblesList";
 import { Map25D } from "./components/Map25D";
@@ -41,8 +43,9 @@ import {
 } from "./types";
 
 import { GestionVigias } from "../vigia/GestionVigias";
+import { vigiaApi } from "../vigia/vigiaApi";
 
-type GestionTab = "mapa_predios" | "plan_simulador" | "lluvia_alertas" | "vigias";
+type GestionTab = "mapa_predios" | "plan_simulador" | "lluvia_alertas" | "vigias" | "emergencias";
 
 const INITIAL_FILTERS: GestionFiltersState = {
   localidad: "",
@@ -103,6 +106,8 @@ export function GestionPage() {
   const [activeTab, setActiveTab] = useState<GestionTab>("mapa_predios");
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const vigiasPanelRef = useRef<HTMLDivElement>(null);
+  const [vigiaPendingCount, setVigiaPendingCount] = useState<number>(0);
+  const [openEmergenciesCount, setOpenEmergenciesCount] = useState<number>(0);
 
   // --- Estado HU-09 (Mapa + Lista + Explicabilidad + Auditoría ETL) ---
   const [filters, setFilters] = useState<GestionFiltersState>(INITIAL_FILTERS);
@@ -261,6 +266,36 @@ export function GestionPage() {
       document.removeEventListener("visibilitychange", triggerRefresh);
     };
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.allSettled([
+      vigiaApi.applications(),
+      vigiaApi.queue(),
+      apiFetch<{ incidents?: Array<{ status?: string }> }>("/api/gestion/emergencies"),
+    ])
+      .then(([reqs, queue, emerg]) => {
+        if (cancelled) return;
+        const pendingApps =
+          reqs.status === "fulfilled"
+            ? reqs.value.items.filter((i) => i.status === "pending").length
+            : 0;
+        const pendingReports =
+          queue.status === "fulfilled"
+            ? queue.value.items.filter((i) => i.status === "pending").length
+            : 0;
+        setVigiaPendingCount(pendingApps + pendingReports);
+        if (emerg.status === "fulfilled" && Array.isArray(emerg.value.incidents)) {
+          setOpenEmergenciesCount(
+            emerg.value.incidents.filter((i) => i.status === "open").length,
+          );
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [refreshTick]);
 
   const mapBaseItems = useMemo(
     () => (allMapItems.length > 0 ? allMapItems : items),
@@ -468,6 +503,7 @@ export function GestionPage() {
     { id: "plan_simulador", label: "Plan 14 Zonas y Simulador" },
     { id: "lluvia_alertas", label: "Alertas y SMS" },
     { id: "vigias", label: "Vigías" },
+    { id: "emergencias", label: "Emergencias y Pánico" },
   ];
 
   return (
@@ -525,7 +561,14 @@ export function GestionPage() {
                 : "border border-slate-200/80 bg-white/80 text-slate-600 hover:bg-white"
               }`}
             >
+              {id === "emergencias" && <PulsoIcon name="siren" className="mr-1 inline h-3.5 w-3.5" />}
               {label}
+              {id === "vigias" && vigiaPendingCount > 0 && (
+                <span className="badge-clean ml-2 bg-amber-100 text-amber-800">{vigiaPendingCount}</span>
+              )}
+              {id === "emergencias" && openEmergenciesCount > 0 && (
+                <span className="badge-clean ml-2 bg-red-500 text-white">{openEmergenciesCount}</span>
+              )}
             </button>
           ))}
         </nav>
@@ -823,6 +866,7 @@ export function GestionPage() {
             isHistoricalReplayFallback={isRainFallback}
           />
         )}
+        {activeTab === "emergencias" && <EmergencyTriagePanel />}
         {activeTab === "vigias" && (
           <section aria-labelledby="gestion-vigias-heading" className="space-y-4">
             <header className="rounded-2xl border border-slate-200/80 bg-white/95 shadow-sm px-4 py-3">
@@ -833,7 +877,10 @@ export function GestionPage() {
             </header>
             {/* La cabecera de Gestión conserva el acceso a la acción de recarga del módulo. */}
             <div ref={vigiasPanelRef} className="[&>div]:max-w-none [&>div]:p-0 [&>div>div:first-child]:hidden">
-              <GestionVigias />
+              <GestionVigias
+                onPendingCountChange={setVigiaPendingCount}
+                onFocusZoneOnMap={handleFilterInmueblesByZone}
+              />
             </div>
           </section>
         )}

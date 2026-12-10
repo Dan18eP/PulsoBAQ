@@ -255,9 +255,15 @@ export function buildThreatSimulationScene(
     // 1. Viviendas graduadas de suave -> saturado directamente sobre los predios del sector
     const houseCount = tipo === "incendio_forestal" ? 12 : 16;
     for (let i = 0; i < houseCount; i++) {
-      const anchor = pts[i % pts.length];
-      const lateral = ((i % 2 === 0 ? 1 : -1) * (0.00018 + rand() * 0.00055));
-      const along = (rand() - 0.5) * 0.00045;
+      const perimIdx = Math.floor((i * pts.length) / houseCount) % pts.length;
+      const perim = pts[perimIdx];
+      const radialT = 0.14 + rand() * 0.72;
+      const anchor: [number, number] = [
+        center[0] + (perim[0] - center[0]) * radialT,
+        center[1] + (perim[1] - center[1]) * radialT,
+      ];
+      const lateral = (i % 2 === 0 ? 1 : -1) * (0.00008 + rand() * 0.00032);
+      const along = (rand() - 0.5) * 0.00028;
       const lon = anchor[0] + lateral;
       const lat = anchor[1] + along;
 
@@ -527,9 +533,13 @@ export function buildThreatSimulationScene(
     if (tipo === "deslizamiento") {
       const pitSizes = [0.000048, 0.00008, 0.00012, 0.000062, 0.00018, 0.000095, 0.00022, 0.000055, 0.00014, 0.000075];
       for (let k = 0; k < pitSizes.length; k++) {
-        const anchor = pts[k % pts.length];
-        const px = anchor[0] + (rand() - 0.5) * 0.00095;
-        const py = anchor[1] + (rand() - 0.5) * 0.00075;
+        const perimIdx = Math.floor((k * pts.length) / pitSizes.length) % pts.length;
+        const perim = pts[perimIdx];
+        const radialT = k < 3 ? 0.08 + rand() * 0.25 : 0.25 + rand() * 0.58;
+        const px =
+          center[0] + (perim[0] - center[0]) * radialT + (rand() - 0.5) * 0.00035;
+        const py =
+          center[1] + (perim[1] - center[1]) * radialT + (rand() - 0.5) * 0.00035;
         const r = pitSizes[k] * (0.85 + 0.3 * effectiveScale);
         const rimHeight = Number((1.3 + (k % 3) * 0.55 + rand() * 0.8).toFixed(2));
         const slopeHeight = Number((0.45 + rand() * 0.35).toFixed(2));

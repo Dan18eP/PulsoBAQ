@@ -3,10 +3,12 @@ import { test } from "node:test";
 import {
   parseCitizenQuestion,
   queryBarrioRisk,
+  queryOpenGuidance,
   queryPreventionGuide,
   queryZoneHistoricalAlerts,
   requestCitizenSpeechAudio,
   sanitizeTelegramBotUrl,
+  sanitizeWhatsappUrl,
 } from "../src/features/consulta/assistantApi.ts";
 
 const BARRIOS = ["San Isidro", "La Esperanza", "Alto Bonito", "Loma Verde", "Villa Linda"];
@@ -51,6 +53,13 @@ test("sanitizeTelegramBotUrl valida enlaces t.me seguros", () => {
   assert.equal(sanitizeTelegramBotUrl(""), null);
 });
 
+test("sanitizeWhatsappUrl valida enlaces oficiales de WhatsApp Bot y Grupo", () => {
+  assert.equal(sanitizeWhatsappUrl("https://wa.me/573001234567"), "https://wa.me/573001234567");
+  assert.equal(sanitizeWhatsappUrl("https://chat.whatsapp.com/ABC123xyz"), "https://chat.whatsapp.com/ABC123xyz");
+  assert.equal(sanitizeWhatsappUrl("http://wa.me/573001234567"), null);
+  assert.equal(sanitizeWhatsappUrl("javascript:alert(1)"), null);
+});
+
 test("clientes de POST /api/public/assistant envían payload exacto y manejan errores 503", async () => {
   const original = globalThis.fetch;
   const calls: Array<{ url: string; body: string }> = [];
@@ -74,6 +83,14 @@ test("clientes de POST /api/public/assistant envían payload exacto y manejan er
     if (parsed.tool === "consultar_alertas_zona") {
       return Response.json({ data: { historico: true, alertas: [] } });
     }
+    if (parsed.tool === "buscar_orientacion_abierta") {
+      return Response.json({
+        data: ["Punto de encuentro: Cancha La Floresta."],
+        summary_lines: ["Punto de encuentro: Cancha La Floresta.", "Ten a la mano tu maleta de 72 horas."],
+        rag_source: "qvac_embed",
+        assistant_source: "qvac",
+      });
+    }
     return Response.json({ data: ["Paso 1", "Paso 2"] });
   };
 
@@ -87,7 +104,11 @@ test("clientes de POST /api/public/assistant envían payload exacto y manejan er
     const guideRes = await queryPreventionGuide("inundacion", "durante");
     assert.deepEqual(guideRes, ["Paso 1", "Paso 2"]);
 
-    assert.equal(calls.length, 3);
+    const openRagRes = await queryOpenGuidance("punto de encuentro por arroyo");
+    assert.equal(openRagRes.rag_source, "qvac_embed");
+    assert.equal(openRagRes.lines.length, 2);
+
+    assert.equal(calls.length, 4);
     assert.ok(calls.every((c) => c.url === "/api/public/assistant"));
 
     globalThis.fetch = async () =>

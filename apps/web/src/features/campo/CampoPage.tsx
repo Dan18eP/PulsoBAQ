@@ -1,9 +1,17 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { FamilyPrintableSheet } from '../../components/FamilyPrintableSheet';
 import { PulsoIcon } from '../../components/ui/PulsoIcon';
 import { PulsoIconBadge } from '../../components/ui/PulsoIconBadge';
 import { threatVisual } from '../../components/ui/iconBadgeTokens.ts';
-import { CampoApiError, fetchCampoQueue, saveCampoVisita, visitPayload } from './campoApi';
+import {
+  CampoApiError,
+  analyzeFieldPhoto,
+  fetchCampoQueue,
+  formatVisionSummaryForNote,
+  saveCampoVisita,
+  transcribeFieldAudio,
+  visitPayload,
+} from './campoApi';
 import { CampoZoneMap } from './CampoZoneMap';
 import { THREAT_LABELS } from './familyGuidance';
 import {
@@ -16,9 +24,11 @@ import type {
   CampoQueue,
   EstadoEstructural,
   NivelRiesgo,
+  VisionAnalyzeResponse,
   VisitaResult,
 } from './types';
 import { CampoVigiaTasks } from '../vigia/VigiaOperation';
+import { VisitHistoryPanel } from './VisitHistoryPanel';
 
 const RISK_PILL: Record<NivelRiesgo, string> = {
   CRITICO: 'bg-red-100 text-red-700 ring-1 ring-red-200',
@@ -69,12 +79,23 @@ export function CampoPage() {
   const [showSheet, setShowSheet] = useState(false);
   const [sessionInitialPending, setSessionInitialPending] = useState<number | null>(null);
   const [sessionVisited, setSessionVisited] = useState(0);
+  const [visionLoading, setVisionLoading] = useState(false);
+  const [visionResult, setVisionResult] = useState<VisionAnalyzeResponse | null>(null);
+  const [visionError, setVisionError] = useState('');
+  const [recordingVoice, setRecordingVoice] = useState(false);
+  const [transcribingVoice, setTranscribingVoice] = useState(false);
+  const [voiceError, setVoiceError] = useState('');
 
   const inFlight = useRef(false);
+  const visitDraft = useRef<{ fingerprint: string; key: string } | null>(null);
   const activeRequest = useRef<AbortController | null>(null);
   const mounted = useRef(true);
   const formHeading = useRef<HTMLHeadingElement>(null);
   const sheetContainer = useRef<HTMLDivElement>(null);
+  const photoInputRef = useRef<HTMLInputElement>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const voiceChunksRef = useRef<Blob[]>([]);
 
   const reload = useCallback(async () => {
     activeRequest.current?.abort();
@@ -98,6 +119,9 @@ export function CampoPage() {
       setGpsStatus('idle');
       setUncertain(false);
       setSaveError('');
+      setVisionResult(null);
+      setVisionError('');
+      setVoiceError('');
     } catch (error) {
       if (!controller.signal.aborted && mounted.current) {
         setLoadError(
@@ -122,6 +146,15 @@ export function CampoPage() {
     return () => {
       mounted.current = false;
       activeRequest.current?.abort();
+      if (mediaRecorderRef.current?.state === 'recording') {
+        try {
+          mediaRecorderRef.current.stop();
+        } catch {
+          // ignore cleanup failure
+        }
+      }
+      mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
+      mediaStreamRef.current = null;
     };
   }, [reload]);
 
@@ -140,7 +173,126 @@ export function CampoPage() {
     setShowSheet(false);
     setSaveError('');
     setUncertain(false);
+    setVisionResult(null);
+    setVisionError('');
+    setVoiceError('');
     requestAnimationFrame(() => formHeading.current?.focus());
+  };
+
+  const appendNoteText = (snippet: string) => {
+    const clean = snippet.trim();
+    if (!clean) return;
+    setNote((prev) => {
+      const base = prev.trim();
+      const combined = base ? `${base} · ${clean}` : clean;
+      return combined.slice(0, 500);
+    });
+  };
+
+  const handlePhotoSelected = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || !selected) return;
+    if (file.size > 4 * 1024 * 1024) {
+      setVisionError('La foto supera 4 MB. Toma o elige una imagen más liviana.');
+      return;
+    }
+    setVisionLoading(true);
+    setVisionError('');
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result ?? ''));
+        reader.onerror = () => reject(Error('No pudimos leer la imagen seleccionada.'));
+        reader.readAsDataURL(file);
+      });
+      const result = await analyzeFieldPhoto(dataUrl, selected.id_zona);
+      if (!mounted.current) return;
+      setVisionResult(result);
+    } catch (error) {
+      if (!mounted.current) return;
+      setVisionResult(null);
+      setVisionError(
+        error instanceof Error
+          ? error.message
+          : 'El análisis visual YOLO local no está disponible.',
+      );
+    } finally {
+      if (mounted.current) setVisionLoading(false);
+    }
+  };
+
+  const stopVoiceCapture = () => {
+    if (mediaRecorderRef.current?.state === 'recording') {
+      mediaRecorderRef.current.stop();
+    }
+  };
+
+  const handleToggleVoice = async () => {
+    if (transcribingVoice) return;
+    if (recordingVoice) {
+      stopVoiceCapture();
+      return;
+    }
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      setVoiceError('Este navegador no soporta dictado de audio. Escribe la nota manualmente.');
+      return;
+    }
+    setVoiceError('');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
+      const mimeType = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : '';
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      voiceChunksRef.current = [];
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) voiceChunksRef.current.push(ev.data);
+      };
+      recorder.onstop = () => {
+        const usedType = recorder.mimeType || 'audio/webm';
+        mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
+        mediaStreamRef.current = null;
+        if (mounted.current) setRecordingVoice(false);
+        const blob = new Blob(voiceChunksRef.current, { type: usedType });
+        voiceChunksRef.current = [];
+        if (blob.size === 0 || !mounted.current) return;
+        setTranscribingVoice(true);
+        const reader = new FileReader();
+        reader.onload = async () => {
+          try {
+            const raw = String(reader.result ?? '');
+            const base64 = raw.includes(',') ? raw.split(',')[1] ?? '' : raw;
+            const res = await transcribeFieldAudio(base64, usedType);
+            if (!mounted.current) return;
+            appendNoteText(res.text);
+          } catch (error) {
+            if (!mounted.current) return;
+            setVoiceError(
+              error instanceof Error
+                ? error.message
+                : 'Dictado QVAC Whisper no disponible. Escribe la nota manualmente.',
+            );
+          } finally {
+            if (mounted.current) setTranscribingVoice(false);
+          }
+        };
+        reader.onerror = () => {
+          if (mounted.current) {
+            setTranscribingVoice(false);
+            setVoiceError('No pudimos leer el audio grabado.');
+          }
+        };
+        reader.readAsDataURL(blob);
+      };
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setRecordingVoice(true);
+    } catch {
+      setVoiceError('No pudimos activar el micrófono. Escribe la nota manualmente.');
+      mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
+      mediaStreamRef.current = null;
+      setRecordingVoice(false);
+    }
   };
 
   const handleAttachGps = async () => {
@@ -167,7 +319,9 @@ export function CampoPage() {
       setSaveError((error as Error).message);
       return;
     }
-    const payload = buildVisitPayloadWithOptionalGps(baseInput, gps);
+    const fingerprint = JSON.stringify(baseInput);
+    if (visitDraft.current?.fingerprint !== fingerprint) visitDraft.current = { fingerprint, key: crypto.randomUUID() };
+    const payload = { ...buildVisitPayloadWithOptionalGps(baseInput, gps), idempotency_key: visitDraft.current.key };
     inFlight.current = true;
     setSaving(true);
     setSaveError('');
@@ -175,11 +329,15 @@ export function CampoPage() {
       const result = await saveCampoVisita(payload);
       if (!mounted.current) return;
       setReceipt(result);
+      visitDraft.current = null;
       setSessionVisited((c) => c + 1);
       setEstado('');
       setNote('');
       setGps(null);
       setGpsStatus('idle');
+      setVisionResult(null);
+      setVisionError('');
+      setVoiceError('');
       // Sólo se retira tras respuesta verificada del POST. Luego se consulta de nuevo.
       setQueue((current) =>
         current
@@ -543,25 +701,127 @@ export function CampoPage() {
                 className="mt-2 w-full rounded-xl border border-navy-200 bg-[#f8fafc] p-3 text-sm text-navy-600 placeholder-ink-muted transition focus:border-green-500 focus:bg-white focus:outline-none"
               />
               <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => void handleAttachGps()}
-                  disabled={saving || gpsStatus === 'locating'}
-                  className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-navy-200 bg-white px-3 py-1 text-[11px] font-semibold text-navy-600 transition hover:border-green-500 hover:bg-green-50 disabled:opacity-50"
-                >
-                  <PulsoIcon name="mapPin" className="h-3.5 w-3.5 text-green-600" />
-                  <span>
-                    {gpsStatus === 'locating'
-                      ? 'Ubicando…'
-                      : gpsStatus === 'ready' && gps
-                        ? `GPS adjunto (${gps.lat}, ${gps.lon})`
-                        : gpsStatus === 'unavailable'
-                          ? 'Ubicación no disponible (opcional)'
-                          : 'Adjuntar ubicación (opcional)'}
-                  </span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleAttachGps()}
+                    disabled={saving || gpsStatus === 'locating'}
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-navy-200 bg-white px-3 py-1 text-[11px] font-semibold text-navy-600 transition hover:border-green-500 hover:bg-green-50 disabled:opacity-50"
+                  >
+                    <PulsoIcon name="mapPin" className="h-3.5 w-3.5 text-green-600" />
+                    <span>
+                      {gpsStatus === 'locating'
+                        ? 'Ubicando…'
+                        : gpsStatus === 'ready' && gps
+                          ? `GPS adjunto (${gps.lat}, ${gps.lon})`
+                          : gpsStatus === 'unavailable'
+                            ? 'Ubicación no disponible (opcional)'
+                            : 'Adjuntar ubicación (opcional)'}
+                    </span>
+                  </button>
+
+                  <input
+                    ref={photoInputRef}
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    onChange={(event) => void handlePhotoSelected(event)}
+                    className="hidden"
+                    aria-label="Seleccionar foto para análisis local en borde"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => photoInputRef.current?.click()}
+                    disabled={saving || loading || uncertain || !!loadError || visionLoading}
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-navy-200 bg-white px-3 py-1 text-[11px] font-semibold text-navy-600 transition hover:border-green-500 hover:bg-green-50 disabled:opacity-50"
+                  >
+                    <PulsoIcon name="camera" className="h-3.5 w-3.5 text-navy-600" />
+                    <span>
+                      {visionLoading ? 'Analizando foto en borde…' : 'Analizar foto en borde (sin guardar)'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => void handleToggleVoice()}
+                    disabled={saving || loading || uncertain || !!loadError || transcribingVoice}
+                    className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold transition disabled:opacity-50 ${
+                      recordingVoice
+                        ? 'border-red-400 bg-red-50 text-red-700'
+                        : 'border-navy-200 bg-white text-navy-600 hover:border-green-500 hover:bg-green-50'
+                    }`}
+                  >
+                    <PulsoIcon
+                      name="mic"
+                      className={`h-3.5 w-3.5 ${recordingVoice ? 'text-red-600' : 'text-green-600'}`}
+                    />
+                    <span>
+                      {recordingVoice
+                        ? 'Detener dictado'
+                        : transcribingVoice
+                          ? 'Transcribiendo (QVAC)…'
+                          : 'Dictar nota por voz'}
+                    </span>
+                  </button>
+                </div>
                 <span className="text-[11px] text-ink-muted">{note.length}/500</span>
               </div>
+
+              {visionError && (
+                <p
+                  role="status"
+                  className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-medium text-amber-800"
+                >
+                  {visionError}
+                </p>
+              )}
+
+              {voiceError && (
+                <p
+                  role="status"
+                  className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-medium text-amber-800"
+                >
+                  {voiceError}
+                </p>
+              )}
+
+              {visionResult && (() => {
+                const tv = threatVisual(visionResult.threat_type);
+                const confPct = Math.round(Math.max(0, Math.min(1, visionResult.confidence)) * 100);
+                return (
+                  <div className="mt-2 rounded-xl border border-navy-100 bg-navy-50/60 p-3 text-xs text-navy-600">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <PulsoIconBadge icon={tv.icon} tone={tv.tone} variant="solid" size="sm" />
+                        <div>
+                          <p className="font-bold text-navy-600">
+                            {visionResult.threat_type} · {confPct}% confianza
+                          </p>
+                          <p className="text-[11px] text-ink-soft">
+                            Exposición en borde: {visionResult.exposure_count.pedestrians} peatones ·{' '}
+                            {visionResult.exposure_count.vehicles} vehículos
+                          </p>
+                        </div>
+                      </div>
+                      <span className="badge-clean bg-green-100 text-green-700">
+                        {visionResult.raw_media_discarded ? 'Foto descartada en RAM' : 'Solo conteo'}
+                      </span>
+                    </div>
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] text-ink-muted">
+                        Ley 1581: la imagen no se sube ni se persiste en servidor.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => appendNoteText(formatVisionSummaryForNote(visionResult))}
+                        className="btn-pulso btn-pulso-tonal min-h-[32px] px-3 py-1 text-[11px]"
+                      >
+                        Anexar resumen a nota
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
 
             {saveError && (
@@ -599,6 +859,7 @@ export function CampoPage() {
           </form>
         )}
       </div>
+      <VisitHistoryPanel scope="campo" inmuebleId={receipt?.visita.id_inmueble ?? selected?.id_inmueble} revision={receipt?.visita.id} />
     </section>
   );
 }

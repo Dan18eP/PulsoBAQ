@@ -14,14 +14,18 @@ export function BottomNav({ pathname, userRole, onNavigate }: BottomNavProps) {
       ? "/gestion"
       : userRole === "funcionario_campo"
         ? "/campo"
-        : userRole === "colaborador_vigia" ? "/vigia" : "/login";
+        : userRole === "familia"
+          ? "/familia"
+          : userRole === "colaborador_vigia" ? "/vigia" : "/login";
 
   const roleLabel =
     userRole === "gestor_riesgo"
       ? "Gestión"
       : userRole === "funcionario_campo"
         ? "Campo"
-        : userRole === "colaborador_vigia" ? "Vigía" : "Acceso";
+        : userRole === "familia"
+          ? "Familia"
+          : userRole === "colaborador_vigia" ? "Vigía" : "Acceso";
 
   const items: Array<{
     to: string;
@@ -32,8 +36,9 @@ export function BottomNav({ pathname, userRole, onNavigate }: BottomNavProps) {
   }> = [
     { to: "/consulta", label: "Mapa", icon: "mapPin", active: pathname === "/" || pathname === "/consulta" },
     { to: "/zonas", label: "Zonas", icon: "grid", active: pathname === "/zonas" },
-    { to: "/guia", label: "Qué hacer", icon: "shield", active: pathname === "/guia" },
-    { to: "/ficha", label: "Mi Ficha", icon: "idCard", active: pathname === "/ficha" },
+    { to: "/prediccion", label: "Proyección", icon: "activity", active: pathname === "/prediccion" },
+    { to: "/guia", label: "Guía", icon: "shield", active: pathname === "/guia" },
+    { to: "/familia", label: "Familia", icon: "idCard", active: pathname === "/familia" },
     {
       to: roleTarget,
       label: roleLabel,
@@ -48,7 +53,7 @@ export function BottomNav({ pathname, userRole, onNavigate }: BottomNavProps) {
       aria-label="Navegación inferior móvil"
       className="no-print bottom-safe-area fixed inset-x-0 bottom-0 z-40 border-t border-navy-100 bg-white/95 shadow-[0_-4px_20px_-8px_rgba(20,35,52,0.12)] backdrop-blur-md lg:hidden"
     >
-      <div className="mx-auto grid max-w-lg grid-cols-5 gap-1 px-1.5 py-1.5">
+      <div className="mx-auto grid max-w-lg grid-cols-6 gap-0.5 px-1 py-1.5">
         {items.map((item) => (
           <button
             key={item.label}

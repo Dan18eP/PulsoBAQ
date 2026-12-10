@@ -39,6 +39,12 @@ function normalizeText(value: string): string {
     .toLowerCase();
 }
 
+export interface OpenGuidanceResponse {
+  lines: string[];
+  rag_source?: "qvac_embed" | "lexical";
+  assistant_source?: "qvac" | "fallback";
+}
+
 export function sanitizeTelegramBotUrl(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
   const trimmed = raw.trim();
@@ -48,6 +54,26 @@ export function sanitizeTelegramBotUrl(raw: unknown): string | null {
     if (
       url.protocol === "https:" &&
       (url.hostname === "t.me" || url.hostname === "telegram.me") &&
+      url.pathname.length > 1
+    ) {
+      return url.toString();
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function sanitizeWhatsappUrl(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const url = new URL(trimmed);
+    const allowedHosts = new Set(["wa.me", "api.whatsapp.com", "chat.whatsapp.com"]);
+    if (
+      url.protocol === "https:" &&
+      allowedHosts.has(url.hostname) &&
       url.pathname.length > 1
     ) {
       return url.toString();
@@ -170,6 +196,55 @@ export function queryPreventionGuide(
     { tool: "guia_que_hacer", amenaza, fase },
     signal,
   );
+}
+
+export async function queryOpenGuidance(
+  query: string,
+  signal?: AbortSignal,
+): Promise<OpenGuidanceResponse> {
+  const clean = query.trim().slice(0, 240);
+  if (!clean) {
+    throw new Error("Escribe una consulta para buscar orientación preventiva.");
+  }
+  const timeout = AbortSignal.timeout(12_000);
+  const res = await fetch("/api/public/assistant", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ tool: "buscar_orientacion_abierta", query: clean }),
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+  });
+
+  const body = (await res.json().catch(() => null)) as
+    | {
+        data?: unknown;
+        summary_lines?: unknown;
+        rag_source?: "qvac_embed" | "lexical";
+        assistant_source?: "qvac" | "fallback";
+        error?: string;
+      }
+    | null;
+
+  if (!res.ok) {
+    throw new Error(
+      body?.error || "El asistente ciudadano no está disponible en este momento.",
+    );
+  }
+
+  const rawLines = Array.isArray(body?.summary_lines)
+    ? body.summary_lines
+    : Array.isArray(body?.data)
+      ? body.data
+      : [];
+  const lines = rawLines.filter((item): item is string => typeof item === "string" && item.trim().length > 0);
+  if (lines.length === 0) {
+    throw new Error("No encontramos orientación específica para tu consulta.");
+  }
+
+  return {
+    lines,
+    rag_source: body?.rag_source,
+    assistant_source: body?.assistant_source,
+  };
 }
 
 export async function requestCitizenSpeechAudio(

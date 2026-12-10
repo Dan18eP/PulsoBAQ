@@ -15,9 +15,9 @@ export function extractUserRole(user: unknown): AppRole | null {
   return isAppRole(candidate) ? candidate : null;
 }
 
-export function getPostLoginRoute(role: AppRole | null): "/gestion" | "/campo" | "/vigia" | "/consulta" {
+export function getPostLoginRoute(role: AppRole | null): "/gestion" | "/campo" | "/vigia" | "/familia" | "/consulta" {
   if (role === "gestor_riesgo") return "/gestion";
-  if (role === "familia") return "/consulta";
+  if (role === "familia") return "/familia";
   if (role === "funcionario_campo") return "/campo";
   if (role === "colaborador_vigia") return "/vigia";
   return "/consulta";

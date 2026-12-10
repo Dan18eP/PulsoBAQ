@@ -1,3 +1,8 @@
+import { execFile } from "node:child_process";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
 import { decodeSpeechAudio } from "./speech-audio.js";
 import {
   loadTerritorialKnowledgeChunks,
@@ -7,6 +12,70 @@ import {
   type RagHit,
 } from "./rag.js";
 import { encodePcmToWav } from "./wav.js";
+
+const execFileAsync = promisify(execFile);
+
+export async function transcodeAudioFileToWav16k(
+  inputPath: string,
+  outputPath: string,
+): Promise<boolean> {
+  const pyScript = [
+    "import sys, av",
+    "inp_path, out_path = sys.argv[1], sys.argv[2]",
+    "with av.open(inp_path, mode='r') as inp:",
+    "    res = av.AudioResampler(format='s16', layout='mono', rate=16000)",
+    "    with av.open(out_path, mode='w', format='wav') as out:",
+    "        stream = out.add_stream('pcm_s16le', rate=16000, layout='mono')",
+    "        for frame in inp.decode(audio=0):",
+    "            for rf in res.resample(frame):",
+    "                rf.pts = None",
+    "                for pkt in stream.encode(rf):",
+    "                    out.mux(pkt)",
+    "        for pkt in stream.encode(None):",
+    "            out.mux(pkt)",
+  ].join("\n");
+  try {
+    await execFileAsync("python", ["-c", pyScript, inputPath, outputPath], {
+      timeout: 20_000,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function transcodeWavToOggOpus(wavBuffer: Buffer): Promise<Buffer | null> {
+  const tempDir = await mkdtemp(join(tmpdir(), "pulso-qvac-ogg-"));
+  const wavPath = join(tempDir, "in.wav");
+  const oggPath = join(tempDir, "out.ogg");
+  const pyScript = [
+    "import sys, av",
+    "inp_path, out_path = sys.argv[1], sys.argv[2]",
+    "with av.open(inp_path, mode='r') as inp:",
+    "    res = av.AudioResampler(format='s16', layout='mono', rate=48000)",
+    "    with av.open(out_path, mode='w', format='ogg') as out:",
+    "        stream = out.add_stream('libopus', rate=48000, layout='mono')",
+    "        for frame in inp.decode(audio=0):",
+    "            for rf in res.resample(frame):",
+    "                rf.pts = None",
+    "                for pkt in stream.encode(rf):",
+    "                    out.mux(pkt)",
+    "        for pkt in stream.encode(None):",
+    "            out.mux(pkt)",
+  ].join("\n");
+  try {
+    await writeFile(wavPath, wavBuffer);
+    await execFileAsync("python", ["-c", pyScript, wavPath, oggPath], {
+      timeout: 20_000,
+    });
+    const out = await readFile(oggPath);
+    return out.byteLength > 0 ? out : null;
+  } catch {
+    return null;
+  } finally {
+    await rm(tempDir, { recursive: true, force: true }).catch(() => {});
+  }
+}
 
 export interface LocalRuntimeCapabilities {
   llm: boolean;
@@ -64,6 +133,7 @@ export function createQvacSdkRuntime(options: {
     options.singleHeavyModel ?? process.env.QVAC_LOCAL_SINGLE_HEAVY_MODEL !== "false";
 
   const loadedIds = new Map<RoleSlot, string>();
+  const loadingPromises = new Map<RoleSlot, Promise<string>>();
   let chunksCache: KnowledgeChunk[] | null = null;
   let chunkVectorsCache: number[][] | null = null;
 
@@ -81,6 +151,10 @@ export function createQvacSdkRuntime(options: {
   async function ensureSlotLoaded(sdk: QvacSdk, slot: RoleSlot): Promise<string> {
     const existing = loadedIds.get(slot);
     if (existing) return existing;
+    const inflight = loadingPromises.get(slot);
+    if (inflight) return inflight;
+
+    const loadPromise = (async () => {
 
     // En equipos de 20 GB RAM + GPU integrada (Vega 7), descargamos otro modelo pesado previo
     if (singleHeavyModel && slot !== "embed") {
@@ -145,6 +219,13 @@ export function createQvacSdkRuntime(options: {
 
     loadedIds.set(slot, modelId);
     return modelId;
+    })();
+    loadingPromises.set(slot, loadPromise);
+    try {
+      return await loadPromise;
+    } finally {
+      loadingPromises.delete(slot);
+    }
   }
 
   return {

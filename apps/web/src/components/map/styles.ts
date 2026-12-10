@@ -49,12 +49,14 @@ export const AFFECTED_BUILDING_COLOR_EXPR: ExpressionSpecification = [
     "interpolate",
     ["linear"],
     ["coalesce", ["get", "intensidad"], 0.4],
-    0.15,
-    "#dbeafe",
-    0.5,
+    0.18,
+    "#bfdbfe",
+    0.4,
     "#60a5fa",
-    0.8,
-    "#2563eb",
+    0.62,
+    "#3b82f6",
+    0.82,
+    "#1d4ed8",
     1.0,
     "#1e3a8a",
   ],
@@ -63,11 +65,13 @@ export const AFFECTED_BUILDING_COLOR_EXPR: ExpressionSpecification = [
     "interpolate",
     ["linear"],
     ["coalesce", ["get", "intensidad"], 0.4],
-    0.15,
-    "#fed7aa",
-    0.5,
+    0.18,
+    "#fecaca",
+    0.4,
     "#f87171",
-    0.8,
+    0.62,
+    "#ef4444",
+    0.82,
     "#dc2626",
     1.0,
     "#991b1b",
@@ -77,14 +81,16 @@ export const AFFECTED_BUILDING_COLOR_EXPR: ExpressionSpecification = [
     "interpolate",
     ["linear"],
     ["coalesce", ["get", "intensidad"], 0.4],
-    0.15,
-    "#fef3c7",
-    0.5,
+    0.18,
+    "#fde68a",
+    0.4,
+    "#fdba74",
+    0.62,
     "#fb923c",
-    0.8,
-    "#c2410c",
+    0.82,
+    "#ea580c",
     1.0,
-    "#7c2d12",
+    "#9a3412",
   ],
   "#94a3b8",
 ];
@@ -109,15 +115,16 @@ export const MAX_VECTOR_ZOOM = 20;
  */
 export const MAX_SATELLITE_ZOOM = 18.2;
 
-export const F4_TRANSITION_START_ZOOM = 14.6;
+export const F4_TRANSITION_START_ZOOM = 14.2;
 export const F4_FULL_3D_ZOOM = 15.8;
-export const F4_TARGET_PITCH = 50;
+export const F4_TARGET_PITCH = 58;
+export const F4_TARGET_BEARING = -18;
 
 /**
  * Nivel de Detalle progresivo estilo demo.f4map.com:
- * - zoom < 14.6: vista panorámica 2D (pitch 0°, sin terreno ni extrusiones = ahorro GPU/CPU)
- * - zoom 14.6..15.8: transición progresiva 2D -> 2.5D
- * - zoom >= 15.8: vista volumétrica 2.5D completa (pitch 50°)
+ * - zoom < 14.2: vista panorámica 2D (pitch 0°, sin terreno ni extrusiones = ahorro GPU/CPU)
+ * - zoom 14.2..15.8: transición progresiva continua 2D -> 2.5D ladeando la cámara
+ * - zoom >= 15.8: vista volumétrica 2.5D marcada (pitch 58°, bearing -18°)
  */
 export function computeF4MapCameraForZoom(zoom: number): {
   is3DActive: boolean;
@@ -131,10 +138,12 @@ export function computeF4MapCameraForZoom(zoom: number): {
     1,
     (zoom - F4_TRANSITION_START_ZOOM) / (F4_FULL_3D_ZOOM - F4_TRANSITION_START_ZOOM),
   );
+  // Curva ease-out para que apenas entre a 2.5D ya tenga inclinación apreciable (~24°+)
+  const eased = 1 - (1 - t) * (1 - t);
   return {
     is3DActive: true,
-    pitch: Math.round(t * F4_TARGET_PITCH),
-    bearing: Math.round(t * -15),
+    pitch: Math.round(18 + eased * (F4_TARGET_PITCH - 18)),
+    bearing: Math.round(eased * F4_TARGET_BEARING),
   };
 }
 
@@ -150,6 +159,7 @@ export const OPENFREEMAP_LIBERTY_STYLE = "https://tiles.openfreemap.org/styles/l
 export const ESRI_SATELLITE_STYLE: StyleSpecification = {
   version: 8,
   name: "Esri World Imagery",
+  glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
   sources: {
     "esri-world-imagery": {
       type: "raster",

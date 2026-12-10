@@ -1,8 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { apiFetch } from "../../../lib/api";
-import type { ZonePreventionPlan } from "../planTypes";
-import { getMeasureBadgeClasses } from "../types";
-import { buildDeterministicTop3Brief, buildDeterministicZoneBrief } from "./qvacBriefHelpers";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { apiFetch } from "../../../lib/api.ts";
+import type { ZonePreventionPlan } from "../planTypes.ts";
+import { getMeasureBadgeClasses } from "../types.ts";
+import {
+  buildDeterministicTop3Brief,
+  buildDeterministicZoneBrief,
+  createLatestBriefController,
+} from "./qvacBriefHelpers.ts";
 
 export interface QvacZoneBriefCardProps {
   zones: ZonePreventionPlan[];
@@ -17,11 +21,75 @@ interface GestionAssistantApiResponse {
   content?: string;
   message?: string;
   processing?: "local" | "remote";
+  model?: string;
   source?: string;
   tool_calls?: Array<{ name?: string }>;
 }
 
 const TOP3_SCOPE = "__TOP_3__";
+
+export async function resolveQvacZoneBrief(params: {
+  activeZone: ZonePreventionPlan | null;
+  zones: readonly ZonePreventionPlan[];
+  deterministicBrief: string;
+  signal?: AbortSignal;
+  fetcher?: typeof apiFetch;
+}): Promise<{ text: string; mode: "qvac_live" | "deterministic_fallback"; modelLabel?: string; processing?: "local" | "remote" }> {
+  const { activeZone, zones, deterministicBrief, signal, fetcher = apiFetch } = params;
+  const targetZones = activeZone
+    ? [activeZone]
+    : [...zones]
+        .sort((a, b) => a.orden_intervencion - b.orden_intervencion)
+        .slice(0, 3);
+
+  const prompt = activeZone
+    ? `Redacta un resumen ejecutivo claro, auditable y sin inventar cifras para justificar la intervención en la zona ${activeZone.id_zona} (${activeZone.nombre_zona}), indicando medida recomendada (${activeZone.medida_principal}), población vulnerable crítica agregada y reducción esperada.`
+    : "Redacta un resumen ejecutivo claro, auditable y sin inventar cifras para las Top 3 zonas críticas (#1 a #3), indicando medidas recomendadas, población vulnerable crítica protegida y reducción esperada.";
+
+  try {
+    const res = await fetcher<GestionAssistantApiResponse>(
+      "/api/gestion/assistant",
+      {
+        method: "POST",
+        signal,
+        body: JSON.stringify({
+          id_zona: activeZone?.id_zona ?? null,
+          scope: activeZone ? "single_zone" : "top_3_zones",
+          prompt,
+          message: prompt,
+          zone_context: activeZone ?? targetZones,
+        }),
+      },
+    );
+
+    const text = (
+      res.reply ??
+      res.summary ??
+      res.brief ??
+      res.content ??
+      res.message ??
+      ""
+    ).trim();
+
+    if (text.length > 20) {
+      return {
+        text,
+        mode: "qvac_live",
+        processing: res.processing ?? "remote",
+        ...(res.model ? { modelLabel: res.model } : {}),
+      };
+    }
+    return {
+      text: deterministicBrief,
+      mode: "deterministic_fallback",
+    };
+  } catch {
+    return {
+      text: deterministicBrief,
+      mode: "deterministic_fallback",
+    };
+  }
+}
 
 export function QvacZoneBriefCard({
   zones,
@@ -31,10 +99,11 @@ export function QvacZoneBriefCard({
   const [scope, setScope] = useState<string>(
     focusedZone?.id_zona ?? TOP3_SCOPE,
   );
-  const [processing, setProcessing] = useState<"local" | "remote">("local");
+  const [outcome, setOutcome] = useState<Awaited<ReturnType<typeof resolveQvacZoneBrief>> | null>(null);
   const [briefText, setBriefText] = useState<string>("");
   const [loading, setLoading] = useState<boolean>(false);
   const [copied, setCopied] = useState<boolean>(false);
+  const briefControllerRef = useRef(createLatestBriefController());
 
   // Sincroniza selector cuando el funcionario hace clic en una tarjeta de ZonePlanView
   useEffect(() => {
@@ -57,61 +126,34 @@ export function QvacZoneBriefCard({
   }, [activeZone, zones]);
 
   const generateBrief = useCallback(async () => {
+    const controller = briefControllerRef.current;
+    const { token, signal } = controller.begin();
     setLoading(true);
     setCopied(false);
 
-    const targetZones = activeZone
-      ? [activeZone]
-      : [...zones]
-          .sort((a, b) => a.orden_intervencion - b.orden_intervencion)
-          .slice(0, 3);
-
-    const prompt = activeZone
-      ? `Redacta un resumen ejecutivo claro, auditable y sin inventar cifras para justificar la intervención en la zona ${activeZone.id_zona} (${activeZone.nombre_zona}), indicando medida recomendada (${activeZone.medida_principal}), población vulnerable crítica agregada y reducción esperada.`
-      : "Redacta un resumen ejecutivo claro, auditable y sin inventar cifras para las Top 3 zonas críticas (#1 a #3), indicando medidas recomendadas, población vulnerable crítica protegida y reducción esperada.";
-
-    try {
-      const res = await apiFetch<GestionAssistantApiResponse>(
-        "/api/gestion/assistant",
-        {
-          method: "POST",
-          body: JSON.stringify({
-            id_zona: activeZone?.id_zona ?? null,
-            scope: activeZone ? "single_zone" : "top_3_zones",
-            prompt,
-            message: prompt,
-            zone_context: activeZone ?? targetZones,
-          }),
-        },
-      );
-
-      const text = (
-        res.reply ??
-        res.summary ??
-        res.brief ??
-        res.content ??
-        res.message ??
-        ""
-      ).trim();
-
-      if (text.length > 20) {
-        setBriefText(text);
-        setProcessing(res.processing ?? "remote");
-      } else {
-        setBriefText(deterministicBrief);
-        setProcessing("local");
-      }
-    } catch {
-      setBriefText(deterministicBrief);
-      setProcessing("local");
-    } finally {
-      setLoading(false);
+    const outcome = await resolveQvacZoneBrief({
+      activeZone,
+      zones,
+      deterministicBrief,
+      signal,
+    });
+    if (!controller.isCurrent(token)) {
+      return;
     }
+
+    setBriefText(outcome.text);
+    setOutcome(outcome);
+    setLoading(false);
   }, [activeZone, deterministicBrief, zones]);
 
   useEffect(() => {
     void generateBrief();
   }, [generateBrief]);
+
+  useEffect(() => {
+    const controller = briefControllerRef.current;
+    return () => controller.abort();
+  }, []);
 
   const handleScopeChange = (nextScope: string) => {
     setScope(nextScope);
@@ -150,7 +192,12 @@ export function QvacZoneBriefCard({
       <div className="space-y-2 border-b border-slate-200 pb-3">
         <h3 className="text-sm font-bold text-slate-900">Síntesis ejecutiva para toma de decisiones</h3>
         <span className="inline-flex rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-800">
-          {processing === "local" ? "Procesamiento local · Ley 1581" : "Resumen asistido · Ley 1581"}
+          {outcome?.mode !== "qvac_live"
+            ? "Resumen determinista · Ley 1581"
+            : outcome.processing === "local"
+              ? "QVAC local · Ley 1581"
+              : "Resumen asistido · Ley 1581"}
+          {outcome?.modelLabel && ` · ${outcome.modelLabel}`}
         </span>
       </div>
 
@@ -204,9 +251,11 @@ export function QvacZoneBriefCard({
           </span>
           <span className="text-slate-600">
             ·{" "}
-            {activeZone.k_anonimato_critico_suprimido
+            {activeZone.k_anonimato_critico_suprimido ||
+            activeZone.personas_vulnerables_critico_antes == null ||
+            activeZone.personas_vulnerables_critico_despues == null
               ? "vuln. suprimida (k < 3)"
-              : `${activeZone.personas_vulnerables_critico_antes ?? 0} vulnerables`}
+              : `${activeZone.personas_vulnerables_critico_antes} → ${activeZone.personas_vulnerables_critico_despues} vuln.`}
           </span>
         </div>
       )}
@@ -252,7 +301,7 @@ function BriefContent({ text }: { text: string }) {
     const heading = /^#{1,6}\s+/.test(line) || /^RESUMEN EJECUTIVO/.test(line);
     const clean = line.replace(/^(?:[•*+-]\s+|\d+[.)]\s+|#{1,6}\s+)/, "")
       .replace(/[*`]/g, "")
-      .replace(/suprimida por k-anonimato \(k < 3\)|dato suprimido por k-anonimato|k<3/g, "dato protegido por privacidad");
+      .replace(/suprimida por k-anonimato \(k < 3\)|dato suprimido por k-anonimato|k<3/g, "dato suprimido por k-anonimato");
     const previous = blocks.at(-1);
     if (bullet && previous?.type === "list") {
       previous.lines.push(clean);

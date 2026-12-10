@@ -14,7 +14,6 @@ import { apiFetch, isAuthError } from "../../lib/api.ts";
 import {
   MEASURE_RESIDUAL_FACTORS,
   type MeasureCounts,
-  type SimulationSnapshot,
   type MitigationSimulationResult,
   type NotificationAuditLogEntry,
   type NotificationChannelOutcome,
@@ -22,10 +21,11 @@ import {
   type RainThresholdEvent,
   type ReferenceCostItem,
   type SimulationMode,
+  type SimulationSnapshot,
   type VulnerableKpisSummary,
   type ZonePreventionPlan,
 } from "./planTypes.ts";
-import type { InmueblePriorizadoDto, OfficialMeasure, RiskLevel } from "./types";
+import type { InmueblePriorizadoDto, OfficialMeasure, RiskLevel } from "./types.ts";
 
 export const VERIFIED_REFERENCE_COSTS: ReferenceCostItem[] = [
   {
@@ -791,13 +791,13 @@ const COSTO_REUBICACION_VIV = 135_000_000;
 const COSTO_MEJORAMIENTO_VIV = 28_000_000;
 const COSTO_VISITA_TECNICA = 350_000;
 
-const LOCAL_COSTING_ASSUMPTIONS: readonly string[] = [
+export const LOCAL_COSTING_ASSUMPTIONS: readonly string[] = [
   "Costeo unitario basado exclusivamente en cantidades observables por inmueble: viviendas en REUBICAR ($135M), viviendas en MITIGAR ($28M) y construcciones 2026 sin visita técnica ($350k).",
   "Obras lineales o de área (muros/ml, canalización/ml, drenaje/ml, cortafuego/ha) no se cuantifican por ausencia de longitudes/áreas en el sample.",
   "COMUNICAR no tiene rubro unitario en costos_referencia.csv y se asume cubierto con capacidad operativa institucional.",
 ];
 
-const LOCAL_COSTING_LIMITATIONS: readonly string[] = [
+export const LOCAL_COSTING_LIMITATIONS: readonly string[] = [
   "Los valores en COP son estimaciones unitarias sobre datos sintéticos y requieren presupuesto detallado de ingeniería para obras civiles lineales.",
   "fase_48h excluye reubicaciones y mejoramientos estructurales; fase_estructural excluye acciones operativas de 48h.",
 ];
@@ -826,7 +826,7 @@ function normalizeMeasure(raw: string): OfficialMeasure {
   ) as OfficialMeasure;
 }
 
-function resolveAppliedMeasureForItem(
+export function resolveAppliedMeasureForItem(
   item: Pick<
     InmueblePriorizadoDto,
     "medida_recomendada" | "anio_construccion_aprox" | "sin_visita_tecnica"
@@ -1135,11 +1135,12 @@ export async function fetchRainThresholdAlerts(): Promise<{
       RainThresholdEvent[] | { alerts: RainThresholdEvent[] }
     >("/api/gestion/alerts/rain");
     const list = Array.isArray(res) ? res : res.alerts;
-    if (Array.isArray(list) && list.length > 0) {
+    if (Array.isArray(list)) {
       return { alerts: list, isFallback: false };
     }
     return { alerts: VERIFIED_RAIN_THRESHOLD_ALERTS, isFallback: true };
-  } catch {
+  } catch (err) {
+    if (isAuthError(err)) throw err;
     return { alerts: VERIFIED_RAIN_THRESHOLD_ALERTS, isFallback: true };
   }
 }
@@ -1152,7 +1153,7 @@ export async function fetchNotificationAuditLogs(
       logs: Array<{
         id: number;
         id_zona: string;
-        canal: "SMS" | "TELEGRAM" | "MULTICANAL";
+        canal: "SMS" | "TELEGRAM" | "WHATSAPP" | "MULTICANAL";
         destinatario_prueba: string | null;
         mensaje: string;
         estado: string;
@@ -1184,7 +1185,8 @@ export async function fetchNotificationAuditLogs(
     });
 
     return { logs: mapped, isLiveApi: true };
-  } catch {
+  } catch (err) {
+    if (isAuthError(err)) throw err;
     return { logs: [], isLiveApi: false };
   }
 }
@@ -1204,6 +1206,7 @@ export async function dispatchZoneAlertCampaign(
       hogares_excluidos?: number;
       sms_prueba_aceptados?: number;
       telegram_prueba_aceptados?: number;
+      whatsapp_prueba_aceptados?: number;
       destinatario_prueba: string;
       estado: string;
       deduplicado?: boolean;
@@ -1237,6 +1240,7 @@ export async function dispatchZoneAlertCampaign(
       hogares_notificados: apiRes.hogares_notificados,
       sms_prueba_aceptados: apiRes.sms_prueba_aceptados,
       telegram_prueba_aceptados: apiRes.telegram_prueba_aceptados,
+      whatsapp_prueba_aceptados: apiRes.whatsapp_prueba_aceptados,
       solo_acepta_notificaciones_true: true,
       destinatario_prueba: apiRes.destinatario_prueba,
       mensaje: req.mensaje,

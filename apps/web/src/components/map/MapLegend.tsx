@@ -35,16 +35,20 @@ interface MapLegendProps {
 
 const DISASTER_LEGEND = [
   {
-    label: "Anegamiento (sin alcantarillado)",
-    gradient: "linear-gradient(90deg, #bae6fd, #0ea5e9, #0369a1)",
+    label: "Inundación (Leve → Crítico)",
+    gradient: "linear-gradient(90deg, #bfdbfe, #3b82f6, #1e3a8a)",
   },
   {
-    label: "Incendio (foco térmico)",
-    gradient: "linear-gradient(90deg, #fde047, #f97316, #b91c1c)",
+    label: "Incendio (Leve → Crítico)",
+    gradient: "linear-gradient(90deg, #fecaca, #ef4444, #991b1b)",
   },
   {
-    label: "Deslizamiento (socavón y grietas)",
-    gradient: "linear-gradient(90deg, #d97706, #9a3412, #1c1917)",
+    label: "Deslizamiento (Leve → Crítico)",
+    gradient: "linear-gradient(90deg, #fde68a, #fb923c, #9a3412)",
+  },
+  {
+    label: "Arroyo activo",
+    gradient: "linear-gradient(90deg, #38bdf8, #0284c7)",
   },
 ] as const;
 
@@ -303,7 +307,7 @@ export function MapLegend({
           }`}
         >
           <p className="mb-1.5 font-bold text-navy-600">
-            {mode === "consulta" ? "Afectación en Viviendas" : "Simulación 2.5D"}
+            {mode === "consulta" ? "Simulación ilustrativa sobre edificios" : "Simulación 2.5D"}
           </p>
           <div className="flex flex-col gap-1.5">
             {DISASTER_LEGEND.map((item) => (

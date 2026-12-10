@@ -5,6 +5,7 @@ import { PulsoIconBadge } from "../../components/ui/PulsoIconBadge";
 import { getHealth, type HealthResponse } from "../../lib/api";
 import { authClient, signIn, useSession } from "../../lib/auth-client";
 import { extractUserRole, getPostLoginRoute } from "./authHelpers";
+import { announcePulsiLogin } from '../../components/mascot/pulsiWelcomeStore';
 
 interface LoginPageProps {
   onNavigate: (to: string, options?: { replace?: boolean }) => void;
@@ -78,12 +79,15 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
         return;
       }
 
+      let hasAuthenticatedUser = Boolean(result.data?.user);
       let resolvedRole = extractUserRole(result.data?.user);
       if (!resolvedRole) {
         const freshSession = await authClient.getSession();
+        hasAuthenticatedUser = Boolean(freshSession.data?.user);
         resolvedRole = extractUserRole(freshSession.data?.user);
       }
 
+      if (hasAuthenticatedUser) announcePulsiLogin();
       onNavigate(getPostLoginRoute(resolvedRole), { replace: true });
     } catch (err) {
       setErrorMsg(
@@ -247,6 +251,17 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
                 <PulsoIcon name="chevronRight" className="h-4 w-4" />
               </button>
             </form>
+
+            <p className="mt-4 text-center text-xs text-ink-soft">
+              ¿Eres una familia con código de ficha y PIN?{" "}
+              <button
+                type="button"
+                onClick={() => onNavigate("/familia")}
+                className="font-semibold text-navy-600 underline underline-offset-4 hover:text-green-700"
+              >
+                Ingresar a Cuenta Familia
+              </button>
+            </p>
 
             {/* Co-branding Alcaldía de Barranquilla (estilo Login.js del ZIP) */}
             <div className="mt-6 border-t border-navy-100 pt-5">

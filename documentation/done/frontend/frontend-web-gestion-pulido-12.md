@@ -18,3 +18,9 @@
 - Suite web con `node --import tsx --test --test-isolation=none ../web/tests/*.test.ts` desde `apps/api`. 44 pruebas aprobadas.
 - Suite API con `node --import tsx --test --test-isolation=none tests/*.test.ts` desde `apps/api`. 46 pruebas aprobadas en la corrida general y una prueba optativa de Vigías aprobada aparte contra un esquema PostgreSQL aislado.
 - Ambas bandejas de Vigías respondieron HTTP 200 con una sesión real de gestor.
+
+## Conciliación con develop después del PR #84
+
+El merge conserva la navegación de Emergencias y sus contadores, la elegibilidad y los filtros de Vigías, el historial de visitas, el control de arroyos y la prioridad de selección del mapa. La tarjeta QVAC conserva la cancelación de solicitudes, el respaldo determinista, la supresión por k-anonimato y la identificación de procesamiento local o remoto.
+
+La suite web completa pasó 55 de 55 pruebas.

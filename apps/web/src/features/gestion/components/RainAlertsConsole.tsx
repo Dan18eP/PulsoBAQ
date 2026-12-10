@@ -26,7 +26,7 @@ export function RainAlertsConsole({
     alerts[0]?.id_zona ?? "ZI-01",
   );
   const [customMessage, setCustomMessage] = useState<string>("");
-  const [channel, setChannel] = useState<"SMS" | "TELEGRAM" | "MULTICANAL">("SMS");
+  const [channel, setChannel] = useState<"SMS" | "TELEGRAM" | "WHATSAPP" | "MULTICANAL">("SMS");
   const [dispatching, setDispatching] = useState<boolean>(false);
   const [dispatchError, setDispatchError] = useState(false);
   const [refreshingId, setRefreshingId] = useState<string | null>(null);
@@ -234,19 +234,18 @@ export function RainAlertsConsole({
             <select
               value={channel}
               onChange={(event) => {
-                const val = event.target.value;
+                const next = event.target.value;
                 setChannel(
-                  val === "TELEGRAM"
-                    ? "TELEGRAM"
-                    : val === "MULTICANAL"
-                      ? "MULTICANAL"
-                      : "SMS",
+                  next === "TELEGRAM" || next === "WHATSAPP" || next === "MULTICANAL"
+                    ? next
+                    : "SMS",
                 );
               }}
               className="mt-1 block min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900"
             >
               <option value="SMS">SMS preventivo (Simulación)</option>
               <option value="TELEGRAM">Telegram</option>
+              <option value="WHATSAPP">WhatsApp (FZAP)</option>
               <option value="MULTICANAL">Multicanal (SMS + Telegram)</option>
             </select>
           </label>
@@ -283,7 +282,7 @@ export function RainAlertsConsole({
             onClick={() => void handleDispatch()}
             className="min-h-[38px] rounded-xl bg-slate-900 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50"
           >
-            {dispatching ? "Enviando…" : "Enviar alerta preventiva (simulación)"}
+            {dispatching ? "Enviando…" : `Enviar alerta de prueba por ${channel === "MULTICANAL" ? "SMS y Telegram" : channel}`}
           </button>
         </div>
       </div>
