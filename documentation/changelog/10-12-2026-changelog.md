@@ -19,3 +19,5 @@
 
 [Jueves]-[10/12/2026]-[10:43] - [Codex] : Revisión del PR #77. Planes comunitarios incluidos en Docker, transcripción QVAC en memoria y cola de inferencia probada con solicitudes concurrentes.
 [Jueves]-[10/12/2026]-[10:52] - [Codex] : Revisión del PR #76. Verificación de entrega por SMS, bitácora deduplicada y conservación de las entradas de integración frontend, mapa y QVAC.
+
+[Jueves]-[10/12/2026]-[13:11] - [Codex] : Pulsi en rama independiente codex/pulsi-mascot: GIF del ala al abrir el chat, bienvenida tras login correcto, reproducción breve seguida de póster, movimiento reducido y cierre automático/manual. 49 pruebas frontend aprobadas; tipos/build y recorrido Chrome con APIs simuladas aprobados. Registro: documentation/done/frontend/frontend-pulsi-saludos-01.md. Entrega mediante PR en borrador abierto a develop.

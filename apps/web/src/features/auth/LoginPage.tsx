@@ -5,6 +5,7 @@ import { PulsoIconBadge } from "../../components/ui/PulsoIconBadge";
 import { getHealth, type HealthResponse } from "../../lib/api";
 import { authClient, signIn, useSession } from "../../lib/auth-client";
 import { extractUserRole, getPostLoginRoute } from "./authHelpers";
+import { announcePulsiLogin } from '../../components/mascot/pulsiWelcomeStore';
 
 interface LoginPageProps {
   onNavigate: (to: string, options?: { replace?: boolean }) => void;
@@ -78,12 +79,15 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
         return;
       }
 
+      let hasAuthenticatedUser = Boolean(result.data?.user);
       let resolvedRole = extractUserRole(result.data?.user);
       if (!resolvedRole) {
         const freshSession = await authClient.getSession();
+        hasAuthenticatedUser = Boolean(freshSession.data?.user);
         resolvedRole = extractUserRole(freshSession.data?.user);
       }
 
+      if (hasAuthenticatedUser) announcePulsiLogin();
       onNavigate(getPostLoginRoute(resolvedRole), { replace: true });
     } catch (err) {
       setErrorMsg(
