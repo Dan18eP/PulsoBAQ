@@ -498,7 +498,7 @@ export function AssistantDrawer({
                     </a>
                   ) : (
                     <span className="rounded-xl border border-green-200 bg-white px-3 py-2 text-[11px] font-semibold text-ink-soft">
-                      Configura <code>VITE_TELEGRAM_BOT_URL</code> en <code>.env</code>
+                      Canal Telegram ciudadano en modo de demostración local
                     </span>
                   )}
                 </div>

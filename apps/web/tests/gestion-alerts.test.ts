@@ -4,6 +4,7 @@ import {
   VERIFIED_14_ZONE_PLANS,
   dispatchZoneAlertCampaign,
   fetchNotificationAuditLogs,
+  refreshCampaignSmsDelivery,
 } from "../src/features/gestion/planApi.ts";
 
 test("despacho muestra elegibilidad, aceptación y notificados por separado sin inventar campañas", async (context) => {
@@ -53,4 +54,31 @@ test("la consola despacha Telegram sin un ID de chat en el request", async (cont
   assert.equal(result.telegram_prueba_aceptados, 1);
   assert.equal(result.sms_prueba_aceptados, 0);
   assert.equal(result.hogares_notificados, 0);
+});
+
+test("una campaña deduplicada verifica solo su registro SMS y conserva el estado de Telegram", async (context) => {
+  const request = { id_zona: "ZI-01", canal: "MULTICANAL", mensaje: "Prueba" } as const;
+  const sentChannels = [
+    { id_campana: "CMP-21", canal: "TELEGRAM", estado: "FALLIDO", provider: "telegram" },
+    { id_campana: "CMP-22", canal: "SMS", estado: "ACEPTADO", provider: "android_gateway", provider_message_id: "sms-id" },
+  ];
+  context.mock.method(globalThis, "fetch", async (path) => {
+    if (String(path).endsWith("/dispatch")) {
+      return Response.json({
+        id_campana: "CMP-21", id_zona: "ZI-01", timestamp: "2026-12-09T12:00:00Z",
+        estado: "FALLIDO", destinatario_prueba: "Enmascarado",
+        deduplicado: true, resultados_canales: sentChannels,
+      });
+    }
+    assert.ok(String(path).endsWith("/alerts/22/refresh-status"));
+    return Response.json({ estado: "ENTREGADO" });
+  });
+  const campaign = await dispatchZoneAlertCampaign(request, undefined);
+  assert.equal(campaign.idempotente, true);
+  const refreshed = await refreshCampaignSmsDelivery(campaign);
+  assert.equal(refreshed.estado, "FALLIDO");
+  assert.deepEqual(refreshed.resultados_canales, [
+    sentChannels[0],
+    { ...sentChannels[1], estado: "ENTREGADO" },
+  ]);
 });

@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import {
   dispatchZoneAlertCampaign,
   fetchNotificationAuditLogs,
+  getRefreshableSms,
+  refreshCampaignSmsDelivery,
 } from "../planApi";
 import type {
   NotificationAuditLogEntry,
@@ -24,9 +26,10 @@ export function RainAlertsConsole({
     alerts[0]?.id_zona ?? "ZI-01",
   );
   const [customMessage, setCustomMessage] = useState<string>("");
-  const [channel, setChannel] = useState<"SMS" | "TELEGRAM">("SMS");
+  const [channel, setChannel] = useState<"SMS" | "TELEGRAM" | "MULTICANAL">("SMS");
   const [dispatching, setDispatching] = useState<boolean>(false);
   const [dispatchError, setDispatchError] = useState(false);
+  const [refreshingId, setRefreshingId] = useState<string | null>(null);
   const [auditLogs, setAuditLogs] = useState<NotificationAuditLogEntry[]>([]);
   const [logsFromDb, setLogsFromDb] = useState<boolean>(false);
 
@@ -74,6 +77,57 @@ export function RainAlertsConsole({
     } finally {
       setDispatching(false);
     }
+  };
+
+  const handleRefreshDelivery = async (log: NotificationAuditLogEntry) => {
+    setRefreshingId(log.id_campana);
+    try {
+      const updated = await refreshCampaignSmsDelivery(log);
+      setAuditLogs((prev) =>
+        prev.map((entry) => entry === log ? updated : entry),
+      );
+    } catch {
+      // Conserva el último estado conocido si el proveedor no responde.
+    } finally {
+      setRefreshingId(null);
+    }
+  };
+
+  const renderDeliveryBadge = (estado: string) => {
+    const norm = estado.toUpperCase();
+    if (norm === "ENTREGADO") {
+      return (
+        <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+          ✓ ENTREGADO EN TELÉFONO
+        </span>
+      );
+    }
+    if (norm === "ACEPTADO" || norm === "ENVIADO" || norm === "ENVIADO_API") {
+      return (
+        <span className="rounded-full bg-sky-500/20 px-2 py-0.5 text-[10px] font-bold text-sky-300">
+          {norm} (pendiente confirmación)
+        </span>
+      );
+    }
+    if (norm === "SIMULADO_AUDITADO") {
+      return (
+        <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-200">
+          SIMULADO AUDITADO (sin envío real)
+        </span>
+      );
+    }
+    if (norm === "FALLIDO" || norm === "ERROR_ENVIO") {
+      return (
+        <span className="rounded-full bg-rose-500/20 px-2 py-0.5 text-[10px] font-bold text-rose-300">
+          FALLIDO
+        </span>
+      );
+    }
+    return (
+      <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] font-bold text-slate-200">
+        {estado}
+      </span>
+    );
   };
 
   return (
@@ -179,11 +233,21 @@ export function RainAlertsConsole({
             Canal de prueba (destino configurado en el servidor)
             <select
               value={channel}
-              onChange={(event) => setChannel(event.target.value === "TELEGRAM" ? "TELEGRAM" : "SMS")}
+              onChange={(event) => {
+                const val = event.target.value;
+                setChannel(
+                  val === "TELEGRAM"
+                    ? "TELEGRAM"
+                    : val === "MULTICANAL"
+                      ? "MULTICANAL"
+                      : "SMS",
+                );
+              }}
               className="mt-1 block min-h-[44px] w-full rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs text-slate-100"
             >
-              <option value="SMS">SMS</option>
+              <option value="SMS">SMS (SMSGate Cloud / Local)</option>
               <option value="TELEGRAM">Telegram</option>
+              <option value="MULTICANAL">Multicanal (SMS + Telegram)</option>
             </select>
           </label>
         </div>
@@ -222,7 +286,11 @@ export function RainAlertsConsole({
           >
             {dispatching
               ? "Despachando campaña..."
-              : channel === "SMS" ? "Enviar un SMS de prueba" : "Enviar un Telegram de prueba"}
+              : channel === "SMS"
+                ? "Enviar un SMS de prueba"
+                : channel === "TELEGRAM"
+                  ? "Enviar un Telegram de prueba"
+                  : "Enviar prueba Multicanal (SMS + Telegram)"}
           </button>
         </div>
       </div>
@@ -268,20 +336,39 @@ export function RainAlertsConsole({
                 </div>
                 {(log.sms_prueba_aceptados != null || log.telegram_prueba_aceptados != null) && (
                   <p className="mt-1 text-slate-400">
-                    {log.canal === "TELEGRAM"
-                      ? `Telegram de prueba aceptados: ${log.telegram_prueba_aceptados ?? 0}`
-                      : `SMS de prueba aceptados: ${log.sms_prueba_aceptados ?? 0}`} ·
+                    {log.canal !== "SMS" && `Telegram de prueba aceptados: ${log.telegram_prueba_aceptados ?? 0} · `}
+                    {log.canal !== "TELEGRAM" && `SMS de prueba aceptados: ${log.sms_prueba_aceptados ?? 0} · `}
                     Hogares notificados: {log.hogares_notificados ?? 0}
                   </p>
                 )}
-                <p className="mt-1 text-slate-400">
-                  Destino prueba: <code>{log.destinatario_prueba}</code> ·
-                  Estado: <strong>{log.estado}</strong>
-                  {log.provider ? ` (${log.provider})` : ""}
-                  {log.provider_message_id
-                    ? ` · ID: ${log.provider_message_id}`
-                    : ""}
-                </p>
+                <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-slate-400">
+                  <p>
+                    Destino prueba: <code>{log.destinatario_prueba}</code> ·{" "}
+                    {log.canal !== "MULTICANAL" && renderDeliveryBadge(log.estado)}
+                    {log.idempotente && " · Campaña reutilizada"}
+                    {log.canal !== "MULTICANAL" && log.provider ? ` (${log.provider})` : ""}
+                    {log.canal !== "MULTICANAL" && log.provider_message_id
+                      ? ` · ID: ${log.provider_message_id}`
+                      : ""}
+                  </p>
+                  {log.canal === "MULTICANAL" && log.resultados_canales?.map((channel) => (
+                    <span key={channel.id_campana} className="flex items-center gap-1">
+                      {channel.canal} {renderDeliveryBadge(channel.estado)}
+                    </span>
+                  ))}
+                  {getRefreshableSms(log) && (
+                      <button
+                        type="button"
+                        disabled={refreshingId !== null}
+                        onClick={() => void handleRefreshDelivery(log)}
+                        className="rounded-lg border border-sky-400/50 bg-sky-500/15 px-2 py-1 text-[10px] font-semibold text-sky-200 hover:bg-sky-500/25 disabled:opacity-50"
+                      >
+                        {refreshingId === log.id_campana
+                          ? "Consultando SMSGate…"
+                          : "Verificar entrega del SMS"}
+                      </button>
+                    )}
+                </div>
                 {log.error && (
                   <p className="mt-0.5 text-rose-300">Detalle: {log.error}</p>
                 )}

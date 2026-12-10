@@ -99,7 +99,7 @@ export function AppShell({
               className="flex min-h-[44px] shrink-0 items-center gap-2.5 rounded-xl px-1.5 text-left transition hover:bg-navy-50"
             >
               <PulsoBrand variant="full" />
-              <span className="hidden border-l border-navy-100 pl-2.5 text-[10px] font-semibold leading-tight text-ink-soft xl:block">
+              <span className="hidden border-l border-navy-100 pl-2.5 text-[10px] font-semibold leading-tight text-ink-soft 2xl:block">
                 Alcaldía de Barranquilla
                 <span className="block text-green-700">Gestión del Riesgo</span>
               </span>
@@ -109,7 +109,7 @@ export function AppShell({
             {pathname !== "/login" && (
               <nav
                 aria-label="Vistas principales"
-                className="hidden items-center gap-1 xl:flex"
+                className="hidden items-center gap-1 lg:flex"
               >
               {PUBLIC_NAV_ITEMS.map((item) => {
                 const active = item.match.includes(pathname);
@@ -118,7 +118,7 @@ export function AppShell({
                     key={item.path}
                     type="button"
                     onClick={() => onNavigate(item.path)}
-                    className={`inline-flex min-h-[40px] shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-semibold transition-all duration-200 active:scale-95 ${
+                    className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-semibold transition-all duration-200 active:scale-95 2xl:gap-2 2xl:px-3.5 ${
                       active
                         ? "bg-navy-600 text-white shadow-md shadow-navy-600/20"
                         : "text-ink-soft hover:-translate-y-px hover:bg-navy-50 hover:text-navy-600"
@@ -175,14 +175,14 @@ export function AppShell({
             )}
 
             {/* Auditoría ETL 5/5 + Campana + Control de sesión */}
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
               {pathname !== "/login" && (
                 <>
                   <button
                     type="button"
                     onClick={() => setEtlModalOpen(true)}
                     title="Ver 5 verificaciones de integridad ETL y Ley 1581"
-                className="hidden min-h-[36px] items-center gap-1.5 rounded-full bg-green-500 px-3 py-1.5 text-[11px] font-bold text-white shadow-xs transition hover:bg-green-600 active:scale-95 sm:inline-flex"
+                className="hidden min-h-[36px] items-center gap-1.5 rounded-full bg-green-500 px-3 py-1.5 text-[11px] font-bold text-white shadow-xs transition hover:bg-green-600 active:scale-95 2xl:inline-flex"
               >
                 <PulsoIcon name="checkCircle" className="h-3.5 w-3.5" />
                 <span>Auditoría ETL 5/5</span>
@@ -228,9 +228,9 @@ export function AppShell({
                   Verificando...
                 </span>
               ) : user ? (
-                <div className="flex items-center gap-2.5">
-                  <div className="hidden text-right sm:block">
-                    <p className="max-w-[150px] truncate text-xs font-semibold text-navy-600">
+                <div className="flex items-center gap-2">
+                  <div className="hidden text-right xl:block">
+                    <p className="max-w-[130px] truncate text-xs font-semibold text-navy-600">
                       {user.name || user.email}
                     </p>
                     <p className="text-[11px] font-medium text-green-600">

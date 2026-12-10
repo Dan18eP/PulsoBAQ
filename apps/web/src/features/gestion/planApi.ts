@@ -17,6 +17,7 @@ import {
   type SimulationSnapshot,
   type MitigationSimulationResult,
   type NotificationAuditLogEntry,
+  type NotificationChannelOutcome,
   type NotificationDispatchRequest,
   type RainThresholdEvent,
   type ReferenceCostItem,
@@ -1155,6 +1156,7 @@ export async function fetchNotificationAuditLogs(
         destinatario_prueba: string | null;
         mensaje: string;
         estado: string;
+        provider: string | null;
         provider_message_id: string | null;
         created_at: string;
       }>;
@@ -1165,6 +1167,7 @@ export async function fetchNotificationAuditLogs(
       const z = zoneMap.get(r.id_zona);
       return {
         id_campana: `CMP-${r.id}`,
+        id_registro: r.id,
         timestamp: new Date(r.created_at).toLocaleTimeString("es-CO", {
           hour12: false,
         }),
@@ -1175,6 +1178,7 @@ export async function fetchNotificationAuditLogs(
         destinatario_prueba: r.destinatario_prueba ?? "+57 300***0000",
         mensaje: r.mensaje,
         estado: r.estado,
+        provider: r.provider ?? undefined,
         provider_message_id: r.provider_message_id ?? undefined,
       };
     });
@@ -1202,6 +1206,9 @@ export async function dispatchZoneAlertCampaign(
       telegram_prueba_aceptados?: number;
       destinatario_prueba: string;
       estado: string;
+      deduplicado?: boolean;
+      resultados_canales?: NotificationChannelOutcome[];
+      id?: number;
       provider?: string;
       provider_message_id?: string;
       error?: string;
@@ -1213,8 +1220,13 @@ export async function dispatchZoneAlertCampaign(
     if (!apiRes.id_campana || !apiRes.estado) {
       throw new Error("El servidor no devolvió una campaña verificable.");
     }
+    const parsedId =
+      typeof apiRes.id === "number"
+        ? apiRes.id
+        : Number(String(apiRes.id_campana).replace(/^\D+/, "")) || undefined;
     return {
       id_campana: apiRes.id_campana,
+      id_registro: parsedId,
       timestamp: new Date(apiRes.timestamp).toLocaleTimeString("es-CO", { hour12: false }),
       id_zona: apiRes.id_zona,
       nombre_zona: apiRes.nombre_zona ?? zone?.nombre_zona ?? req.id_zona,
@@ -1229,10 +1241,85 @@ export async function dispatchZoneAlertCampaign(
       destinatario_prueba: apiRes.destinatario_prueba,
       mensaje: req.mensaje,
       estado: apiRes.estado,
+      idempotente: apiRes.deduplicado,
+      resultados_canales: apiRes.resultados_canales,
       provider: apiRes.provider,
       provider_message_id: apiRes.provider_message_id,
       error: apiRes.error ? "El proveedor reportó un error de envío." : undefined,
     };
+}
+
+/**
+ * Consulta el estado real de entrega en SMSGate Cloud/local vía
+ * `POST /api/gestion/alerts/:id/refresh-status` (PR #67).
+ */
+export function getRefreshableSms(
+  entry: NotificationAuditLogEntry,
+): { id_campana: string; estado: string } | undefined {
+  const sms = entry.canal === "MULTICANAL"
+    ? entry.resultados_canales?.find((channel) => channel.canal === "SMS")
+    : entry.canal === "SMS" ? entry : undefined;
+  if (sms?.provider !== "android_gateway" || !sms.provider_message_id ||
+      ["ENTREGADO", "SIMULADO_AUDITADO"].includes(sms.estado.toUpperCase())) {
+    return undefined;
+  }
+  return sms;
+}
+
+export async function refreshCampaignSmsDelivery(
+  entry: NotificationAuditLogEntry,
+): Promise<NotificationAuditLogEntry> {
+  const sms = getRefreshableSms(entry);
+  if (!sms) return entry;
+
+  const updated = await refreshNotificationDeliveryStatus(sms.id_campana);
+  if (entry.canal === "MULTICANAL") {
+    return {
+      ...entry,
+      resultados_canales: entry.resultados_canales?.map((channel) =>
+        channel.canal === "SMS"
+          ? { ...channel, estado: updated.estado, provider_message_id: updated.provider_message_id ?? channel.provider_message_id }
+          : channel,
+      ),
+    };
+  }
+  return {
+    ...entry,
+    estado: updated.estado,
+    provider_message_id: updated.provider_message_id ?? entry.provider_message_id,
+    error: updated.error,
+  };
+}
+
+export async function refreshNotificationDeliveryStatus(
+  idOrCampana: number | string,
+): Promise<{ estado: string; provider_message_id?: string; error?: string }> {
+  const numericId = typeof idOrCampana === "number"
+    ? idOrCampana
+    : Number(/^CMP-(\d+)$/.exec(idOrCampana)?.[1]);
+  if (!Number.isInteger(numericId) || numericId <= 0) {
+    throw new Error("Identificador de notificación inválido para consultar estado.");
+  }
+
+  const res = await apiFetch<{
+    estado?: string;
+    log?: { estado?: string; provider_message_id?: string | null };
+    provider_message_id?: string | null;
+    error?: string;
+  }>(`/api/gestion/alerts/${numericId}/refresh-status`, {
+    method: "POST",
+  });
+
+  const estado = res.estado ?? res.log?.estado;
+  if (!estado) {
+    throw new Error("El servidor no devolvió un estado de entrega actualizado.");
+  }
+  return {
+    estado,
+    provider_message_id:
+      res.provider_message_id ?? res.log?.provider_message_id ?? undefined,
+    error: res.error,
+  };
 }
 
 export function formatCopCurrency(amountCop: number): string {

@@ -551,7 +551,18 @@ export function GestionPage() {
           >
             3. Alertas Lluvia y SMS Habeas Data ({rainAlerts.length})
           </button>
-          <button type="button" aria-pressed={activeTab === "vigias"} onClick={() => setActiveTab("vigias")} className="btn-pulso btn-pulso-tonal shrink-0">Vigías</button>
+          <button
+            type="button"
+            aria-pressed={activeTab === "vigias"}
+            onClick={() => setActiveTab("vigias")}
+            className={`min-h-[38px] shrink-0 rounded-xl border px-3.5 py-1.5 text-xs font-semibold transition ${
+              activeTab === "vigias"
+                ? "border-emerald-400/50 bg-emerald-500/20 text-emerald-100"
+                : "border-slate-800 bg-slate-900/70 text-slate-300 hover:bg-slate-800"
+            }`}
+          >
+            4. Vigías Urbanos
+          </button>
         </div>
       </header>
 
