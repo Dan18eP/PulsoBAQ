@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { evaluateVigiaWarning, fetchVigiaForecast } from "../../application/vigia/early-warning.js";
 import { gestionPlanService } from "../../application/plan/plan-service.js";
 import { requireRole, type AppVariables } from "../../infrastructure/auth/middleware.js";
+import { createFzapAdapter } from "../../infrastructure/messaging/fzapAdapter.js";
 import { createTelegramNotifier } from "../../infrastructure/messaging/telegramNotify.js";
 import { db } from "../../infrastructure/db/index.js";
 import { inmuebles, user, vigiaReports, vigiaOperations } from "../../infrastructure/db/schema.js";
@@ -104,10 +105,13 @@ export function createVigiaOperationsRoutes() {
         .returning();
       if (!operation) return c.json({ error: "Activa el plan primero. Cada reporte admite una publicación." }, 409);
       if (!chatId) return c.json({ operation, delivery: "simulated" });
+      const demoMessage =
+        "PulsoBQ. Simulación de vigías en la zona " + report.zoneId + ". Prueba del plan de mitigación.";
       const notifier = createTelegramNotifier(process.env.TELEGRAM_BOT_TOKEN, chatId);
-      const result = await notifier.sendTestAlert(
-        "PulsoBQ. Simulación de vigías en la zona " + report.zoneId + ". Prueba del plan de mitigación.",
-      );
+      const result = await notifier.sendTestAlert(demoMessage);
+      await createFzapAdapter()
+        .sendCommunityGroupBroadcast(demoMessage)
+        .catch(() => null);
       const [updated] = await db.update(vigiaOperations).set({
         deliveryStatus: result.status,
         providerMessageId: result.status === "accepted" ? result.messageId : null,

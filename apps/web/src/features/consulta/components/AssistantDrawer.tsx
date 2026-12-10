@@ -5,10 +5,12 @@ import { PulsoIconBadge } from "../../../components/ui/PulsoIconBadge";
 import {
   parseCitizenQuestion,
   queryBarrioRisk,
+  queryOpenGuidance,
   queryPreventionGuide,
   queryZoneHistoricalAlerts,
   requestCitizenSpeechAudio,
   sanitizeTelegramBotUrl,
+  sanitizeWhatsappUrl,
   type GuidePhase,
 } from "../assistantApi";
 import type { PublicZoneAggregate } from "../types";
@@ -104,6 +106,14 @@ export function AssistantDrawer({
   const speechAbortRef = useRef<AbortController | null>(null);
   const telegramUrl = useMemo(
     () => sanitizeTelegramBotUrl(import.meta.env.VITE_TELEGRAM_BOT_URL),
+    [],
+  );
+  const whatsappBotUrl = useMemo(
+    () => sanitizeWhatsappUrl(import.meta.env.VITE_WHATSAPP_BOT_URL),
+    [],
+  );
+  const whatsappGroupUrl = useMemo(
+    () => sanitizeWhatsappUrl(import.meta.env.VITE_WHATSAPP_GROUP_URL),
     [],
   );
 
@@ -339,6 +349,33 @@ export function AssistantDrawer({
     }
   };
 
+  const handleOpenGuidance = async (rawQuery: string) => {
+    stopSpeech();
+    setShowBarrioPicker(false);
+    setLoading(true);
+    try {
+      const res = await queryOpenGuidance(rawQuery);
+      setReply({
+        title: "Orientación preventiva",
+        badge: res.rag_source === "qvac_embed" ? "Guía RAG Local" : "Orientación Preventiva",
+        lines: res.lines,
+        disclaimer: "Orientación agregada protegida bajo Ley 1581 de 2012. Ante emergencia real llama al 123 o 119.",
+      });
+    } catch {
+      setReply({
+        title: "Usa los botones rápidos",
+        badge: "Ayuda",
+        lines: [
+          "Puedes preguntar cosas como: «¿Qué riesgo tiene San Isidro?» o «¿Qué hago si llueve fuerte?».",
+          "También puedes tocar cualquiera de los botones grandes aquí abajo.",
+        ],
+        disclaimer: "Protegido bajo Ley 1581 de 2012.",
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleSubmitText = (e: FormEvent) => {
     e.preventDefault();
     const raw = question.trim();
@@ -386,6 +423,11 @@ export function AssistantDrawer({
     if (intent.kind === "guia") {
       setPhase(intent.fase);
       void handleGuide(intent.amenaza, intent.fase);
+      return;
+    }
+
+    if (raw.length >= 5) {
+      void handleOpenGuidance(raw);
       return;
     }
 
@@ -475,32 +517,57 @@ export function AssistantDrawer({
             </header>
 
             <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
-              {/* Tarjeta Bot de Telegram */}
-              <div className="rounded-2xl border border-green-200 bg-green-50/75 p-3.5">
+              {/* Tarjeta Bot de Telegram y Canales WhatsApp */}
+              <div className="space-y-2.5 rounded-2xl border border-green-200 bg-green-50/75 p-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p className="text-xs font-bold text-green-700">
-                      ¿Prefieres usarlo en Telegram?
+                      ¿Prefieres usarlo en Telegram o WhatsApp?
                     </p>
                     <p className="mt-0.5 text-[11px] text-navy-600">
-                      Ideal para adultos mayores: consulta barrios y guías con botones simples.
+                      Consulta tu barrio con voz o texto, y únete al grupo oficial de alertas sin exponer tu número.
                     </p>
                   </div>
-                  {telegramUrl ? (
-                    <a
-                      href={telegramUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="btn-pulso min-h-[48px] bg-green-600 text-white shadow-sm hover:bg-green-700"
-                    >
-                      <PulsoIcon name="message" className="h-4 w-4" />
-                      <span>Abrir Bot de Telegram</span>
-                    </a>
-                  ) : (
-                    <span className="rounded-xl border border-green-200 bg-white px-3 py-2 text-[11px] font-semibold text-ink-soft">
-                      Configura <code>VITE_TELEGRAM_BOT_URL</code> en <code>.env</code>
-                    </span>
-                  )}
+                  <div className="flex flex-wrap gap-2">
+                    {telegramUrl && (
+                      <a
+                        href={telegramUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn-pulso min-h-[44px] bg-green-600 text-white shadow-sm hover:bg-green-700"
+                      >
+                        <PulsoIcon name="message" className="h-4 w-4" />
+                        <span>Abrir Bot de Telegram</span>
+                      </a>
+                    )}
+                    {whatsappBotUrl && (
+                      <a
+                        href={whatsappBotUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn-pulso btn-pulso-primary min-h-[44px]"
+                      >
+                        <PulsoIcon name="message" className="h-4 w-4 text-yellow-400" />
+                        <span>Hablar por WhatsApp</span>
+                      </a>
+                    )}
+                    {whatsappGroupUrl && (
+                      <a
+                        href={whatsappGroupUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn-pulso btn-pulso-outline min-h-[44px]"
+                      >
+                        <PulsoIcon name="bell" className="h-4 w-4 text-green-600" />
+                        <span>Unirme al grupo de alertas</span>
+                      </a>
+                    )}
+                    {!telegramUrl && !whatsappBotUrl && !whatsappGroupUrl && (
+                      <span className="rounded-xl border border-green-200 bg-white px-3 py-2 text-[11px] font-semibold text-ink-soft">
+                        Configura <code>VITE_TELEGRAM_BOT_URL</code> o <code>VITE_WHATSAPP_BOT_URL</code> en <code>.env</code>
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
 

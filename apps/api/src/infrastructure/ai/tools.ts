@@ -71,14 +71,10 @@ export interface ResumenPlanZonaItem {
   inmuebles_criticos_mitigados: number;
   personas_total: number;
   personas_critico_antes: number;
-  menores_5_critico_antes: number;
-  menores_5_critico_despues: number;
-  adultos_mayores_critico_antes: number;
-  adultos_mayores_critico_despues: number;
-  discapacidad_critico_antes: number;
-  discapacidad_critico_despues: number;
-  vulnerables_critico_antes: number;
-  vulnerables_critico_despues: number;
+  personas_vulnerables_total: number;
+  personas_vulnerables_critico_antes: number;
+  personas_vulnerables_critico_despues: number;
+  k_anonimato_critico_suprimido: boolean;
   obras_2026_sin_visita: number;
   hogares_total: number;
   hogares_acepta_notificaciones: number;
@@ -111,20 +107,12 @@ export async function resumenPlanZona(
       inmuebles_criticos_mitigados: entry.inmuebles_criticos_mitigados,
       personas_total: entry.personas_total,
       personas_critico_antes: entry.personas_critico_antes,
-      menores_5_critico_antes: entry.menores_5_critico_antes,
-      menores_5_critico_despues: entry.menores_5_critico_despues,
-      adultos_mayores_critico_antes: entry.adultos_mayores_critico_antes,
-      adultos_mayores_critico_despues: entry.adultos_mayores_critico_despues,
-      discapacidad_critico_antes: entry.discapacidad_critico_antes,
-      discapacidad_critico_despues: entry.discapacidad_critico_despues,
-      vulnerables_critico_antes:
-        entry.menores_5_critico_antes +
-        entry.adultos_mayores_critico_antes +
-        entry.discapacidad_critico_antes,
-      vulnerables_critico_despues:
-        entry.menores_5_critico_despues +
-        entry.adultos_mayores_critico_despues +
-        entry.discapacidad_critico_despues,
+      personas_vulnerables_total: entry.personas_vulnerables_total,
+      personas_vulnerables_critico_antes:
+        entry.personas_vulnerables_critico_antes ?? 0,
+      personas_vulnerables_critico_despues:
+        entry.personas_vulnerables_critico_despues ?? 0,
+      k_anonimato_critico_suprimido: entry.k_anonimato_critico_suprimido,
       obras_2026_sin_visita: entry.obras_2026_sin_visita,
       hogares_total: entry.hogares_total,
       hogares_acepta_notificaciones: entry.hogares_acepta_notificaciones,

@@ -73,7 +73,7 @@ export function buildDeterministicTop3Brief(
 
   const lines = [
     `RESUMEN EJECUTIVO (DATOS SINTÉTICOS) — TOP ${top3.length} ZONAS PRIORITARIAS (#1 a #${top3.length} · PulsoBQ)`,
-    `• Impacto concentrado: Atender estas ${top3.length} zonas (${top3.map((z) => z.id_zona).join(", ")}) cubre ${totalCriticosAntes} de los ${totalTerritorioCriticos} inmuebles críticos del territorio (${totalPersonasCrit} personas en crítico: ${totalVulnAntes} menores <5a, ${0} adultos 60+ y ${0} personas con discapacidad).`,
+    `• Impacto concentrado: Atender estas ${top3.length} zonas (${top3.map((z) => z.id_zona).join(", ")}) cubre ${totalCriticosAntes} de los ${totalTerritorioCriticos} inmuebles críticos del territorio (${totalPersonasCrit} personas en crítico y ${totalVulnAntes} personas vulnerables priorizadas).`,
     ...top3.map(
       (z) =>
         `  #${z.orden_intervencion} ${z.id_zona} (${z.nombre_zona} · ${formatThreatLabel(z.tipo_amenaza)}): Medida ${z.medida_principal} — críticos ${z.inmuebles_criticos_antes} -> ${z.inmuebles_criticos_despues} (${z.k_anonimato_critico_suprimido ? "k<3" : `${z.personas_vulnerables_critico_antes ?? 0}->${z.personas_vulnerables_critico_despues ?? 0} vuln.`}) · Plan ${formatCopCurrency(z.costo_plan_recomendado_cop)}.`,

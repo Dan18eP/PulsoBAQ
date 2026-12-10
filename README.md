@@ -79,7 +79,21 @@ npm install --prefix apps/api/src/infrastructure/qvac-local --workspaces=false
 npm start --prefix apps/api/src/infrastructure/qvac-local --workspaces=false
 ```
 
-Luego define `QVAC_LOCAL_ENABLED=true` en `.env` (ver [apps/api/src/infrastructure/qvac-local/README.md](apps/api/src/infrastructure/qvac-local/README.md)). Para mostrar el enlace directo al bot en `/consulta`, configura `VITE_TELEGRAM_BOT_URL=https://t.me/<tu_bot>`.
+Luego define `QVAC_LOCAL_ENABLED=true` en `.env` (ver [apps/api/src/infrastructure/qvac-local/README.md](apps/api/src/infrastructure/qvac-local/README.md)). Para mostrar los accesos directos en `/consulta`, configura `VITE_TELEGRAM_BOT_URL=https://t.me/<tu_bot>`, `VITE_WHATSAPP_BOT_URL=https://wa.me/<numero>` y/o `VITE_WHATSAPP_GROUP_URL=https://chat.whatsapp.com/<codigo>`.
+
+### Topología Híbrida (20 GB RAM / Vega 7 + Visión Borde + WhatsApp FZAP)
+El núcleo web/API en Railway funciona al 100 % con los workers locales apagados. Cuando necesites ejecutar capacidades de borde en el equipo local:
+
+```powershell
+# Perfil ligero (~2.5 GB RAM): qvac-local (:3010) + YOLOv8n vision_worker (:8090) para /campo
+./scripts/start_edge_node.ps1 -Profile light
+
+# Perfil completo (~3.5 GB RAM): añade pasarela WhatsApp FZAP (:8085) vía Docker
+./scripts/start_edge_node.ps1 -Profile full
+```
+
+* **`/campo` Visión + Voz:** `POST /api/campo/vision-analyze` analiza fotos puntuales en RAM (`raw_media_discarded: true`) con `vision_worker.py` y `POST /api/campo/transcribe` transcribe dictado con QVAC Whisper.
+* **WhatsApp FZAP (`POST /api/webhooks/fzap` + canal `WHATSAPP`):** Bot ciudadano 1-a-1 (texto y notas de voz Whisper/TTS) y difusión institucional al grupo comunitario solo-administradores (`FZAP_COMMUNITY_GROUP_JID`), protegido por `acepta_notificaciones = True` (Ley 1581).
 
 ---
 

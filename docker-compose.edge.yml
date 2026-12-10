@@ -1,0 +1,22 @@
+# Stack opcional de nodo perimetral local (WhatsApp FZAP).
+# Nota de hardware (20 GB RAM + AMD Vega 7 iGPU):
+# - qvac-local (@qvac/sdk :3010) y vision_worker (YOLOv8n :8090) se ejecutan
+#   nativamente en el host mediante `scripts/start_edge_node.ps1` para evitar
+#   sobrecarga de RAM en Docker Desktop.
+# - El núcleo web/API en Railway funciona al 100 % si este stack está apagado.
+
+services:
+  fzap:
+    image: ghcr.io/asternic/wuzapi:latest
+    container_name: pulsobq-fzap
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8085:8080"
+    environment:
+      WUZAPI_ADMIN_TOKEN: ${FZAP_API_KEY:-pulsobq-local-fzap-key}
+      TZ: America/Bogota
+    volumes:
+      - fzap_data:/app/dbdata
+
+volumes:
+  fzap_data:

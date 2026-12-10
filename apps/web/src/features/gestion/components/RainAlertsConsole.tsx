@@ -24,7 +24,7 @@ export function RainAlertsConsole({
     alerts[0]?.id_zona ?? "ZI-01",
   );
   const [customMessage, setCustomMessage] = useState<string>("");
-  const [channel, setChannel] = useState<"SMS" | "TELEGRAM">("SMS");
+  const [channel, setChannel] = useState<"SMS" | "TELEGRAM" | "WHATSAPP">("SMS");
   const [dispatching, setDispatching] = useState<boolean>(false);
   const [dispatchError, setDispatchError] = useState(false);
   const [auditLogs, setAuditLogs] = useState<NotificationAuditLogEntry[]>([]);
@@ -179,11 +179,17 @@ export function RainAlertsConsole({
             Canal de prueba (destino configurado en el servidor)
             <select
               value={channel}
-              onChange={(event) => setChannel(event.target.value === "TELEGRAM" ? "TELEGRAM" : "SMS")}
+              onChange={(event) => {
+                const next = event.target.value;
+                setChannel(
+                  next === "TELEGRAM" || next === "WHATSAPP" ? next : "SMS",
+                );
+              }}
               className="mt-1 block min-h-[44px] w-full rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs text-slate-100"
             >
               <option value="SMS">SMS</option>
               <option value="TELEGRAM">Telegram</option>
+              <option value="WHATSAPP">WhatsApp (FZAP)</option>
             </select>
           </label>
         </div>
@@ -222,7 +228,11 @@ export function RainAlertsConsole({
           >
             {dispatching
               ? "Despachando campaña..."
-              : channel === "SMS" ? "Enviar un SMS de prueba" : "Enviar un Telegram de prueba"}
+              : channel === "SMS"
+                ? "Enviar un SMS de prueba"
+                : channel === "WHATSAPP"
+                  ? "Enviar alerta WhatsApp de prueba"
+                  : "Enviar un Telegram de prueba"}
           </button>
         </div>
       </div>

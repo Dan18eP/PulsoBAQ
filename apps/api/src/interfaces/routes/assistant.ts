@@ -1,9 +1,9 @@
-import { readFile } from "node:fs/promises";
 import { Hono } from "hono";
 import {
   createCitizenAssistant,
   type CitizenTopic,
 } from "../../infrastructure/ai/citizenAssistant.js";
+import { lexicalOpenGuidanceFallback } from "../../infrastructure/ai/citizenChatEngine.js";
 import {
   createQvacLocalBridge,
   type QvacLocalBridge,
@@ -25,64 +25,6 @@ import {
 } from "../../infrastructure/ai/qvacClient.js";
 import { requireRole, type AppVariables } from "../../infrastructure/auth/middleware.js";
 import { env } from "../../infrastructure/config/env.js";
-
-const GUIDE_URL = new URL("../../../../../data/clean/guia_ciudadana_amenazas.json", import.meta.url);
-const COMMUNITY_PLANS_URL = new URL("../../../../../data/open_data/planes_comunitarios.json", import.meta.url);
-
-function normalizeForLexical(value: string): string {
-  return value.trim().normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
-}
-
-async function lexicalOpenGuidanceFallback(query: string): Promise<string[]> {
-  const tokens = normalizeForLexical(query)
-    .split(/[^a-z0-9]+/)
-    .filter((token) => token.length >= 3);
-  if (!tokens.length) return [];
-
-  const candidates: Array<{ score: number; line: string }> = [];
-  try {
-    const guideRaw = JSON.parse(await readFile(GUIDE_URL, "utf8")) as {
-      amenazas?: Record<string, Record<string, string[]>>;
-    };
-    for (const [amenaza, phases] of Object.entries(guideRaw.amenazas ?? {})) {
-      for (const [fase, steps] of Object.entries(phases)) {
-        for (const step of steps) {
-          const hay = normalizeForLexical(`${amenaza} ${fase} ${step}`);
-          const score = tokens.reduce((acc, t) => acc + (hay.includes(t) ? 1 : 0), 0);
-          if (score > 0) {
-            candidates.push({ score, line: `[Guía ${amenaza} · ${fase}] ${step}` });
-          }
-        }
-      }
-    }
-  } catch {
-    // Continúa si el archivo no está disponible en un test unitario aislado
-  }
-
-  try {
-    const plans = JSON.parse(await readFile(COMMUNITY_PLANS_URL, "utf8")) as Array<{
-      barrio?: string;
-      localidad?: string;
-      puntos_de_encuentro?: string;
-      rutas_de_evacuaci_n?: string;
-    }>;
-    for (const plan of plans) {
-      const line = `Plan comunitario ${plan.barrio ?? ""} (${plan.localidad ?? ""}): punto de encuentro ${plan.puntos_de_encuentro ?? "por confirmar"}; ruta ${plan.rutas_de_evacuaci_n ?? "por confirmar"}.`;
-      const hay = normalizeForLexical(line);
-      const score = tokens.reduce((acc, t) => acc + (hay.includes(t) ? 1 : 0), 0);
-      if (score > 0) {
-        candidates.push({ score, line });
-      }
-    }
-  } catch {
-    // Continúa sin planes abiertos si faltan en un entorno reducido
-  }
-
-  return candidates
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 3)
-    .map((entry) => entry.line);
-}
 
 const DOMAIN_CONSTANT_TOKENS = new Set([
   "0",
@@ -117,14 +59,9 @@ export function buildAllowedPlanTokens(
     inmuebles_criticos_mitigados: 0,
     personas_total: 0,
     personas_critico_antes: 0,
-    menores_5_critico_antes: 0,
-    menores_5_critico_despues: 0,
-    adultos_mayores_critico_antes: 0,
-    adultos_mayores_critico_despues: 0,
-    discapacidad_critico_antes: 0,
-    discapacidad_critico_despues: 0,
-    vulnerables_critico_antes: 0,
-    vulnerables_critico_despues: 0,
+    personas_vulnerables_total: 0,
+    personas_vulnerables_critico_antes: 0,
+    personas_vulnerables_critico_despues: 0,
     obras_2026_sin_visita: 0,
     hogares_total: 0,
     hogares_acepta_notificaciones: 0,
@@ -181,7 +118,7 @@ export function validateGestionBriefFidelity(
     0,
   );
   const totalVulnDespues = plan.reduce(
-    (acc, z) => acc + z.vulnerables_critico_despues,
+    (acc, z) => acc + z.personas_vulnerables_critico_despues,
     0,
   );
 

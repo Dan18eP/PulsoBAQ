@@ -1,6 +1,14 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { CampoApiError, fetchCampoQueue, saveCampoVisita, visitPayload } = require('../campoApi.ts');
+const {
+  CampoApiError,
+  analyzeFieldPhoto,
+  fetchCampoQueue,
+  formatVisionSummaryForNote,
+  saveCampoVisita,
+  transcribeFieldAudio,
+  visitPayload,
+} = require('../campoApi.ts');
 const { familyGuidance } = require('../familyGuidance.ts');
 
 const item = {
@@ -63,4 +71,40 @@ test('POST persiste por contrato y rechaza confirmación incompleta para evitar 
 test('instrucciones cubren las tres amenazas sin inventar puntos de evacuación', () => {
   for (const type of ['inundacion', 'deslizamiento', 'incendio_forestal']) assert.equal(familyGuidance({ tipo_amenaza: type, nivel_riesgo: 'CRITICO' }).length, 4);
   assert.match(familyGuidance(item)[0], /No cruces/);
+});
+test('analyzeFieldPhoto y transcribeFieldAudio validan contrato y degradan 503 sin bloquear campo', async () => {
+  const original = globalThis.fetch;
+  try {
+    globalThis.fetch = async (url, init) => {
+      if (url === '/api/campo/vision-analyze') {
+        assert.equal(init?.method, 'POST');
+        return Response.json({
+          threat_type: 'inundacion',
+          confidence: 0.88,
+          exposure_count: { pedestrians: 2, vehicles: 1 },
+          sensor_hash: 'sha256:xyz',
+          signals: ['person_exposed'],
+          inference_ms: 82,
+          raw_media_discarded: true,
+          source: 'yolo_edge',
+        });
+      }
+      return Response.json({ text: 'Acceso bloqueado por agua en esquina.', source: 'qvac_whisper' });
+    };
+    const vision = await analyzeFieldPhoto('AAAA', 'ZI-01');
+    assert.equal(vision.exposure_count.pedestrians, 2);
+    assert.equal(vision.raw_media_discarded, true);
+    const summary = formatVisionSummaryForNote(vision);
+    assert.match(summary, /\[Visión Edge\] inundacion \(88%\)/);
+    assert.match(summary, /Peatones: 2/);
+
+    const voice = await transcribeFieldAudio('BBBB', 'audio/webm');
+    assert.equal(voice.text, 'Acceso bloqueado por agua en esquina.');
+
+    globalThis.fetch = async () => Response.json({ error: 'disabled' }, { status: 503 });
+    await assert.rejects(analyzeFieldPhoto('AAAA', 'ZI-01'), /no está activo/i);
+    await assert.rejects(transcribeFieldAudio('BBBB', 'audio/webm'), /no está activo/i);
+  } finally {
+    globalThis.fetch = original;
+  }
 });

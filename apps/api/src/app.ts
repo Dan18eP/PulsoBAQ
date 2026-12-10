@@ -16,6 +16,7 @@ import { createCampoRoutes } from "./interfaces/routes/campo.js";
 import { createGestionInmueblesRoutes } from "./interfaces/routes/gestion-inmuebles.js";
 import { createGestionPlanRoutes } from "./interfaces/routes/gestion-plan.js";
 import { createPublicRoutes } from "./interfaces/routes/public.js";
+import { createFzapWebhookRoutes } from "./interfaces/routes/webhooks-fzap.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -115,6 +116,7 @@ export function createApp(options: CreateAppOptions = {}) {
   app.route("/", createVigiaRoutes());
   app.route("/", createVigiaOperationsRoutes());
   app.route("/", createAssistantRoutes());
+  app.route("/", createFzapWebhookRoutes());
   app.route("/", createPublicRoutes());
 
   app.all("/api/*", (c) => c.json({ error: "Ruta API no encontrada" }, 404));

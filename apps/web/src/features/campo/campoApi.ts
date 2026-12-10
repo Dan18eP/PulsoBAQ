@@ -1,4 +1,12 @@
-import type { CampoInmueble, CampoQueue, EstadoEstructural, VisitaInput, VisitaResult } from './types';
+import type {
+  CampoInmueble,
+  CampoQueue,
+  CampoTranscribeResponse,
+  EstadoEstructural,
+  VisionAnalyzeResponse,
+  VisitaInput,
+  VisitaResult,
+} from './types';
 
 export class CampoApiError extends Error {
   constructor(readonly status: number) {
@@ -49,4 +57,59 @@ export async function saveCampoVisita(input: VisitaInput): Promise<VisitaResult>
   const result = await request('/api/campo/visitas', { method: 'POST', body: JSON.stringify(input) });
   if (!isItem(result.inmueble_actualizado) || result.inmueble_actualizado.id_inmueble !== input.id_inmueble || result.inmueble_actualizado.sin_visita_tecnica || !result.visita || result.visita.id_inmueble !== input.id_inmueble || !Number.isInteger(result.visita.id) || !Number.isFinite(Date.parse(result.visita.created_at)) || !Number.isInteger(result.total_recalculados)) throw Error('No pudimos verificar la confirmación de la visita. Actualiza la cola antes de reenviarla.');
   return result as VisitaResult;
+}
+export async function analyzeFieldPhoto(imageBase64: string, idZona: string): Promise<VisionAnalyzeResponse> {
+  if (!imageBase64.trim()) throw Error('Selecciona una foto válida para analizar.');
+  const response = await fetch('/api/campo/vision-analyze', {
+    method: 'POST',
+    signal: AbortSignal.timeout(15_000),
+    credentials: 'include',
+    cache: 'no-store',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ image_base64: imageBase64, id_zona: idZona }),
+  });
+  if (response.status === 401 || response.status === 403) throw new CampoApiError(response.status);
+  if (response.status === 503) throw Error('El análisis visual YOLO local no está activo en este equipo. Registra la observación manualmente.');
+  if (!response.ok) throw new CampoApiError(response.status);
+  const data = await response.json() as Partial<VisionAnalyzeResponse>;
+  if (!data || typeof data.threat_type !== 'string' || !data.exposure_count) {
+    throw Error('Respuesta inválida del worker de visión local.');
+  }
+  return {
+    threat_type: data.threat_type,
+    confidence: Number(data.confidence ?? 0),
+    exposure_count: {
+      pedestrians: Number(data.exposure_count.pedestrians ?? 0),
+      vehicles: Number(data.exposure_count.vehicles ?? 0),
+    },
+    sensor_hash: typeof data.sensor_hash === 'string' ? data.sensor_hash : '',
+    signals: Array.isArray(data.signals) ? data.signals.filter((s): s is string => typeof s === 'string') : [],
+    inference_ms: Number(data.inference_ms ?? 0),
+    raw_media_discarded: Boolean(data.raw_media_discarded ?? true),
+    source: typeof data.source === 'string' ? data.source : 'yolo_edge',
+  };
+}
+export async function transcribeFieldAudio(audioBase64: string, mimeType = 'audio/webm'): Promise<CampoTranscribeResponse> {
+  if (!audioBase64.trim()) throw Error('No se capturó audio para transcribir.');
+  const response = await fetch('/api/campo/transcribe', {
+    method: 'POST',
+    signal: AbortSignal.timeout(20_000),
+    credentials: 'include',
+    cache: 'no-store',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ audio_base64: audioBase64, mime_type: mimeType }),
+  });
+  if (response.status === 401 || response.status === 403) throw new CampoApiError(response.status);
+  if (response.status === 503) throw Error('El dictado QVAC Whisper local no está activo en este equipo. Escribe la nota manualmente.');
+  if (!response.ok) throw new CampoApiError(response.status);
+  const data = await response.json() as Partial<CampoTranscribeResponse>;
+  if (!data || typeof data.text !== 'string' || !data.text.trim()) {
+    throw Error('No pudimos obtener transcripción clara del audio.');
+  }
+  return { text: data.text.trim(), source: typeof data.source === 'string' ? data.source : 'qvac_whisper' };
+}
+export function formatVisionSummaryForNote(analysis: VisionAnalyzeResponse): string {
+  const confPct = Math.round(Math.max(0, Math.min(1, analysis.confidence)) * 100);
+  const signals = analysis.signals.length > 0 ? ` · Señales: ${analysis.signals.slice(0, 2).join(', ')}` : '';
+  return `[Visión Edge] ${analysis.threat_type} (${confPct}%) · Peatones: ${analysis.exposure_count.pedestrians} · Vehículos: ${analysis.exposure_count.vehicles}${signals}`;
 }

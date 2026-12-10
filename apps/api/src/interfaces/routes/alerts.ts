@@ -16,6 +16,7 @@ import { verifySmsGatewayWebhookSignature } from "../../infrastructure/messaging
 const VALID_CHANNELS = new Set<AlertChannel>([
   "SMS",
   "TELEGRAM",
+  "WHATSAPP",
   "MULTICANAL",
 ]);
 
@@ -75,7 +76,7 @@ export function createAlertsRoutes(
     }
     if (!canal || !VALID_CHANNELS.has(canal)) {
       return c.json(
-        { error: "canal inválido. Usa: SMS, TELEGRAM o MULTICANAL." },
+        { error: "canal inválido. Usa: SMS, TELEGRAM, WHATSAPP o MULTICANAL." },
         400,
       );
     }
