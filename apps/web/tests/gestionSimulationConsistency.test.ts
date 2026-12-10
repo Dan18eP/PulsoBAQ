@@ -29,9 +29,7 @@ function buildMixedZoneFixtures(): InmueblePriorizadoDto[] {
     construccion_nueva_2026: false,
     sin_visita_tecnica: false,
     num_personas: 5,
-    menores_5: 2,
-    adultos_mayores: 1,
-    personas_discapacidad: 0,
+    personas_vulnerables: 3,
   };
   const alt: InmueblePriorizadoDto = {
     ...FALLBACK_INMUEBLES_SAMPLE[2],
@@ -48,9 +46,7 @@ function buildMixedZoneFixtures(): InmueblePriorizadoDto[] {
     construccion_nueva_2026: false,
     sin_visita_tecnica: false,
     num_personas: 4,
-    menores_5: 1,
-    adultos_mayores: 0,
-    personas_discapacidad: 0,
+    personas_vulnerables: 1,
   };
   return [crit, alt];
 }
@@ -112,7 +108,7 @@ test("deriveBaselineKpisFromInmuebles refleja cambios de PostgreSQL tras visita 
   const items = buildMixedZoneFixtures();
   const before = deriveBaselineKpisFromInmuebles(items);
   assert.equal(before.por_nivel.CRITICO.inmuebles, 1);
-  assert.equal(before.por_nivel.CRITICO.menores_5, 2);
+  assert.equal(before.por_nivel.CRITICO.personas_vulnerables, 3);
 
   const afterVisit: InmueblePriorizadoDto[] = [
     { ...items[0], puntaje_riesgo: 55, nivel_riesgo: "MODERADO" },
@@ -120,7 +116,7 @@ test("deriveBaselineKpisFromInmuebles refleja cambios de PostgreSQL tras visita 
   ];
   const after = deriveBaselineKpisFromInmuebles(afterVisit);
   assert.equal(after.por_nivel.CRITICO.inmuebles, 0);
-  assert.equal(after.por_nivel.CRITICO.menores_5, 0);
+  assert.equal(after.por_nivel.CRITICO.personas_vulnerables, 0);
   assert.equal(after.por_nivel.MODERADO.inmuebles, 1);
 });
 

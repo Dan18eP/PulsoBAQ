@@ -17,6 +17,7 @@
     "dist",
     "tests",
     "src/infrastructure/wdk",
-    "src/infrastructure/p2p"
+    "src/infrastructure/p2p",
+    "src/infrastructure/qvac-local"
   ]
 }

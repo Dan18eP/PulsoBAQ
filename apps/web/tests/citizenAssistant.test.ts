@@ -5,6 +5,7 @@ import {
   queryBarrioRisk,
   queryPreventionGuide,
   queryZoneHistoricalAlerts,
+  requestCitizenSpeechAudio,
   sanitizeTelegramBotUrl,
 } from "../src/features/consulta/assistantApi.ts";
 
@@ -92,6 +93,18 @@ test("clientes de POST /api/public/assistant envían payload exacto y manejan er
     globalThis.fetch = async () =>
       Response.json({ error: "Servicio ocupado" }, { status: 503 });
     await assert.rejects(queryBarrioRisk("San Isidro"), /Servicio ocupado/);
+
+    globalThis.fetch = async () =>
+      new Response(new Uint8Array([82, 73, 70, 70]), {
+        status: 200,
+        headers: { "Content-Type": "audio/wav" },
+      });
+    const wav = await requestCitizenSpeechAudio("Evita cruzar arroyos.");
+    assert.ok(wav instanceof Blob);
+    assert.equal(wav.size, 4);
+
+    globalThis.fetch = async () => Response.json({ error: "Off" }, { status: 503 });
+    assert.equal(await requestCitizenSpeechAudio("Evita cruzar arroyos."), null);
   } finally {
     globalThis.fetch = original;
   }

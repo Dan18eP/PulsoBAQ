@@ -6,6 +6,10 @@ import {
   type EstadoEstructural,
 } from "../../application/campo/campo-service.js";
 import {
+  createQvacLocalBridge,
+  type QvacLocalBridge,
+} from "../../infrastructure/ai/qvacLocalBridge.js";
+import {
   requireRole,
   type AppVariables,
 } from "../../infrastructure/auth/middleware.js";
@@ -28,11 +32,33 @@ function parseBool(value: string | undefined): boolean {
 
 export function createCampoRoutes(
   service: CampoVisitasService = campoVisitasService,
+  localBridge: QvacLocalBridge = createQvacLocalBridge(),
 ) {
   const router = new Hono<{ Variables: AppVariables }>();
 
   router.use("/api/campo/visitas", requireRole("funcionario_campo"));
   router.use("/api/campo/visitas/*", requireRole("funcionario_campo"));
+  router.use("/api/campo/transcribe", requireRole("funcionario_campo"));
+
+  router.post("/api/campo/transcribe", async (c) => {
+    const body = await c.req.json().catch(() => null);
+    const audioBase64 =
+      typeof body?.audio_base64 === "string" ? body.audio_base64.trim() : "";
+    const mimeType =
+      typeof body?.mime_type === "string" ? body.mime_type.trim() : "audio/webm";
+    if (!audioBase64 || audioBase64.length > 7_000_000) {
+      return c.json({ error: "Audio inválido o demasiado grande." }, 400);
+    }
+    const bytes = Buffer.from(audioBase64, "base64");
+    const text = await localBridge.transcribeAudio(bytes, mimeType);
+    if (!text) {
+      return c.json(
+        { error: "Transcripción local QVAC Whisper no disponible." },
+        503,
+      );
+    }
+    return c.json({ text, source: "qvac_whisper" });
+  });
 
   router.get("/api/campo/visitas", async (c) => {
     const idZona = c.req.query("id_zona")?.trim() || undefined;

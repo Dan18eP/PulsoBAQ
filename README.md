@@ -71,6 +71,16 @@ Antes de ejecutar `pnpm db:seed-users`, configura `SEED_GESTOR_PASSWORD` y `SEED
 
 El seed no cambia contraseñas de cuentas existentes. Si un entorno se sembró anteriormente con credenciales públicas, rótalas antes de exponerlo.
 
+### Worker Local Opcional `@qvac/sdk` (`qvac-local`, TTS / Whisper / RAG / LLM Offline)
+Para activar voz local en `/consulta`, transcripción de notas de voz en Telegram/`/campo` y búsqueda semántica sobre guías sin usar nubes externas (dimensionado para 20 GB RAM y GPU integrada):
+
+```powershell
+npm install --prefix apps/api/src/infrastructure/qvac-local --workspaces=false
+npm start --prefix apps/api/src/infrastructure/qvac-local --workspaces=false
+```
+
+Luego define `QVAC_LOCAL_ENABLED=true` en `.env` (ver [apps/api/src/infrastructure/qvac-local/README.md](apps/api/src/infrastructure/qvac-local/README.md)). Para mostrar el enlace directo al bot en `/consulta`, configura `VITE_TELEGRAM_BOT_URL=https://t.me/<tu_bot>`.
+
 ---
 
 ## Despliegue en Railway

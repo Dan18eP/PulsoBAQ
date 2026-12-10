@@ -171,3 +171,27 @@ export function queryPreventionGuide(
     signal,
   );
 }
+
+export async function requestCitizenSpeechAudio(
+  text: string,
+  signal?: AbortSignal,
+): Promise<Blob | null> {
+  const clean = text.trim().slice(0, 600);
+  if (!clean) return null;
+  try {
+    const timeout = AbortSignal.timeout(15_000);
+    const res = await fetch("/api/public/assistant/tts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: clean }),
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    });
+    if (!res.ok) return null;
+    const type = res.headers.get("content-type") ?? "";
+    if (!type.toLowerCase().includes("audio/")) return null;
+    const blob = await res.blob();
+    return blob.size > 0 ? blob : null;
+  } catch {
+    return null;
+  }
+}
