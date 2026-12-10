@@ -5,6 +5,7 @@ import { LoginPage } from "./features/auth/LoginPage";
 import { RoleGuard } from "./features/auth/RoleGuard";
 import { extractUserRole, getPostLoginRoute } from "./features/auth/authHelpers";
 import { useSession } from "./lib/auth-client";
+import { HomePage } from "./features/home/HomePage";
 import { ConsultaPage } from "./features/consulta/ConsultaPage";
 import {
   fetchActivePublicAlerts,
@@ -25,6 +26,10 @@ export default function App() {
 
   useEffect(() => {
     if (isSessionPending) return;
+    if (!isAuthenticated && pathname !== "/" && pathname !== "/login") {
+      navigate("/login", { replace: true });
+      return;
+    }
     if (isAuthenticated && pathname === "/login") {
       const role = extractUserRole(sessionData?.user);
       navigate(getPostLoginRoute(role), { replace: true });
@@ -66,6 +71,14 @@ export default function App() {
     el?.scrollIntoView({ behavior: "smooth", block: "center" });
   };
 
+  if (pathname === "/") {
+    return <HomePage onNavigate={navigate} />;
+  }
+
+  if (pathname === "/login" || !isAuthenticated) {
+    return <LoginPage onNavigate={navigate} />;
+  }
+
   return (
     <AppShell
       pathname={pathname}
@@ -84,8 +97,6 @@ export default function App() {
           onNavigate={navigate}
         />
       )}
-
-      {pathname === "/login" && <LoginPage onNavigate={navigate} />}
 
       {pathname === "/gestion" && (
         <RoleGuard
