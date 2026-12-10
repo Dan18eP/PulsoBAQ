@@ -1,6 +1,6 @@
-import { desc, eq } from "drizzle-orm";
+import { createHash } from "node:crypto";
+import { and, desc, eq, ne } from "drizzle-orm";
 import { db } from "../../infrastructure/db/index.js";
-import { createTelegramNotifier, type TelegramNotifier } from "../../infrastructure/messaging/telegramNotify.js";
 import {
   estacionesLluvia,
   hogares,
@@ -11,12 +11,36 @@ import {
 } from "../../infrastructure/db/schema.js";
 import {
   maskPhoneForLog,
+  mapProviderStateToDeliveryLifecycle,
   resolveTestRecipient,
   smsAdapter,
+  type DeliveryLifecycleState,
   type SmsAdapter,
 } from "../../infrastructure/messaging/smsAdapter.js";
+import {
+  createTelegramNotifier,
+  type TelegramNotifier,
+} from "../../infrastructure/messaging/telegramNotify.js";
 
 export type AlertChannel = "SMS" | "TELEGRAM" | "MULTICANAL";
+export type SingleAlertChannel = "SMS" | "TELEGRAM";
+
+const DEDUPE_WINDOW_MS = 15 * 60 * 1000;
+const DEFAULT_VIGENCIA_MINUTOS = 60;
+
+export class CampaignExpiredError extends Error {
+  constructor(message = "Alerta vencida: no se envían notificaciones fuera de vigencia.") {
+    super(message);
+    this.name = "CampaignExpiredError";
+  }
+}
+
+export class InvalidCampaignError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "InvalidCampaignError";
+  }
+}
 
 export interface RainThresholdEvent {
   id_alerta: string;
@@ -37,6 +61,23 @@ export interface DispatchCampaignInput {
   id_zona: string;
   canal: AlertChannel;
   mensaje: string;
+  idempotency_key?: string;
+  expires_at?: string;
+  vigencia_minutos?: number;
+}
+
+export interface ChannelDispatchOutcome {
+  id_registro: number;
+  id_campana: string;
+  canal: SingleAlertChannel;
+  estado: DeliveryLifecycleState;
+  provider: "android_gateway" | "twilio" | "simulated" | "telegram";
+  provider_message_id: string | null;
+  destinatario_prueba: string;
+  simulado: boolean;
+  deduplicado: boolean;
+  expires_at: string | null;
+  error?: string;
 }
 
 export interface DispatchCampaignResult {
@@ -54,10 +95,81 @@ export interface DispatchCampaignResult {
   solo_acepta_notificaciones_true: true;
   destinatario_prueba: string;
   mensaje: string;
-  estado: "ENVIADO_API" | "SIMULADO_AUDITADO" | "ERROR_ENVIO";
-  provider: "android_gateway" | "twilio" | "simulated" | "telegram";
+  estado: DeliveryLifecycleState;
+  provider: "android_gateway" | "twilio" | "simulated" | "telegram" | "multicanal";
   provider_message_id: string;
+  simulado: boolean;
+  deduplicado: boolean;
+  vigencia_hasta: string;
+  resultados_canales: ChannelDispatchOutcome[];
   error?: string;
+}
+
+export interface NotificationLogDto {
+  id: number;
+  id_zona: string;
+  canal: string;
+  destinatario_prueba: string | null;
+  mensaje: string;
+  estado: string;
+  provider: string | null;
+  provider_message_id: string | null;
+  expires_at: string | null;
+  error: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface OutboxRecord {
+  id: number;
+  idZona: string;
+  canal: string;
+  destinatarioPrueba: string | null;
+  mensaje: string;
+  estado: string;
+  provider: string | null;
+  providerMessageId: string | null;
+  idempotencyKey: string | null;
+  errorDetalle: string | null;
+  expiresAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface AlertsRepository {
+  getRainDataset(): Promise<{
+    zonas: Array<{ idZona: string; nombreZona: string; umbralLluviaMmH: number | null }>;
+    estaciones: Array<{ idEstacion: string; nombre: string; zonasCubiertasJson: string[] }>;
+    lecturas: Array<{ id: number; idEstacion: string; fechaHora: string; lluviaMm: number }>;
+    hogares: Array<{ idZona: string; aceptaNotificaciones: boolean }>;
+  }>;
+  getZoneConsentSummary(idZona: string): Promise<{
+    zona: { idZona: string; nombreZona: string } | null;
+    totalHogares: number;
+    elegiblesCount: number;
+  }>;
+  findActiveByIdempotencyKey(key: string): Promise<OutboxRecord | null>;
+  createPendingOutbox(input: {
+    idZona: string;
+    canal: SingleAlertChannel;
+    destinatarioPrueba: string;
+    mensaje: string;
+    idempotencyKey: string;
+    expiresAt: Date;
+  }): Promise<OutboxRecord>;
+  updateOutboxResult(
+    id: number,
+    patch: {
+      estado: DeliveryLifecycleState;
+      provider: string;
+      providerMessageId: string | null;
+      destinatarioPrueba: string;
+      errorDetalle?: string | null;
+    },
+  ): Promise<OutboxRecord | null>;
+  findLogById(id: number): Promise<OutboxRecord | null>;
+  findLogByProviderMessageId(providerMessageId: string): Promise<OutboxRecord | null>;
+  listLogs(limit: number): Promise<OutboxRecord[]>;
 }
 
 export interface ZonaRainMeta {
@@ -141,43 +253,215 @@ export function evaluateRainAlerts(
   return events.slice(0, limit);
 }
 
+const drizzleAlertsRepository: AlertsRepository = {
+  async getRainDataset() {
+    const [zonaRows, estacionRows, lecturaRows, hogarRows] = await Promise.all([
+      db.select().from(zonasAmenaza),
+      db.select().from(estacionesLluvia),
+      db.select().from(lluviaHoraria),
+      db
+        .select({
+          idZona: inmuebles.idZona,
+          aceptaNotificaciones: hogares.aceptaNotificaciones,
+        })
+        .from(hogares)
+        .innerJoin(inmuebles, eq(hogares.idInmueble, inmuebles.idInmueble)),
+    ]);
+
+    return {
+      zonas: zonaRows,
+      estaciones: estacionRows,
+      lecturas: lecturaRows,
+      hogares: hogarRows,
+    };
+  },
+
+  async getZoneConsentSummary(idZona: string) {
+    const [zona] = await db
+      .select({ idZona: zonasAmenaza.idZona, nombreZona: zonasAmenaza.nombreZona })
+      .from(zonasAmenaza)
+      .where(eq(zonasAmenaza.idZona, idZona))
+      .limit(1);
+
+    if (!zona) {
+      return { zona: null, totalHogares: 0, elegiblesCount: 0 };
+    }
+
+    const zoneHogares = await db
+      .select({
+        aceptaNotificaciones: hogares.aceptaNotificaciones,
+      })
+      .from(hogares)
+      .innerJoin(inmuebles, eq(hogares.idInmueble, inmuebles.idInmueble))
+      .where(eq(inmuebles.idZona, idZona));
+
+    return {
+      zona,
+      totalHogares: zoneHogares.length,
+      elegiblesCount: zoneHogares.filter((h) => h.aceptaNotificaciones === true).length,
+    };
+  },
+
+  async findActiveByIdempotencyKey(key: string) {
+    const [row] = await db
+      .select()
+      .from(notificacionesLog)
+      .where(
+        and(
+          eq(notificacionesLog.idempotencyKey, key),
+          ne(notificacionesLog.estado, "FALLIDO"),
+        ),
+      )
+      .orderBy(desc(notificacionesLog.id))
+      .limit(1);
+    return row ?? null;
+  },
+
+  async createPendingOutbox(input) {
+    const [row] = await db
+      .insert(notificacionesLog)
+      .values({
+        idZona: input.idZona,
+        canal: input.canal,
+        destinatarioPrueba: input.destinatarioPrueba,
+        mensaje: input.mensaje,
+        estado: "PENDIENTE",
+        provider: null,
+        providerMessageId: null,
+        idempotencyKey: input.idempotencyKey,
+        expiresAt: input.expiresAt,
+        updatedAt: new Date(),
+      })
+      .returning();
+    return row;
+  },
+
+  async updateOutboxResult(id, patch) {
+    const [row] = await db
+      .update(notificacionesLog)
+      .set({
+        estado: patch.estado,
+        provider: patch.provider,
+        providerMessageId: patch.providerMessageId,
+        destinatarioPrueba: patch.destinatarioPrueba,
+        errorDetalle: patch.errorDetalle ?? null,
+        updatedAt: new Date(),
+      })
+      .where(eq(notificacionesLog.id, id))
+      .returning();
+    return row ?? null;
+  },
+
+  async findLogById(id: number) {
+    const [row] = await db
+      .select()
+      .from(notificacionesLog)
+      .where(eq(notificacionesLog.id, id))
+      .limit(1);
+    return row ?? null;
+  },
+
+  async findLogByProviderMessageId(providerMessageId: string) {
+    const [row] = await db
+      .select()
+      .from(notificacionesLog)
+      .where(eq(notificacionesLog.providerMessageId, providerMessageId))
+      .orderBy(desc(notificacionesLog.id))
+      .limit(1);
+    return row ?? null;
+  },
+
+  async listLogs(limit: number) {
+    return db
+      .select()
+      .from(notificacionesLog)
+      .orderBy(desc(notificacionesLog.id))
+      .limit(Math.min(100, Math.max(1, limit)));
+  },
+};
+
+function computeChannelIdempotencyKey(
+  idZona: string,
+  subChannel: SingleAlertChannel,
+  message: string,
+  explicitKey: string | undefined,
+  nowMs: number,
+): string {
+  if (explicitKey?.trim()) {
+    return `${explicitKey.trim()}:${subChannel}`;
+  }
+  const bucket = Math.floor(nowMs / DEDUPE_WINDOW_MS);
+  const hash = createHash("sha256")
+    .update(`${idZona}|${subChannel}|${message.trim()}`)
+    .digest("hex")
+    .slice(0, 16);
+  return `${idZona}:${subChannel}:${bucket}:${hash}`;
+}
+
+function resolveExpiryDate(
+  input: DispatchCampaignInput,
+  nowMs: number,
+): Date {
+  if (input.expires_at !== undefined) {
+    const parsed = new Date(input.expires_at);
+    if (Number.isNaN(parsed.getTime())) {
+      throw new InvalidCampaignError("expires_at inválido (usa formato ISO-8601).");
+    }
+    if (parsed.getTime() <= nowMs) {
+      throw new CampaignExpiredError();
+    }
+    return parsed;
+  }
+
+  const minutes = input.vigencia_minutos ?? DEFAULT_VIGENCIA_MINUTOS;
+  if (!Number.isFinite(minutes) || minutes <= 0) {
+    throw new CampaignExpiredError();
+  }
+  return new Date(nowMs + minutes * 60_000);
+}
+
+function mapOutboxToLogDto(r: OutboxRecord): NotificationLogDto {
+  return {
+    id: r.id,
+    id_zona: r.idZona,
+    canal: r.canal,
+    destinatario_prueba: r.destinatarioPrueba,
+    mensaje: r.mensaje,
+    estado: r.estado,
+    provider: r.provider,
+    provider_message_id: r.providerMessageId,
+    expires_at: r.expiresAt ? r.expiresAt.toISOString() : null,
+    error: r.errorDetalle,
+    created_at: r.createdAt.toISOString(),
+    updated_at: r.updatedAt.toISOString(),
+  };
+}
+
 export interface AlertsService {
   getRainThresholdAlerts(): Promise<{ alerts: RainThresholdEvent[] }>;
   dispatchZoneAlertCampaign(
     input: DispatchCampaignInput,
   ): Promise<DispatchCampaignResult | null>;
-  listNotificationLogs(limit?: number): Promise<
-    Array<{
-      id: number;
-      id_zona: string;
-      canal: string;
-      destinatario_prueba: string | null;
-      mensaje: string;
-      estado: string;
-      provider_message_id: string | null;
-      created_at: string;
-    }>
-  >;
+  refreshNotificationStatus(id: number): Promise<NotificationLogDto | null>;
+  processSmsGatewayWebhook(payload: {
+    event?: string;
+    payload?: { id?: string; state?: string; error?: string };
+    id?: string;
+    state?: string;
+  }): Promise<NotificationLogDto | null>;
+  listNotificationLogs(limit?: number): Promise<NotificationLogDto[]>;
 }
 
 export function createAlertsService(
   adapter: SmsAdapter = smsAdapter,
   telegram: TelegramNotifier = createTelegramNotifier(),
+  repo: AlertsRepository = drizzleAlertsRepository,
+  clock: () => number = () => Date.now(),
 ): AlertsService {
   return {
     async getRainThresholdAlerts(): Promise<{ alerts: RainThresholdEvent[] }> {
-      const [zonaRows, estacionRows, lecturaRows, hogarRows] = await Promise.all([
-        db.select().from(zonasAmenaza),
-        db.select().from(estacionesLluvia),
-        db.select().from(lluviaHoraria),
-        db
-          .select({
-            idZona: inmuebles.idZona,
-            aceptaNotificaciones: hogares.aceptaNotificaciones,
-          })
-          .from(hogares)
-          .innerJoin(inmuebles, eq(hogares.idInmueble, inmuebles.idInmueble)),
-      ]);
+      const { zonas, estaciones, lecturas, hogares: hogarRows } =
+        await repo.getRainDataset();
 
       const statsByZona = new Map<string, ZoneHogaresConsentStats>();
       for (const h of hogarRows) {
@@ -188,17 +472,17 @@ export function createAlertsService(
       }
 
       const alerts = evaluateRainAlerts(
-        zonaRows.map((z) => ({
+        zonas.map((z) => ({
           idZona: z.idZona,
           nombreZona: z.nombreZona,
           umbralLluviaMmH: z.umbralLluviaMmH,
         })),
-        estacionRows.map((e) => ({
+        estaciones.map((e) => ({
           idEstacion: e.idEstacion,
           nombre: e.nombre,
           zonasCubiertas: e.zonasCubiertasJson,
         })),
-        lecturaRows.map((l) => ({
+        lecturas.map((l) => ({
           id: l.id,
           idEstacion: l.idEstacion,
           fechaHora: l.fechaHora,
@@ -213,129 +497,274 @@ export function createAlertsService(
     async dispatchZoneAlertCampaign(
       input: DispatchCampaignInput,
     ): Promise<DispatchCampaignResult | null> {
-      const [zona] = await db
-        .select()
-        .from(zonasAmenaza)
-        .where(eq(zonasAmenaza.idZona, input.id_zona))
-        .limit(1);
-
-      if (!zona) return null;
-
-      // Filtro estricto Ley 1581: solo hogares con acepta_notificaciones = true
-      const zoneHogares = await db
-        .select({
-          idHogar: hogares.idHogar,
-          aceptaNotificaciones: hogares.aceptaNotificaciones,
-        })
-        .from(hogares)
-        .innerJoin(inmuebles, eq(hogares.idInmueble, inmuebles.idInmueble))
-        .where(eq(inmuebles.idZona, input.id_zona));
-
-      const totalHogares = zoneHogares.length;
-      const hogaresNotificables = zoneHogares.filter(
-        (h) => h.aceptaNotificaciones === true,
-      );
-      const elegiblesCount = hogaresNotificables.length;
-      const excluidosCount = totalHogares - elegiblesCount;
-
-      const resolvedRecipient = resolveTestRecipient();
-      const shouldSendSms =
-        elegiblesCount > 0 &&
-        (input.canal === "SMS" || input.canal === "MULTICANAL");
-
-      let estado: DispatchCampaignResult["estado"] = "SIMULADO_AUDITADO";
-      let provider: DispatchCampaignResult["provider"] = "simulated";
-      let providerMessageId = `CMP-${Date.now().toString(36).toUpperCase()}`;
-      let destinatarioLog = resolvedRecipient
-        ? maskPhoneForLog(resolvedRecipient)
-        : "No configurado";
-      let errorMsg: string | undefined;
-
-      if (shouldSendSms) {
-        const smsRes = await adapter.sendTestSms({
-          body: `[PulsoBQ · ${zona.idZona} ${zona.nombreZona}] ${input.mensaje.trim()} (${elegiblesCount} hogares habilitados Ley 1581)`,
-        });
-        provider = smsRes.provider;
-        providerMessageId = smsRes.messageId;
-        destinatarioLog = smsRes.to;
-        if (!smsRes.ok) {
-          estado = "ERROR_ENVIO";
-          errorMsg = smsRes.error;
-        } else if (smsRes.provider !== "simulated") {
-          estado = "ENVIADO_API";
-        } else {
-          estado = "SIMULADO_AUDITADO";
-        }
-      } else if (input.canal === "TELEGRAM") {
-        destinatarioLog = "Chat Telegram de prueba";
-        if (elegiblesCount > 0) {
-          provider = "telegram";
-          const telegramResult = await telegram.sendTestAlert(
-            `[PulsoBQ · Prueba · ${zona.idZona}] ${input.mensaje.trim()}`,
-          );
-          if (telegramResult.status === "accepted") {
-            estado = "ENVIADO_API";
-            providerMessageId = telegramResult.messageId;
-          } else {
-            estado = "ERROR_ENVIO";
-            errorMsg = telegramResult.status === "not_configured"
-              ? "No hay un chat de prueba autorizado configurado en el servidor."
-              : "No se pudo confirmar el envío por Telegram; consulta la bitácora antes de reintentar.";
-          }
-        }
+      const nowMs = clock();
+      const expiresAt = resolveExpiryDate(input, nowMs);
+      const trimmedMessage = input.mensaje.trim();
+      if (!trimmedMessage) {
+        throw new InvalidCampaignError("mensaje es obligatorio");
       }
 
-      const [logRow] = await db
-        .insert(notificacionesLog)
-        .values({
+      const { zona, totalHogares, elegiblesCount } =
+        await repo.getZoneConsentSummary(input.id_zona);
+      if (!zona) return null;
+
+      const excluidosCount = totalHogares - elegiblesCount;
+      const targetChannels: SingleAlertChannel[] =
+        input.canal === "MULTICANAL" ? ["SMS", "TELEGRAM"] : [input.canal];
+
+      const resolvedRecipient = resolveTestRecipient();
+      const defaultSmsDest = resolvedRecipient
+        ? maskPhoneForLog(resolvedRecipient)
+        : "No configurado";
+
+      const channelOutcomes: ChannelDispatchOutcome[] = [];
+
+      for (const subChannel of targetChannels) {
+        const key = computeChannelIdempotencyKey(
+          zona.idZona,
+          subChannel,
+          trimmedMessage,
+          input.idempotency_key,
+          nowMs,
+        );
+
+        const existing = await repo.findActiveByIdempotencyKey(key);
+        if (existing) {
+          const existingProvider = (existing.provider ??
+            "simulated") as ChannelDispatchOutcome["provider"];
+          channelOutcomes.push({
+            id_registro: existing.id,
+            id_campana: `CMP-${existing.id}`,
+            canal: subChannel,
+            estado: existing.estado as DeliveryLifecycleState,
+            provider: existingProvider,
+            provider_message_id: existing.providerMessageId,
+            destinatario_prueba:
+              existing.destinatarioPrueba ??
+              (subChannel === "SMS" ? defaultSmsDest : "Chat Telegram de prueba"),
+            simulado: existing.estado === "SIMULADO_AUDITADO",
+            deduplicado: true,
+            expires_at: existing.expiresAt ? existing.expiresAt.toISOString() : null,
+            ...(existing.errorDetalle ? { error: existing.errorDetalle } : {}),
+          });
+          continue;
+        }
+
+        // Registrar intención durable PENDIENTE antes de invocar al proveedor
+        const pendingRow = await repo.createPendingOutbox({
           idZona: zona.idZona,
-          canal: input.canal,
-          destinatarioPrueba: destinatarioLog,
-          mensaje: input.mensaje.trim(),
+          canal: subChannel,
+          destinatarioPrueba:
+            subChannel === "SMS" ? defaultSmsDest : "Chat Telegram de prueba",
+          mensaje: trimmedMessage,
+          idempotencyKey: key,
+          expiresAt,
+        });
+
+        let estado: DeliveryLifecycleState = "SIMULADO_AUDITADO";
+        let provider: ChannelDispatchOutcome["provider"] = "simulated";
+        let providerMessageId: string | null = `CMP-${pendingRow.id}`;
+        let destinatarioLog = pendingRow.destinatarioPrueba ?? defaultSmsDest;
+        let errorMsg: string | undefined;
+
+        if (elegiblesCount <= 0) {
+          estado = "FALLIDO";
+          errorMsg =
+            "0 hogares con acepta_notificaciones = True en la zona (Ley 1581).";
+        } else if (subChannel === "SMS") {
+          const smsRes = await adapter.sendTestSms({
+            body: `[PulsoBQ · ${zona.idZona} ${zona.nombreZona}] ${trimmedMessage} (${elegiblesCount} hogares habilitados Ley 1581)`,
+          });
+          provider = smsRes.provider;
+          providerMessageId = smsRes.messageId;
+          destinatarioLog = smsRes.to;
+          if (!smsRes.ok) {
+            estado = "FALLIDO";
+            errorMsg = smsRes.error ?? "Error al enviar SMS";
+          } else if (smsRes.provider === "simulated") {
+            estado = "SIMULADO_AUDITADO";
+          } else {
+            estado = smsRes.deliveryState;
+          }
+        } else {
+          const telegramResult = await telegram.sendTestAlert(
+            `[PulsoBQ · Prueba · ${zona.idZona}] ${trimmedMessage}`,
+          );
+          if (telegramResult.status === "accepted") {
+            provider = "telegram";
+            estado = "ACEPTADO";
+            providerMessageId = telegramResult.messageId;
+          } else if (telegramResult.status === "not_configured") {
+            provider = "simulated";
+            estado = "SIMULADO_AUDITADO";
+            destinatarioLog = "Chat Telegram de prueba (simulado)";
+          } else {
+            provider = "telegram";
+            estado = "FALLIDO";
+            errorMsg =
+              "No se pudo confirmar la aceptación por Telegram; consulta la bitácora.";
+          }
+        }
+
+        await repo
+          .updateOutboxResult(pendingRow.id, {
+            estado,
+            provider,
+            providerMessageId,
+            destinatarioPrueba: destinatarioLog,
+            errorDetalle: errorMsg ?? null,
+          })
+          .catch(() => null);
+
+        channelOutcomes.push({
+          id_registro: pendingRow.id,
+          id_campana: `CMP-${pendingRow.id}`,
+          canal: subChannel,
           estado,
-          providerMessageId,
-        })
-        .returning();
+          provider,
+          provider_message_id: providerMessageId,
+          destinatario_prueba: destinatarioLog,
+          simulado: estado === "SIMULADO_AUDITADO",
+          deduplicado: false,
+          expires_at: expiresAt.toISOString(),
+          ...(errorMsg ? { error: errorMsg } : {}),
+        });
+      }
+
+      const primary = channelOutcomes[0];
+      const smsOutcome = channelOutcomes.find((o) => o.canal === "SMS");
+      const tgOutcome = channelOutcomes.find((o) => o.canal === "TELEGRAM");
+
+      const smsAccepted =
+        smsOutcome &&
+        (smsOutcome.estado === "ACEPTADO" ||
+          smsOutcome.estado === "ENVIADO" ||
+          smsOutcome.estado === "ENTREGADO")
+          ? 1
+          : 0;
+      const tgAccepted =
+        tgOutcome &&
+        (tgOutcome.estado === "ACEPTADO" ||
+          tgOutcome.estado === "ENVIADO" ||
+          tgOutcome.estado === "ENTREGADO")
+          ? 1
+          : 0;
+
+      const anyFailed = channelOutcomes.some((o) => o.estado === "FALLIDO");
+      const anyAccepted = channelOutcomes.some(
+        (o) =>
+          o.estado === "ACEPTADO" ||
+          o.estado === "ENVIADO" ||
+          o.estado === "ENTREGADO",
+      );
+      const allDelivered = channelOutcomes.every((o) => o.estado === "ENTREGADO");
+      const allSimulated = channelOutcomes.every(
+        (o) => o.estado === "SIMULADO_AUDITADO",
+      );
+
+      let aggregateState: DeliveryLifecycleState = "ACEPTADO";
+      if (allDelivered) aggregateState = "ENTREGADO";
+      else if (allSimulated) aggregateState = "SIMULADO_AUDITADO";
+      else if (anyFailed && !anyAccepted) aggregateState = "FALLIDO";
+      else if (primary) aggregateState = primary.estado;
+
+      const errors = channelOutcomes
+        .map((o) => o.error)
+        .filter((e): e is string => Boolean(e));
 
       return {
-        id_campana: `CMP-${logRow.id}`,
-        timestamp: logRow.createdAt.toISOString(),
+        id_campana: primary.id_campana,
+        timestamp: new Date(nowMs).toISOString(),
         id_zona: zona.idZona,
         nombre_zona: zona.nombreZona,
         canal: input.canal,
         hogares_zona_total: totalHogares,
         hogares_notificados: 0,
         hogares_elegibles: elegiblesCount,
-        sms_prueba_aceptados: estado === "ENVIADO_API" && provider !== "telegram" ? 1 : 0,
-        telegram_prueba_aceptados: estado === "ENVIADO_API" && provider === "telegram" ? 1 : 0,
+        sms_prueba_aceptados: smsAccepted,
+        telegram_prueba_aceptados: tgAccepted,
         hogares_excluidos: excluidosCount,
         solo_acepta_notificaciones_true: true,
-        destinatario_prueba: destinatarioLog,
-        mensaje: input.mensaje.trim(),
-        estado,
-        provider,
-        provider_message_id: providerMessageId,
-        ...(errorMsg ? { error: errorMsg } : {}),
+        destinatario_prueba: channelOutcomes
+          .map((o) => `${o.canal}: ${o.destinatario_prueba}`)
+          .join(" | "),
+        mensaje: trimmedMessage,
+        estado: aggregateState,
+        provider:
+          input.canal === "MULTICANAL" ? "multicanal" : primary.provider,
+        provider_message_id: primary.provider_message_id ?? primary.id_campana,
+        simulado: allSimulated,
+        deduplicado: channelOutcomes.every((o) => o.deduplicado),
+        vigencia_hasta: expiresAt.toISOString(),
+        resultados_canales: channelOutcomes,
+        ...(errors.length > 0 ? { error: errors.join(" | ") } : {}),
       };
     },
 
-    async listNotificationLogs(limit = 30) {
-      const rows = await db
-        .select()
-        .from(notificacionesLog)
-        .orderBy(desc(notificacionesLog.id))
-        .limit(Math.min(100, Math.max(1, limit)));
+    async refreshNotificationStatus(id: number) {
+      const row = await repo.findLogById(id);
+      if (!row) return null;
+      if (
+        row.canal !== "SMS" ||
+        row.provider !== "android_gateway" ||
+        !row.providerMessageId ||
+        !adapter.getSmsStatus
+      ) {
+        return mapOutboxToLogDto(row);
+      }
 
-      return rows.map((r) => ({
-        id: r.id,
-        id_zona: r.idZona,
-        canal: r.canal,
-        destinatario_prueba: r.destinatarioPrueba,
-        mensaje: r.mensaje,
-        estado: r.estado,
-        provider_message_id: r.providerMessageId,
-        created_at: r.createdAt.toISOString(),
-      }));
+      const statusRes = await adapter.getSmsStatus(row.providerMessageId);
+      if (!statusRes.ok) {
+        return mapOutboxToLogDto(row);
+      }
+
+      const updated = await repo.updateOutboxResult(row.id, {
+        estado: statusRes.deliveryState,
+        provider: row.provider,
+        providerMessageId: row.providerMessageId,
+        destinatarioPrueba: row.destinatarioPrueba ?? "No configurado",
+        errorDetalle: statusRes.error ?? null,
+      });
+
+      return mapOutboxToLogDto(updated ?? row);
+    },
+
+    async processSmsGatewayWebhook(payload) {
+      const messageId = (payload.payload?.id ?? payload.id ?? "").trim();
+      if (!messageId) return null;
+
+      const row = await repo.findLogByProviderMessageId(messageId);
+      if (!row) return null;
+
+      const eventName = (payload.event ?? "").trim().toLowerCase();
+      const rawState =
+        payload.payload?.state ??
+        payload.state ??
+        (eventName === "sms:delivered"
+          ? "Delivered"
+          : eventName === "sms:sent"
+            ? "Sent"
+            : eventName === "sms:failed"
+              ? "Failed"
+              : undefined);
+
+      if (!rawState) return mapOutboxToLogDto(row);
+
+      const nextState = mapProviderStateToDeliveryLifecycle(rawState);
+      const updated = await repo.updateOutboxResult(row.id, {
+        estado: nextState,
+        provider: row.provider ?? "android_gateway",
+        providerMessageId: row.providerMessageId,
+        destinatarioPrueba: row.destinatarioPrueba ?? "No configurado",
+        errorDetalle: payload.payload?.error ?? null,
+      });
+
+      return mapOutboxToLogDto(updated ?? row);
+    },
+
+    async listNotificationLogs(limit = 30) {
+      const rows = await repo.listLogs(limit);
+      return rows.map(mapOutboxToLogDto);
     },
   };
 }
