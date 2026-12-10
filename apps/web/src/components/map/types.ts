@@ -122,6 +122,13 @@ export interface InmuebleSimulationOverride {
 
 export type InmuebleSimulationMap = Record<string, InmuebleSimulationOverride>;
 
+export interface MapContextLayer {
+  id: string;
+  url: string;
+  type: "line" | "circle";
+  color: string;
+}
+
 export interface Map25DProps {
   /** Rol operativo del mapa. En 'consulta' nunca se montan predios individuales (Ley 1581). */
   mode: Map25DMode;
@@ -133,6 +140,7 @@ export interface Map25DProps {
   filters?: Map25DFilters;
   /** Sobrescritura en vivo vía feature-state para simulación Antes vs. Después. */
   simulationState?: InmuebleSimulationMap;
+  contextLayers?: readonly MapContextLayer[];
   /** ID de inmueble seleccionado (`id_inmueble` o feature id) para resaltado. */
   selectedInmuebleId?: string | null;
   /** ID de zona seleccionada para resaltado o foco. */

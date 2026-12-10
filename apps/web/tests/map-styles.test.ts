@@ -9,10 +9,7 @@ import {
   RISK_COLORS,
 } from "../src/components/map/styles.ts";
 import { BARRANQUILLA_VEGETATION_GEOJSON } from "../src/components/map/vegetationGeoJson.ts";
-import {
-  BARRANQUILLA_CITY_DETAILS_GEOJSON,
-  filterFeaturesInBounds,
-} from "../src/components/map/cityDetailsGeoJson.ts";
+import { filterFeaturesInBounds } from "../src/components/map/geoFilter.ts";
 
 describe("Map25D styles, filters & 2.5D vegetation", () => {
   it("clasifica correctamente los rangos oficiales 0-100", () => {
@@ -66,46 +63,51 @@ describe("Map25D styles, filters & 2.5D vegetation", () => {
     assert.equal(darkStyle.layers.length, 2);
   });
 
-  it("incluye cobertura vegetal 2.5D válida para evitar zonas blancas planas", () => {
+  it("incluye arbolado 2.5D únicamente en parques reales de Barranquilla", () => {
     assert.equal(BARRANQUILLA_VEGETATION_GEOJSON.type, "FeatureCollection");
     assert.ok(BARRANQUILLA_VEGETATION_GEOJSON.features.length >= 10);
+    const layers = new Set(
+      BARRANQUILLA_VEGETATION_GEOJSON.features.map((f) => f.properties.capa),
+    );
+    assert.ok(layers.has("parque_base"));
+    assert.ok(layers.has("tronco"));
+    assert.ok(layers.has("copa_baja"));
+    assert.ok(layers.has("copa_media"));
+    assert.ok(layers.has("copa_alta"));
     for (const feat of BARRANQUILLA_VEGETATION_GEOJSON.features) {
       assert.equal(feat.geometry.type, "Polygon");
-      assert.ok(feat.properties.altura_m > 0);
+      assert.ok(feat.geometry.coordinates[0].length >= 4);
+      const [lon, lat] = feat.geometry.coordinates[0][0];
+      // Barranquilla continental: nunca fuera del casco urbano.
+      assert.ok(lon > -74.9 && lon < -74.7);
+      assert.ok(lat > 10.9 && lat < 11.07);
     }
+    assert.ok(
+      BARRANQUILLA_VEGETATION_GEOJSON.features.some((f) =>
+        f.properties.nombre.includes("Parque Surí Salcedo"),
+      ),
+    );
   });
 
-  it("incluye ríos, piscinas, estructuras públicas y postes y ejecuta viewport culling estricto", () => {
-    const kinds = new Set(
-      BARRANQUILLA_CITY_DETAILS_GEOJSON.features.map((f) => f.properties.tipo),
-    );
-    assert.ok(kinds.has("rio"));
-    assert.ok(kinds.has("piscina_agua") && kinds.has("piscina_borde"));
-    assert.ok(kinds.has("clinica") && kinds.has("cerca_linea") && kinds.has("banca_asiento"));
-    assert.ok(kinds.has("estructura_publica"));
-    assert.ok(kinds.has("poste"));
-
-    // Viewport pequeño centrado en Paseo Bolívar (solo debe devolver lo visible ahí)
+  it("ejecuta viewport culling estricto sobre el arbolado", () => {
     const tightBounds = {
-      west: -74.782,
-      south: 10.978,
-      east: -74.777,
-      north: 10.982,
+      west: -74.806,
+      south: 10.992,
+      east: -74.802,
+      north: 10.996,
     };
     const visible = filterFeaturesInBounds(
-      BARRANQUILLA_CITY_DETAILS_GEOJSON,
+      BARRANQUILLA_VEGETATION_GEOJSON,
       tightBounds,
     );
     assert.ok(visible.features.length > 0);
     assert.ok(
-      visible.features.length < BARRANQUILLA_CITY_DETAILS_GEOJSON.features.length,
+      visible.features.length < BARRANQUILLA_VEGETATION_GEOJSON.features.length,
     );
     assert.ok(
-      visible.features.some((f) => f.properties.id === "pub-alcaldia-paseo-bolivar"),
-    );
-    assert.equal(
-      visible.features.some((f) => f.properties.id === "pub-estadio-metropolitano"),
-      false,
+      visible.features.some((f) =>
+        f.properties.nombre.includes("Parque Surí Salcedo"),
+      ),
     );
   });
 });

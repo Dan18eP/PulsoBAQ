@@ -18,6 +18,13 @@ import {
   type OpenDataLayerOption,
 } from "../types";
 import rawZonasClean from "../zonasAmenazaClean.json";
+import arroyosUrl from "../../../../../../data/open_data/arroyos.geojson?url";
+import bomberosUrl from "../../../../../../data/open_data/bomberos.geojson?url";
+
+const OPEN_MAP_LAYERS = [
+  { id: "arroyos_miciudad", url: arroyosUrl, type: "line", color: "#22d3ee" },
+  { id: "bomberos_miciudad", url: bomberosUrl, type: "circle", color: "#f472b6" },
+] as const;
 
 export interface GestionMap25DProps {
   /** Todos los inmuebles cargados desde PostgreSQL (`GET /api/gestion/inmuebles`) en estado basal */
@@ -226,7 +233,16 @@ export function Map25D({
     [simulatedItems],
   );
 
-  const activeOpenLayers = openDataLayers.filter((l) => l.enabled);
+  const activeOpenLayers = useMemo(
+    () => openDataEnabled ? openDataLayers.filter((layer) => layer.enabled) : [],
+    [openDataEnabled, openDataLayers],
+  );
+  const mapContextLayers = useMemo(
+    () => OPEN_MAP_LAYERS.filter((layer) =>
+      activeOpenLayers.some((active) => active.id === layer.id),
+    ),
+    [activeOpenLayers],
+  );
 
   const handleMapSelectInmueble = (props: Inmueble25DProperties) => {
     const found = byIdMap.get(props.id_inmueble);
@@ -285,6 +301,7 @@ export function Map25D({
         inmueblesGeoJson={inmueblesGeoJson}
         filters={mapFilters}
         simulationState={simulationState}
+        contextLayers={mapContextLayers}
         selectedInmuebleId={selectedId}
         selectedZonaId={selectedZonaId}
         height="460px"

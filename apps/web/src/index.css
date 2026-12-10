@@ -256,6 +256,64 @@
   color: #142334 !important;
 }
 
+/* Popups de capas oficiales (arroyos y estaciones de bomberos) */
+.pulsobq-popup .maplibregl-popup-content {
+  padding: 0;
+  border-radius: 14px;
+  border: 1px solid #d3dae4;
+  box-shadow: 0 12px 32px rgba(20, 35, 52, 0.18);
+  overflow: hidden;
+}
+
+.pulsobq-popup .maplibregl-popup-tip {
+  border-top-color: #ffffff;
+  border-bottom-color: #ffffff;
+}
+
+.pulsobq-popup-card {
+  min-width: 220px;
+  max-width: 300px;
+  padding: 12px 14px;
+  background: #ffffff;
+  color: #142334;
+  font-family: inherit;
+}
+
+.pulsobq-popup-kicker {
+  margin: 0 0 2px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #0e7490;
+}
+
+.pulsobq-popup-title {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.pulsobq-popup-grid {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 10px;
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.pulsobq-popup-grid dt {
+  color: #64748b;
+  font-weight: 600;
+}
+
+.pulsobq-popup-grid dd {
+  margin: 0;
+  color: #334155;
+}
+
 @media print {
   body {
     background: #ffffff !important;

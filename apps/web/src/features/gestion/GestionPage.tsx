@@ -75,7 +75,7 @@ const DEFAULT_OPEN_DATA_LAYERS: OpenDataLayerOption[] = [
     id: "arroyos_miciudad",
     label: "Arroyos Oficiales",
     source: "MiCiudad MapServer/3",
-    recordsHint: "417 cauces",
+    recordsHint: "414 de 417 cauces",
     enabled: true,
   },
   {
