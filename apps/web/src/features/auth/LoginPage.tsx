@@ -252,6 +252,17 @@ export function LoginPage({ onNavigate }: LoginPageProps) {
               </button>
             </form>
 
+            <p className="mt-4 text-center text-xs text-ink-soft">
+              ¿Eres una familia con código de ficha y PIN?{" "}
+              <button
+                type="button"
+                onClick={() => onNavigate("/familia")}
+                className="font-semibold text-navy-600 underline underline-offset-4 hover:text-green-700"
+              >
+                Ingresar a Cuenta Familia
+              </button>
+            </p>
+
             {/* Co-branding Alcaldía de Barranquilla (estilo Login.js del ZIP) */}
             <div className="mt-6 border-t border-navy-100 pt-5">
               <p className="text-center text-[10px] font-semibold uppercase tracking-wider text-ink-muted">

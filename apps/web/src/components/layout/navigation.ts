@@ -6,6 +6,7 @@ export type AppRoutePath =
   | "/zonas"
   | "/guia"
   | "/ficha"
+  | "/familia"
   | "/prediccion"
   | "/login"
   | "/gestion"
@@ -23,6 +24,7 @@ export function normalizePathname(rawPath: string): AppRoutePath {
   if (clean === "/zonas") return "/zonas";
   if (clean === "/guia") return "/guia";
   if (clean === "/ficha") return "/ficha";
+  if (clean === "/familia") return "/familia";
   if (clean === "/prediccion") return "/prediccion";
   if (clean === "/login") return "/login";
   if (clean === "/gestion") return "/gestion";

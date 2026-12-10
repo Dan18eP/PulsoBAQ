@@ -14,14 +14,18 @@ export function BottomNav({ pathname, userRole, onNavigate }: BottomNavProps) {
       ? "/gestion"
       : userRole === "funcionario_campo"
         ? "/campo"
-        : userRole === "colaborador_vigia" ? "/vigia" : "/login";
+        : userRole === "familia"
+          ? "/familia"
+          : userRole === "colaborador_vigia" ? "/vigia" : "/login";
 
   const roleLabel =
     userRole === "gestor_riesgo"
       ? "Gestión"
       : userRole === "funcionario_campo"
         ? "Campo"
-        : userRole === "colaborador_vigia" ? "Vigía" : "Acceso";
+        : userRole === "familia"
+          ? "Familia"
+          : userRole === "colaborador_vigia" ? "Vigía" : "Acceso";
 
   const items: Array<{
     to: string;
@@ -34,7 +38,7 @@ export function BottomNav({ pathname, userRole, onNavigate }: BottomNavProps) {
     { to: "/zonas", label: "Zonas", icon: "grid", active: pathname === "/zonas" },
     { to: "/prediccion", label: "Proyección", icon: "activity", active: pathname === "/prediccion" },
     { to: "/guia", label: "Guía", icon: "shield", active: pathname === "/guia" },
-    { to: "/ficha", label: "Familia", icon: "idCard", active: pathname === "/ficha" },
+    { to: "/familia", label: "Familia", icon: "idCard", active: pathname === "/familia" },
     {
       to: roleTarget,
       label: roleLabel,

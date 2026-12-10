@@ -18,7 +18,6 @@ import { FichaControladaCard } from "./components/FichaControladaCard";
 import { PreventionGuidePanel } from "./components/PreventionGuidePanel";
 import { ZoneAggregateCards } from "./components/ZoneAggregateCards";
 import { ZoneExplainabilityPanel } from "./components/ZoneExplainabilityPanel";
-import { FamiliaPortalPanel } from "../familia/FamiliaPortalPanel";
 import { PublicPanicBar } from "../familia/PublicPanicBar";
 import {
   fetchActivePublicAlerts,
@@ -499,10 +498,9 @@ export function ConsultaPage({
         </div>
       )}
 
-      {/* Vista 4: Cuenta Familia (Ficha + PIN) + Consulta Controlada */}
+      {/* Vista 4: Consulta Controlada de Ficha Familiar (Ley 1581) */}
       {view === "ficha" && (
-        <div className="no-print space-y-5">
-          <FamiliaPortalPanel zones={summary.zonas} initialCodigo={initialFichaCode} />
+        <div className="no-print">
           <FichaControladaCard initialCodigo={initialFichaCode} />
         </div>
       )}

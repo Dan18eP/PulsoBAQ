@@ -56,9 +56,9 @@ const PUBLIC_NAV_ITEMS: Array<{
     icon: "activity",
   },
   {
-    path: "/ficha",
-    match: ["/ficha"],
-    label: "Mi Ficha",
+    path: "/familia",
+    match: ["/familia"],
+    label: "Familia",
     icon: "idCard",
   },
 ];

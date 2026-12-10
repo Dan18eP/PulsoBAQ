@@ -13,6 +13,8 @@ import {
   updateFamiliaMe,
 } from "../src/features/familia/familiaApi.ts";
 import { fetchCompromisedZones } from "../src/features/prediccion/prediccionApi.ts";
+import { normalizePathname } from "../src/components/layout/navigation.ts";
+import { getPostLoginRoute } from "../src/features/auth/authHelpers.ts";
 import { ApiError } from "../src/lib/api.ts";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -21,6 +23,7 @@ const WEB_ROOT = path.resolve(__dirname, "..");
 
 const CREATED_UI_API_FILES = [
   "src/features/familia/familiaApi.ts",
+  "src/features/familia/FamiliaPage.tsx",
   "src/features/familia/FamiliaPortalPanel.tsx",
   "src/features/familia/PublicPanicBar.tsx",
   "src/features/prediccion/prediccionApi.ts",
@@ -445,7 +448,13 @@ describe("Stage 1 Familia PIN, Panic & Prediccion API + MIV Zero-Emoji Guard", (
     }
   });
 
-  it("garantiza cero emojis Unicode en los 6 archivos nuevos de UI y API", () => {
+  it("separa /familia y /ficha en navegación y redirige rol familia a /familia", () => {
+    assert.equal(normalizePathname("/familia"), "/familia");
+    assert.equal(normalizePathname("/ficha"), "/ficha");
+    assert.equal(getPostLoginRoute("familia"), "/familia");
+  });
+
+  it("garantiza cero emojis Unicode en los archivos nuevos de UI y API", () => {
     const emojiPattern = /\p{Extended_Pictographic}|[\u2600-\u27BF\uFE0F]/u;
 
     for (const relPath of CREATED_UI_API_FILES) {
