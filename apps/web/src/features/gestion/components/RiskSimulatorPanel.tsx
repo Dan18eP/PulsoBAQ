@@ -181,9 +181,8 @@ export function RiskSimulatorPanel({
               </span>
             </p>
             <p className="text-xs text-slate-300">
-              <strong>{result.menores_5_protegidos}</strong> menores &lt;5a ·{" "}
-              <strong>{result.adultos_mayores_protegidos}</strong> adultos 60+ ·{" "}
-              <strong>{result.discapacidad_protegidos}</strong> con discapacidad
+              <strong>{result.personas_vulnerables_protegidas}</strong>{" "}
+              personas vulnerables protegidas
             </p>
           </div>
 

@@ -1,5 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowRight, PhoneCall } from "lucide-react";
+
+interface PublicSummaryData {
+  total_zonas: number;
+  total_inmuebles: number;
+  critico: number;
+  alto: number;
+  moderado: number;
+  bajo: number;
+}
 
 interface HomePageProps {
   onNavigate: (to: string) => void;
@@ -32,20 +41,29 @@ const THREAT_COVERAGE = [
   {
     title: "Arroyos e Inundaciones",
     count: "7 zonas",
+    ratioWidth: "w-1/2",
+    barColor: "bg-[#0284C7]",
+    tintBg: "bg-sky-50/70",
     desc: "Seguimiento de cauces urbanos, escorrentía y puntos críticos durante precipitaciones intensas.",
-    borderColor: "border-t-cyan-600",
+    borderColor: "border-t-[#0284C7]",
   },
   {
     title: "Laderas y Deslizamientos",
     count: "5 zonas",
+    ratioWidth: "w-[36%]",
+    barColor: "bg-[#F59E0B]",
+    tintBg: "bg-amber-50/70",
     desc: "Vigilancia de taludes, pendientes pronunciadas y estabilidad del terreno en sectores altos.",
-    borderColor: "border-t-amber-500",
+    borderColor: "border-t-[#F59E0B]",
   },
   {
     title: "Cobertura Vegetal",
     count: "2 zonas",
+    ratioWidth: "w-[14%]",
+    barColor: "bg-[#EF4444]",
+    tintBg: "bg-rose-50/70",
     desc: "Control preventivo en áreas periurbanas, bordes de reserva y zonas verdes vulnerables.",
-    borderColor: "border-t-orange-600",
+    borderColor: "border-t-[#EF4444]",
   },
 ];
 
@@ -104,6 +122,39 @@ function scrollToSection(id: string) {
 
 export function HomePage({ onNavigate }: HomePageProps) {
   const [activeModuleId, setActiveModuleId] = useState(MODULES[0].id);
+  const [summary, setSummary] = useState<PublicSummaryData>({
+    total_zonas: 14,
+    total_inmuebles: 910,
+    critico: 21,
+    alto: 51,
+    moderado: 364,
+    bajo: 474,
+  });
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/public/summary")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data) return;
+        const dist = data.distribucion_riesgo ?? {};
+        setSummary({
+          total_zonas: Number(data.total_zonas ?? 14),
+          total_inmuebles: Number(data.total_inmuebles ?? 910),
+          critico: Number(dist.critico ?? 21),
+          alto: Number(dist.alto ?? 51),
+          moderado: Number(dist.moderado ?? 364),
+          bajo: Number(dist.bajo ?? 474),
+        });
+      })
+      .catch(() => {
+        // Mantiene resumen verificado del dataset limpio si la API no responde
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const activeModule =
     MODULES.find((m) => m.id === activeModuleId) ?? MODULES[0];
 
@@ -184,9 +235,9 @@ export function HomePage({ onNavigate }: HomePageProps) {
           <div className="mx-auto grid max-w-7xl items-center gap-12 px-6 py-16 lg:grid-cols-12 lg:px-8 lg:py-20">
             <div className="lg:col-span-7">
               <div className="flex gap-1.5">
-                <span className="h-1 w-8 bg-red-500" />
-                <span className="h-1 w-8 bg-yellow-400" />
-                <span className="h-1 w-8 bg-[#16A34A]" />
+                <span className="h-1.5 w-9 rounded-full bg-[#EF4444]" />
+                <span className="h-1.5 w-9 rounded-full bg-[#F59E0B]" />
+                <span className="h-1.5 w-9 rounded-full bg-[#16A34A]" />
               </div>
 
               <h1 className="mt-6 font-display text-3xl font-bold leading-tight tracking-tight text-white sm:text-4xl lg:text-[2.75rem]">
@@ -228,7 +279,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
                       Estado territorial
                     </p>
                     <p className="mt-1 font-display text-lg font-bold text-white">
-                      14 Zonas Monitoreadas
+                      {summary.total_zonas} Zonas Monitoreadas
                     </p>
                   </div>
                   <img
@@ -247,10 +298,21 @@ export function HomePage({ onNavigate }: HomePageProps) {
                   </div>
                   <div className="flex items-center justify-between py-3">
                     <dt className="text-slate-300">
-                      Semáforo predial (910)
+                      Semáforo predial ({summary.total_inmuebles})
                     </dt>
-                    <dd className="font-semibold text-white">
-                      21 Crítico · 51 Alto · 364 Mod · 474 Bajo
+                    <dd className="flex flex-wrap items-center justify-end gap-1.5 text-xs font-semibold">
+                      <span className="rounded bg-red-500/20 px-1.5 py-0.5 text-red-200">
+                        {summary.critico} Crítico
+                      </span>
+                      <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-amber-200">
+                        {summary.alto} Alto
+                      </span>
+                      <span className="rounded bg-sky-500/20 px-1.5 py-0.5 text-sky-200">
+                        {summary.moderado} Mod
+                      </span>
+                      <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-emerald-200">
+                        {summary.bajo} Bajo
+                      </span>
                     </dd>
                   </div>
                   <div className="flex items-center justify-between py-3">
@@ -303,21 +365,24 @@ export function HomePage({ onNavigate }: HomePageProps) {
             </p>
           </div>
 
-          <div className="mt-8 grid gap-8 md:grid-cols-3">
+          <div className="mt-8 grid gap-6 md:grid-cols-3">
             {THREAT_COVERAGE.map((item) => (
               <div
                 key={item.title}
-                className={`border-t-2 pt-5 ${item.borderColor}`}
+                className={`border-t-2 p-6 ${item.borderColor} ${item.tintBg}`}
               >
                 <div className="flex items-baseline justify-between gap-2">
                   <h3 className="font-display text-base font-bold text-[#0F172A]">
                     {item.title}
                   </h3>
-                  <span className="text-xs font-semibold text-slate-500">
+                  <span className="text-xs font-bold text-slate-700">
                     {item.count}
                   </span>
                 </div>
-                <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-slate-200/80">
+                  <div className={`h-full rounded-full ${item.barColor} ${item.ratioWidth}`} />
+                </div>
+                <p className="mt-3 text-sm leading-relaxed text-slate-600">
                   {item.desc}
                 </p>
               </div>
@@ -328,7 +393,11 @@ export function HomePage({ onNavigate }: HomePageProps) {
         {/* Sección interactiva: ¿Cómo funciona PulsoBQ? */}
         <section
           id="modulos"
-          className="border-t border-slate-200 bg-white py-16 lg:py-20"
+          className="border-t border-slate-200 bg-slate-50 py-16 lg:py-20"
+          style={{
+            backgroundImage:
+              "radial-gradient(circle at 92% 12%, rgba(2, 132, 199, 0.06), transparent 35%), radial-gradient(circle at 8% 88%, rgba(245, 158, 11, 0.06), transparent 35%)",
+          }}
         >
           <div className="mx-auto max-w-7xl px-6 lg:px-8">
             <div className="max-w-2xl">
@@ -350,10 +419,10 @@ export function HomePage({ onNavigate }: HomePageProps) {
                       key={mod.id}
                       type="button"
                       onClick={() => setActiveModuleId(mod.id)}
-                      className={`flex w-full items-start gap-4 px-4 py-5 text-left transition-colors ${
+                      className={`flex w-full items-start gap-4 border-l-4 px-4 py-5 text-left transition-colors ${
                         isActive
-                          ? "bg-slate-50"
-                          : "bg-white hover:bg-slate-50/60"
+                          ? "border-l-[#16A34A] bg-white"
+                          : "border-l-transparent bg-white/60 hover:bg-white"
                       }`}
                     >
                       <span

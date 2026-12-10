@@ -127,7 +127,10 @@ test("buildZonePreventionPlans ordena zonas, explica medidas y costea COP", () =
   assert.equal(plans[0].medida_principal, "REUBICAR");
   assert.equal(plans[0].inmuebles_criticos_antes, 1);
   assert.equal(plans[0].inmuebles_criticos_despues, 0);
-  assert.equal(plans[0].menores_5_critico_antes, 2);
+  assert.equal(plans[0].k_anonimato_critico_suprimido, true);
+  assert.equal(plans[0].personas_vulnerables_critico_antes, null);
+  assert.equal(plans[0].personas_vulnerables_critico_despues, null);
+  assert.equal((plans[0] as unknown as Record<string, unknown>).menores_5_critico_antes, undefined);
   assert.equal(plans[0].hogares_acepta_notificaciones, 1);
   assert.ok(plans[0].porque_explicable.length > 0);
   assert.ok(plans[0].costo_reubicar_cop >= 135_000_000);
@@ -150,7 +153,7 @@ test("simulateMitigationPlan aplica factorE=0 y soporta los 4 modos", () => {
   assert.equal(full.antes.criticos, 1);
   assert.equal(full.despues.criticos, 0);
   assert.equal(full.inmuebles_criticos_bajan_nivel, 1);
-  assert.equal(full.menores_5_protegidos, 2);
+  assert.equal(full.personas_vulnerables_protegidas, 3);
   assert.equal(full.personas_salen_de_critico, 5);
 
   const onlyZi01 = simulateMitigationPlan(
@@ -220,9 +223,7 @@ test("simulateMitigationPlan cuenta quien sale de critico aunque otro predio ent
   assert.equal(sim.despues.criticos, 1);
   assert.equal(sim.inmuebles_criticos_bajan_nivel, 1);
   assert.equal(sim.personas_salen_de_critico, 6);
-  assert.equal(sim.menores_5_protegidos, 2);
-  assert.equal(sim.adultos_mayores_protegidos, 1);
-  assert.equal(sim.discapacidad_protegidos, 1);
+  assert.equal(sim.personas_vulnerables_protegidas, 4);
 });
 
 test("sanitizePublicFicha devuelve unicamente semaforo, instrucciones y preferencia de notificacion", () => {

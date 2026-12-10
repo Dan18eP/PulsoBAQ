@@ -79,30 +79,22 @@ export const VERIFIED_BASELINE_KPIS: VulnerableKpisSummary = {
     CRITICO: {
       inmuebles: 21,
       personas: 160,
-      menores_5: 42,
-      adultos_mayores: 20,
-      personas_discapacidad: 4,
+      personas_vulnerables: 66,
     },
     ALTO: {
       inmuebles: 51,
       personas: 341,
-      menores_5: 67,
-      adultos_mayores: 50,
-      personas_discapacidad: 8,
+      personas_vulnerables: 125,
     },
     MODERADO: {
       inmuebles: 364,
       personas: 1950,
-      menores_5: 400,
-      adultos_mayores: 184,
-      personas_discapacidad: 40,
+      personas_vulnerables: 624,
     },
     BAJO: {
       inmuebles: 474,
       personas: 2109,
-      menores_5: 356,
-      adultos_mayores: 177,
-      personas_discapacidad: 33,
+      personas_vulnerables: 566,
     },
   },
 };
@@ -123,7 +115,7 @@ export const VERIFIED_14_ZONE_PLANS: ZonePreventionPlan[] = [
     medida_principal: "MITIGAR",
     medidas_complementarias: ["REUBICAR", "VIGILAR", "COMUNICAR"],
     porque_explicable: [
-      "3 inmuebles críticos (27 personas; 9 menores <5a, 3 adultos 60+, 2 con discapacidad)",
+      "3 inmuebles críticos (27 personas; población vulnerable priorizada)",
       "9 inmuebles adicionales en riesgo ALTO sobre pendiente pronunciada sin muro",
       "37 ocupaciones informales, 4 obras 2026 sin visita y 10 eventos históricos",
     ],
@@ -141,12 +133,10 @@ export const VERIFIED_14_ZONE_PLANS: ZonePreventionPlan[] = [
     inmuebles_criticos_mitigados: 3,
     personas_total: 360,
     personas_critico_antes: 27,
-    menores_5_critico_antes: 9,
-    menores_5_critico_despues: 0,
-    adultos_mayores_critico_antes: 3,
-    adultos_mayores_critico_despues: 0,
-    discapacidad_critico_antes: 2,
-    discapacidad_critico_despues: 0,
+    personas_vulnerables_total: 14,
+    personas_vulnerables_critico_antes: 14,
+    personas_vulnerables_critico_despues: 0,
+    k_anonimato_critico_suprimido: false,
     obras_2026_sin_visita: 4,
     hogares_total: 94,
     hogares_acepta_notificaciones: 74,
@@ -166,7 +156,7 @@ export const VERIFIED_14_ZONE_PLANS: ZonePreventionPlan[] = [
     medida_principal: "MITIGAR",
     medidas_complementarias: ["REUBICAR", "VIGILAR", "COMUNICAR"],
     porque_explicable: [
-      "3 inmuebles críticos (24 personas; 7 menores <5a y 3 adultos 60+) a <= 25 m del cauce",
+      "3 inmuebles críticos (24 personas; población vulnerable priorizada) a <= 25 m del cauce",
       "8 viviendas en riesgo ALTO y 11 eventos de desbordamiento registrados",
       "Estación EST-02 superó umbral de 25 mm/h con pico de 38.0 mm/h (sep 2026)",
     ],
@@ -184,12 +174,10 @@ export const VERIFIED_14_ZONE_PLANS: ZonePreventionPlan[] = [
     inmuebles_criticos_mitigados: 3,
     personas_total: 497,
     personas_critico_antes: 24,
-    menores_5_critico_antes: 7,
-    menores_5_critico_despues: 0,
-    adultos_mayores_critico_antes: 3,
-    adultos_mayores_critico_despues: 0,
-    discapacidad_critico_antes: 0,
-    discapacidad_critico_despues: 0,
+    personas_vulnerables_total: 10,
+    personas_vulnerables_critico_antes: 10,
+    personas_vulnerables_critico_despues: 0,
+    k_anonimato_critico_suprimido: false,
     obras_2026_sin_visita: 2,
     hogares_total: 131,
     hogares_acepta_notificaciones: 106,
@@ -209,7 +197,7 @@ export const VERIFIED_14_ZONE_PLANS: ZonePreventionPlan[] = [
     medida_principal: "REUBICAR",
     medidas_complementarias: ["MITIGAR", "COMUNICAR"],
     porque_explicable: [
-      "3 inmuebles críticos informales en borde de cauce (17 personas; 6 <5a y 2 con discapacidad)",
+      "3 inmuebles críticos informales en borde de cauce (17 personas; población vulnerable priorizada)",
       "Reubicar los 3 predios extremos + mejorar 2 altos cuesta menos que canalización pesada",
       "Estación EST-03 registró pico severo de 43.0 mm/h frente a umbral de 30 mm/h",
     ],
@@ -227,12 +215,10 @@ export const VERIFIED_14_ZONE_PLANS: ZonePreventionPlan[] = [
     inmuebles_criticos_mitigados: 3,
     personas_total: 254,
     personas_critico_antes: 17,
-    menores_5_critico_antes: 6,
-    menores_5_critico_despues: 0,
-    adultos_mayores_critico_antes: 0,
-    adultos_mayores_critico_despues: 0,
-    discapacidad_critico_antes: 2,
-    discapacidad_critico_despues: 0,
+    personas_vulnerables_total: 8,
+    personas_vulnerables_critico_antes: 8,
+    personas_vulnerables_critico_despues: 0,
+    k_anonimato_critico_suprimido: false,
     obras_2026_sin_visita: 2,
     hogares_total: 68,
     hogares_acepta_notificaciones: 54,
@@ -270,12 +256,10 @@ export const VERIFIED_14_ZONE_PLANS: ZonePreventionPlan[] = [
     inmuebles_criticos_mitigados: 3,
     personas_total: 342,
     personas_critico_antes: 17,
-    menores_5_critico_antes: 2,
-    menores_5_critico_despues: 0,
-    adultos_mayores_critico_antes: 3,
-    adultos_mayores_critico_despues: 0,
-    discapacidad_critico_antes: 0,
-    discapacidad_critico_despues: 0,
+    personas_vulnerables_total: 5,
+    personas_vulnerables_critico_antes: 5,
+    personas_vulnerables_critico_despues: 0,
+    k_anonimato_critico_suprimido: false,
     obras_2026_sin_visita: 4,
     hogares_total: 99,
     hogares_acepta_notificaciones: 79,
@@ -313,12 +297,10 @@ export const VERIFIED_14_ZONE_PLANS: ZonePreventionPlan[] = [
     inmuebles_criticos_mitigados: 2,
     personas_total: 284,
     personas_critico_antes: 20,
-    menores_5_critico_antes: 5,
-    menores_5_critico_despues: 0,
-    adultos_mayores_critico_antes: 4,
-    adultos_mayores_critico_despues: 0,
-    discapacidad_critico_antes: 0,
-    discapacidad_critico_despues: 0,
+    personas_vulnerables_total: 9,
+    personas_vulnerables_critico_antes: null,
+    personas_vulnerables_critico_despues: null,
+    k_anonimato_critico_suprimido: true,
     obras_2026_sin_visita: 2,
     hogares_total: 76,
     hogares_acepta_notificaciones: 66,
@@ -339,7 +321,7 @@ export const VERIFIED_14_ZONE_PLANS: ZonePreventionPlan[] = [
     medidas_complementarias: ["REUBICAR", "VIGILAR", "COMUNICAR"],
     porque_explicable: [
       "Zona con mayor recurrencia histórica del sample (15 eventos) y umbral bajo (20 mm/h)",
-      "2 predios críticos (23 personas; 6 menores <5a, 2 adultos 60+) y 6 en nivel ALTO",
+      "2 predios críticos (23 personas; población vulnerable priorizada) y 6 en nivel ALTO",
       "EST-01 superó 3 veces el umbral en sep 2026 (hasta 31.9 mm/h)",
     ],
     acciones_concretas: [
@@ -356,12 +338,10 @@ export const VERIFIED_14_ZONE_PLANS: ZonePreventionPlan[] = [
     inmuebles_criticos_mitigados: 2,
     personas_total: 493,
     personas_critico_antes: 23,
-    menores_5_critico_antes: 6,
-    menores_5_critico_despues: 0,
-    adultos_mayores_critico_antes: 2,
-    adultos_mayores_critico_despues: 0,
-    discapacidad_critico_antes: 0,
-    discapacidad_critico_despues: 0,
+    personas_vulnerables_total: 8,
+    personas_vulnerables_critico_antes: null,
+    personas_vulnerables_critico_despues: null,
+    k_anonimato_critico_suprimido: true,
     obras_2026_sin_visita: 2,
     hogares_total: 125,
     hogares_acepta_notificaciones: 101,
@@ -398,12 +378,10 @@ export const VERIFIED_14_ZONE_PLANS: ZonePreventionPlan[] = [
     inmuebles_criticos_mitigados: 2,
     personas_total: 370,
     personas_critico_antes: 15,
-    menores_5_critico_antes: 3,
-    menores_5_critico_despues: 0,
-    adultos_mayores_critico_antes: 2,
-    adultos_mayores_critico_despues: 0,
-    discapacidad_critico_antes: 0,
-    discapacidad_critico_despues: 0,
+    personas_vulnerables_total: 5,
+    personas_vulnerables_critico_antes: null,
+    personas_vulnerables_critico_despues: null,
+    k_anonimato_critico_suprimido: true,
     obras_2026_sin_visita: 3,
     hogares_total: 96,
     hogares_acepta_notificaciones: 80,
@@ -439,12 +417,10 @@ export const VERIFIED_14_ZONE_PLANS: ZonePreventionPlan[] = [
     inmuebles_criticos_mitigados: 2,
     personas_total: 191,
     personas_critico_antes: 14,
-    menores_5_critico_antes: 2,
-    menores_5_critico_despues: 0,
-    adultos_mayores_critico_antes: 2,
-    adultos_mayores_critico_despues: 0,
-    discapacidad_critico_antes: 0,
-    discapacidad_critico_despues: 0,
+    personas_vulnerables_total: 4,
+    personas_vulnerables_critico_antes: null,
+    personas_vulnerables_critico_despues: null,
+    k_anonimato_critico_suprimido: true,
     obras_2026_sin_visita: 2,
     hogares_total: 56,
     hogares_acepta_notificaciones: 41,
@@ -480,12 +456,10 @@ export const VERIFIED_14_ZONE_PLANS: ZonePreventionPlan[] = [
     inmuebles_criticos_mitigados: 1,
     personas_total: 369,
     personas_critico_antes: 3,
-    menores_5_critico_antes: 2,
-    menores_5_critico_despues: 0,
-    adultos_mayores_critico_antes: 1,
-    adultos_mayores_critico_despues: 0,
-    discapacidad_critico_antes: 0,
-    discapacidad_critico_despues: 0,
+    personas_vulnerables_total: 3,
+    personas_vulnerables_critico_antes: null,
+    personas_vulnerables_critico_despues: null,
+    k_anonimato_critico_suprimido: true,
     obras_2026_sin_visita: 3,
     hogares_total: 108,
     hogares_acepta_notificaciones: 88,
@@ -521,12 +495,10 @@ export const VERIFIED_14_ZONE_PLANS: ZonePreventionPlan[] = [
     inmuebles_criticos_mitigados: 0,
     personas_total: 265,
     personas_critico_antes: 0,
-    menores_5_critico_antes: 0,
-    menores_5_critico_despues: 0,
-    adultos_mayores_critico_antes: 0,
-    adultos_mayores_critico_despues: 0,
-    discapacidad_critico_antes: 0,
-    discapacidad_critico_despues: 0,
+    personas_vulnerables_total: 0,
+    personas_vulnerables_critico_antes: 0,
+    personas_vulnerables_critico_despues: 0,
+    k_anonimato_critico_suprimido: false,
     obras_2026_sin_visita: 2,
     hogares_total: 68,
     hogares_acepta_notificaciones: 52,
@@ -562,12 +534,10 @@ export const VERIFIED_14_ZONE_PLANS: ZonePreventionPlan[] = [
     inmuebles_criticos_mitigados: 0,
     personas_total: 462,
     personas_critico_antes: 0,
-    menores_5_critico_antes: 0,
-    menores_5_critico_despues: 0,
-    adultos_mayores_critico_antes: 0,
-    adultos_mayores_critico_despues: 0,
-    discapacidad_critico_antes: 0,
-    discapacidad_critico_despues: 0,
+    personas_vulnerables_total: 0,
+    personas_vulnerables_critico_antes: 0,
+    personas_vulnerables_critico_despues: 0,
+    k_anonimato_critico_suprimido: false,
     obras_2026_sin_visita: 2,
     hogares_total: 122,
     hogares_acepta_notificaciones: 96,
@@ -603,12 +573,10 @@ export const VERIFIED_14_ZONE_PLANS: ZonePreventionPlan[] = [
     inmuebles_criticos_mitigados: 0,
     personas_total: 243,
     personas_critico_antes: 0,
-    menores_5_critico_antes: 0,
-    menores_5_critico_despues: 0,
-    adultos_mayores_critico_antes: 0,
-    adultos_mayores_critico_despues: 0,
-    discapacidad_critico_antes: 0,
-    discapacidad_critico_despues: 0,
+    personas_vulnerables_total: 0,
+    personas_vulnerables_critico_antes: 0,
+    personas_vulnerables_critico_despues: 0,
+    k_anonimato_critico_suprimido: false,
     obras_2026_sin_visita: 0,
     hogares_total: 59,
     hogares_acepta_notificaciones: 52,
@@ -644,12 +612,10 @@ export const VERIFIED_14_ZONE_PLANS: ZonePreventionPlan[] = [
     inmuebles_criticos_mitigados: 0,
     personas_total: 231,
     personas_critico_antes: 0,
-    menores_5_critico_antes: 0,
-    menores_5_critico_despues: 0,
-    adultos_mayores_critico_antes: 0,
-    adultos_mayores_critico_despues: 0,
-    discapacidad_critico_antes: 0,
-    discapacidad_critico_despues: 0,
+    personas_vulnerables_total: 0,
+    personas_vulnerables_critico_antes: 0,
+    personas_vulnerables_critico_despues: 0,
+    k_anonimato_critico_suprimido: false,
     obras_2026_sin_visita: 1,
     hogares_total: 67,
     hogares_acepta_notificaciones: 55,
@@ -685,12 +651,10 @@ export const VERIFIED_14_ZONE_PLANS: ZonePreventionPlan[] = [
     inmuebles_criticos_mitigados: 0,
     personas_total: 199,
     personas_critico_antes: 0,
-    menores_5_critico_antes: 0,
-    menores_5_critico_despues: 0,
-    adultos_mayores_critico_antes: 0,
-    adultos_mayores_critico_despues: 0,
-    discapacidad_critico_antes: 0,
-    discapacidad_critico_despues: 0,
+    personas_vulnerables_total: 0,
+    personas_vulnerables_critico_antes: 0,
+    personas_vulnerables_critico_despues: 0,
+    k_anonimato_critico_suprimido: false,
     obras_2026_sin_visita: 1,
     hogares_total: 51,
     hogares_acepta_notificaciones: 48,
@@ -931,20 +895,14 @@ export function computeLocalSimulationResult(
     moderados: VERIFIED_BASELINE_KPIS.por_nivel.MODERADO.inmuebles,
     bajos: VERIFIED_BASELINE_KPIS.por_nivel.BAJO.inmuebles,
     personas_critico: VERIFIED_BASELINE_KPIS.por_nivel.CRITICO.personas,
-    menores_5_critico: VERIFIED_BASELINE_KPIS.por_nivel.CRITICO.menores_5,
-    adultos_mayores_critico:
-      VERIFIED_BASELINE_KPIS.por_nivel.CRITICO.adultos_mayores,
-    discapacidad_critico:
-      VERIFIED_BASELINE_KPIS.por_nivel.CRITICO.personas_discapacidad,
+    personas_vulnerables_critico: VERIFIED_BASELINE_KPIS.por_nivel.CRITICO.personas_vulnerables,
   };
 
   let criticosMitigados = 0;
   let altosQueBajan = 0;
   let moderadosQueBajan = 0;
   let personasSalen = 0;
-  let m5Protegidos = 0;
-  let amProtegidos = 0;
-  let discProtegidos = 0;
+  let vulnProtegidas = 0;
   let costoPlan = 0;
   let costoMitigarAlt = 0;
   let costoReubicarAlt = 0;
@@ -963,18 +921,14 @@ export function computeLocalSimulationResult(
       altosQueBajan += Math.round(z.inmuebles_altos_antes * 0.95);
       moderadosQueBajan += Math.round(z.inmuebles_moderados_antes * 0.72);
       personasSalen += z.personas_critico_antes;
-      m5Protegidos += z.menores_5_critico_antes;
-      amProtegidos += z.adultos_mayores_critico_antes;
-      discProtegidos += z.discapacidad_critico_antes;
+      vulnProtegidas += z.personas_vulnerables_critico_antes ?? 0;
       costoPlan += Math.max(8_500_000, z.obras_2026_sin_visita * 350_000 + 6_000_000);
     } else if (mode === "fase_estructural") {
       criticosMitigados += z.inmuebles_criticos_antes;
       altosQueBajan += z.inmuebles_altos_antes;
       moderadosQueBajan += Math.round(z.inmuebles_moderados_antes * 0.19);
       personasSalen += z.personas_critico_antes;
-      m5Protegidos += z.menores_5_critico_antes;
-      amProtegidos += z.adultos_mayores_critico_antes;
-      discProtegidos += z.discapacidad_critico_antes;
+      vulnProtegidas += z.personas_vulnerables_critico_antes ?? 0;
       costoPlan += z.costo_plan_recomendado_cop;
     } else {
       // plan_completo o zonas_seleccionadas
@@ -982,9 +936,7 @@ export function computeLocalSimulationResult(
       altosQueBajan += z.inmuebles_altos_antes;
       moderadosQueBajan += Math.round(z.inmuebles_moderados_antes * 0.88);
       personasSalen += z.personas_critico_antes;
-      m5Protegidos += z.menores_5_critico_antes;
-      amProtegidos += z.adultos_mayores_critico_antes;
-      discProtegidos += z.discapacidad_critico_antes;
+      vulnProtegidas += z.personas_vulnerables_critico_antes ?? 0;
       costoPlan += z.costo_plan_recomendado_cop;
     }
   }
@@ -1010,21 +962,11 @@ export function computeLocalSimulationResult(
       moderados: despuesModerados,
       bajos: despuesBajos,
       personas_critico: Math.max(0, antes.personas_critico - personasSalen),
-      menores_5_critico: Math.max(0, antes.menores_5_critico - m5Protegidos),
-      adultos_mayores_critico: Math.max(
-        0,
-        antes.adultos_mayores_critico - amProtegidos,
-      ),
-      discapacidad_critico: Math.max(
-        0,
-        antes.discapacidad_critico - discProtegidos,
-      ),
+      personas_vulnerables_critico: Math.max(0, antes.personas_vulnerables_critico - vulnProtegidas),
     },
     inmuebles_criticos_bajan_nivel: criticosMitigados,
     personas_salen_de_critico: personasSalen,
-    menores_5_protegidos: m5Protegidos,
-    adultos_mayores_protegidos: amProtegidos,
-    discapacidad_protegidos: discProtegidos,
+    personas_vulnerables_protegidas: vulnProtegidas,
     costo_total_plan_cop: costoPlan,
     costo_mitigar_alternativo_cop: costoMitigarAlt,
     costo_reubicar_alternativo_cop: costoReubicarAlt,

@@ -33,15 +33,9 @@ export function VulnerableKpisBar({
   const personasCritico = isSimulated
     ? simulationResult.despues.personas_critico
     : baseline.por_nivel.CRITICO.personas;
-  const menores5Critico = isSimulated
-    ? simulationResult.despues.menores_5_critico
-    : baseline.por_nivel.CRITICO.menores_5;
-  const adultosCritico = isSimulated
-    ? simulationResult.despues.adultos_mayores_critico
-    : baseline.por_nivel.CRITICO.adultos_mayores;
-  const discapacidadCritico = isSimulated
-    ? simulationResult.despues.discapacidad_critico
-    : baseline.por_nivel.CRITICO.personas_discapacidad;
+  const vulnerablesCritico = isSimulated
+    ? simulationResult.despues.personas_vulnerables_critico
+    : baseline.por_nivel.CRITICO.personas_vulnerables;
 
   return (
     <section
@@ -132,55 +126,21 @@ export function VulnerableKpisBar({
         </div>
 
         {/* 3 Grupos Vulnerables Obligatorios en Riesgo Crítico */}
-        <div className="rounded-xl border border-violet-500/35 bg-violet-500/10 p-2.5">
+        <div className="rounded-xl border border-violet-500/35 bg-violet-500/10 p-2.5 col-span-2 sm:col-span-3">
           <p className="text-[11px] font-semibold text-violet-300">
-            Menores &lt;5a (Crítico)
+            Población Vulnerable (Crítico)
           </p>
           <p className="mt-0.5 text-xl font-extrabold text-violet-100">
-            {menores5Critico}
+            {vulnerablesCritico}
             {isSimulated && (
               <span className="ml-1.5 text-xs font-semibold text-emerald-300">
-                (−{simulationResult.menores_5_protegidos})
+                (−{simulationResult.personas_vulnerables_protegidas})
               </span>
             )}
           </p>
           <p className="text-[11px] text-violet-200/80">
-            Base crítica: {baseline.por_nivel.CRITICO.menores_5} niños
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-sky-500/35 bg-sky-500/10 p-2.5">
-          <p className="text-[11px] font-semibold text-sky-300">
-            Adultos 60+ (Crítico)
-          </p>
-          <p className="mt-0.5 text-xl font-extrabold text-sky-100">
-            {adultosCritico}
-            {isSimulated && (
-              <span className="ml-1.5 text-xs font-semibold text-emerald-300">
-                (−{simulationResult.adultos_mayores_protegidos})
-              </span>
-            )}
-          </p>
-          <p className="text-[11px] text-sky-200/80">
-            Base crítica: {baseline.por_nivel.CRITICO.adultos_mayores} mayores
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-teal-500/35 bg-teal-500/10 p-2.5 col-span-2 sm:col-span-1">
-          <p className="text-[11px] font-semibold text-teal-300">
-            Discapacidad (Crítico)
-          </p>
-          <p className="mt-0.5 text-xl font-extrabold text-teal-100">
-            {discapacidadCritico}
-            {isSimulated && (
-              <span className="ml-1.5 text-xs font-semibold text-emerald-300">
-                (−{simulationResult.discapacidad_protegidos})
-              </span>
-            )}
-          </p>
-          <p className="text-[11px] text-teal-200/80">
-            Base crítica: {baseline.por_nivel.CRITICO.personas_discapacidad}{" "}
-            pers.
+            Base crítica: {baseline.por_nivel.CRITICO.personas_vulnerables} pers.
+            priorizadas (Ley 1581)
           </p>
         </div>
       </div>

@@ -2,6 +2,7 @@ import { and, asc, desc, eq, sql, type SQL } from "drizzle-orm";
 import { formatPrioritizationCsv } from "../../domain/risk/csv-exporter.js";
 import {
   assessInmuebleRisk,
+  computeAggregatedVulnerables,
   rankInmueblesByRisk,
 } from "../../domain/risk/ley1523-engine.js";
 import type {
@@ -47,9 +48,7 @@ export interface InmueblePriorizadoDto {
   sin_visita_tecnica: boolean;
   num_hogares: number;
   num_personas: number;
-  menores_5: number;
-  adultos_mayores: number;
-  personas_discapacidad: number;
+  personas_vulnerables: number;
   score_amenaza: number;
   vuln_fisica: number;
   vuln_social: number;
@@ -135,9 +134,12 @@ export function mapRowToPriorizadoDto(row: InmuebleRow): InmueblePriorizadoDto {
     sin_visita_tecnica: row.sinVisitaTecnica,
     num_hogares: row.numHogares,
     num_personas: row.numPersonas,
-    menores_5: row.menores5,
-    adultos_mayores: row.adultosMayores,
-    personas_discapacidad: row.personasDiscapacidad,
+    personas_vulnerables: computeAggregatedVulnerables({
+      numPersonas: row.numPersonas,
+      menores5: row.menores5,
+      adultosMayores: row.adultosMayores,
+      personasDiscapacidad: row.personasDiscapacidad,
+    }),
     score_amenaza: computed ? computed.scoreAmenaza : row.scoreAmenaza,
     vuln_fisica: computed ? computed.vulnFisica : row.vulnFisica,
     vuln_social: computed ? computed.vulnSocial : row.vulnSocial,
