@@ -16,7 +16,7 @@ import {
   type ViewportBounds,
 } from "./geoFilter";
 import { MapLegend } from "./MapLegend";
-import { SAMPLE_INMUEBLES_MOCK, SAMPLE_ZONAS_MOCK } from "./sampleMock";
+import { SAMPLE_ZONAS_MOCK } from "./sampleMock";
 import {
   AFFECTED_BUILDING_COLOR_EXPR,
   buildInmueblesFilter,
@@ -359,7 +359,7 @@ export function Map25D({
 
   // Ley 1581 de 2012: en modo 'consulta' jamás cargamos predios individuales al mapa.
   const activeInmuebles = useMemo(
-    () => (mode === "consulta" ? null : (inmueblesGeoJson ?? SAMPLE_INMUEBLES_MOCK)),
+    () => (mode === "consulta" ? null : (inmueblesGeoJson ?? null)),
     [mode, inmueblesGeoJson],
   );
 

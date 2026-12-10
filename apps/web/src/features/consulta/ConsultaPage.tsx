@@ -10,6 +10,8 @@ import type { BadgeTone } from "../../components/ui/iconBadgeTokens.ts";
 import { useCountUp } from "../../components/ui/useCountUp";
 import { ActiveAlertsBanner } from "./components/ActiveAlertsBanner";
 import { AssistantDrawer } from "./components/AssistantDrawer";
+import { OpenDataAnalysisPanel } from './components/OpenDataAnalysisPanel';
+import { ProximityAlerts } from './components/ProximityAlerts';
 import { FichaControladaCard } from "./components/FichaControladaCard";
 import { PreventionGuidePanel } from "./components/PreventionGuidePanel";
 import { ZoneAggregateCards } from "./components/ZoneAggregateCards";
@@ -433,6 +435,8 @@ export function ConsultaPage({
         </div>
       )}
 
+      <OpenDataAnalysisPanel />
+      <ProximityAlerts zones={summary.zonas} />
       <AssistantDrawer
         zones={summary.zonas}
         selectedZonaId={activeZoneDetail.id_zona}

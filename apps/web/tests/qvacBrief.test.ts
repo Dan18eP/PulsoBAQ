@@ -13,17 +13,14 @@ test("Resumen determinista refleja poblacion vulnerable residual distinta de cer
     inmuebles_criticos_antes: 4,
     inmuebles_criticos_despues: 1,
     inmuebles_criticos_mitigados: 3,
-    menores_5_critico_antes: 9,
-    menores_5_critico_despues: 2,
-    adultos_mayores_critico_antes: 3,
-    adultos_mayores_critico_despues: 1,
-    discapacidad_critico_antes: 2,
-    discapacidad_critico_despues: 1,
+    personas_vulnerables_critico_antes: 14,
+    personas_vulnerables_critico_despues: 4,
+    k_anonimato_critico_suprimido: false,
   };
 
   const singleBrief = buildDeterministicZoneBrief(zoneWithResidual);
   assert.equal(singleBrief.includes("0 personas vulnerables en condición crítica"), false);
-  assert.ok(singleBrief.includes("4 personas vulnerables (2 <5a, 1 60+, 1 discapacidad)"));
+  assert.ok(singleBrief.includes("4 personas vulnerables (agregado Ley 1581)"));
   assert.ok(singleBrief.includes("de 4 a 1 inmuebles críticos"));
 
   const top3Brief = buildDeterministicTop3Brief([
@@ -47,4 +44,12 @@ test("createLatestBriefController cancela peticiones anteriores y descarta respu
   assert.equal(controller.isCurrent(reqZoneA.token), false);
   assert.equal(reqZoneB.signal.aborted, false);
   assert.equal(controller.isCurrent(reqZoneB.token), true);
+});
+
+test('el resumen no transforma agregados suprimidos en ceros ni inventa cohortes', () => {
+  const suppressed = { ...VERIFIED_14_ZONE_PLANS[0], personas_vulnerables_critico_antes: null, personas_vulnerables_critico_despues: null, k_anonimato_critico_suprimido: true };
+  for (const brief of [buildDeterministicZoneBrief(suppressed), buildDeterministicTop3Brief([suppressed])]) {
+    assert.match(brief, /suprimid/);
+    assert.doesNotMatch(brief, /0 personas vulnerables|0 vulnerables residuales|0 adultos 60/);
+  }
 });

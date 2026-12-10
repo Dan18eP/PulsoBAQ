@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { button, Card, field, Problem, secondary, useAction } from "./VigiaForms";
+import { PublicIncidentPublisher } from './PublicIncidentPublisher';
 import { dateLabel } from "./VigiaPage";
 import { threatLabels, vigiaApi, type DeliveryStatus, type FieldTask, type Operation, type OperationAction, type Report } from "./vigiaApi";
 
@@ -23,6 +24,7 @@ export function GestionVigiaOperation({ report }: { report: Report }) {
   useEffect(() => {
     let active = true;
     setLoadError("");
+    setOperation(undefined);
     void vigiaApi.operation(id).then((value) => {
       if (active) setOperation(value);
     }).catch((cause: unknown) => {
@@ -47,8 +49,9 @@ export function GestionVigiaOperation({ report }: { report: Report }) {
     update({ action: "assign", officialId });
   }
 
-  if (loadError) return <div className="space-y-2"><Problem message={loadError} /><button className={secondary} onClick={() => setRevision((value) => value + 1)}>Reintentar</button></div>;
-  if (!operation) return <p role="status">Consultando señales y pronóstico…</p>;
+  const publisher = report.status === 'confirmed' ? <PublicIncidentPublisher key={id} reportId={id} /> : null;
+  if (loadError) return <div className="space-y-2"><Problem message={loadError} /><button className={secondary} onClick={() => setRevision((value) => value + 1)}>Reintentar</button>{publisher}</div>;
+  if (!operation) return <div className="space-y-3"><p role="status">Consultando señales y pronóstico…</p>{publisher}</div>;
   const { warning, operation: state, officials, planAvailable } = operation;
   return <div className="space-y-3 rounded-xl bg-navy-50 p-3 text-sm">
     <h4 className="font-semibold">Alerta temprana y mitigación</h4>
@@ -75,6 +78,7 @@ export function GestionVigiaOperation({ report }: { report: Report }) {
         if (window.confirm("¿Publicar la alerta de prueba?")) update({ action: "publish" });
       }}>Publicar alerta de prueba</button>}
     </div>}
+    {publisher}
     {action.error && <Problem message={action.error} />}
     {notice && <p role="status">{notice}</p>}
   </div>;

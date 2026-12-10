@@ -25,6 +25,7 @@ export interface VisitaInput {
   estado_estructural_reportado: EstadoEstructural;
   es_obra_nueva_2026: boolean;
   observaciones?: string;
+  idempotency_key?: string;
 }
 export interface VisitaResult {
   visita: { id: number; id_inmueble: string; created_at: string };

@@ -1,3 +1,4 @@
+import { VisitHistoryPanel } from '../../campo/VisitHistoryPanel';
 import {
   formatThreatLabel,
   getMeasureBadgeClasses,
@@ -319,6 +320,7 @@ export function InmuebleDetailSheet({
           )
         )}
 
+        <VisitHistoryPanel scope="gestion" inmuebleId={inmueble.id_inmueble} />
         <div className="mt-4 pt-1">
           <button
             type="button"

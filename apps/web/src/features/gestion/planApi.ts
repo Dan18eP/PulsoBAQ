@@ -10,7 +10,7 @@
  * - `POST /api/gestion/alerts/dispatch` (HU-07)
  */
 
-import { apiFetch } from "../../lib/api.ts";
+import { apiFetch, isAuthError } from "../../lib/api.ts";
 import {
   MEASURE_RESIDUAL_FACTORS,
   type MitigationSimulationResult,
@@ -793,7 +793,7 @@ function classifyScore(puntaje: number): RiskLevel {
 
 function resolveAppliedMeasureForItem(
   item: InmueblePriorizadoDto,
-  zonePrincipal: OfficialMeasure | undefined,
+  _zonePrincipal: OfficialMeasure | undefined,
   mode: Exclude<SimulationMode, "baseline">,
 ): OfficialMeasure | null {
   const recommended = (
@@ -805,15 +805,12 @@ function resolveAppliedMeasureForItem(
   ) as OfficialMeasure;
 
   // Espejo exacto de `apps/api/src/domain/plan/zone-planner.ts` (`simulateMitigationPlan` de HU-06)
-  const effectiveMeasure: OfficialMeasure =
-    recommended === "REUBICAR"
-      ? "REUBICAR"
-      : (zonePrincipal ?? recommended);
+  const effectiveMeasure = recommended;
 
   const horizon = MEASURE_RESIDUAL_FACTORS[effectiveMeasure].horizon;
 
-  if (mode === "fase_48h" && horizon !== "48h") {
-    return item.anio_construccion_aprox === 2026 && item.sin_visita_tecnica
+  if (mode === "fase_48h") {
+    return recommended === 'VIGILAR' || (item.anio_construccion_aprox === 2026 && item.sin_visita_tecnica)
       ? "VIGILAR"
       : "COMUNICAR";
   }
@@ -881,121 +878,53 @@ export function applySimulationToInmuebles(
  */
 
 export function deriveBaselineKpisFromInmuebles(
-  items: Array<{ nivel_riesgo: string; num_personas: number; personas_vulnerables: number; construccion_2026?: boolean; sin_visita_tecnica?: boolean }>,
+  items: Array<{ nivel_riesgo: string; num_personas: number; personas_vulnerables: number; num_hogares?: number }>,
   liveHogares?: number,
-): typeof VERIFIED_BASELINE_KPIS {
-  const base = VERIFIED_BASELINE_KPIS;
-  if (!items.length) return base;
-  const crit = items.filter((i) => i.nivel_riesgo === "CRITICO");
-  const alto = items.filter((i) => i.nivel_riesgo === "ALTO");
-  const mod = items.filter((i) => i.nivel_riesgo === "MODERADO");
-  const bajo = items.filter((i) => i.nivel_riesgo === "BAJO");
-  return {
-    ...base,
-    total_inmuebles: items.length,
-    total_personas: items.reduce((a, i) => a + i.num_personas, 0),
-    por_nivel: {
-      CRITICO: { inmuebles: crit.length, personas: crit.reduce((a, i) => a + i.num_personas, 0), personas_vulnerables: crit.reduce((a, i) => a + i.personas_vulnerables, 0) },
-      ALTO: { inmuebles: alto.length, personas: alto.reduce((a, i) => a + i.num_personas, 0), personas_vulnerables: alto.reduce((a, i) => a + i.personas_vulnerables, 0) },
-      MODERADO: { inmuebles: mod.length, personas: mod.reduce((a, i) => a + i.num_personas, 0), personas_vulnerables: mod.reduce((a, i) => a + i.personas_vulnerables, 0) },
-      BAJO: { inmuebles: bajo.length, personas: bajo.reduce((a, i) => a + i.num_personas, 0), personas_vulnerables: bajo.reduce((a, i) => a + i.personas_vulnerables, 0) },
-    },
+): VulnerableKpisSummary {
+  const breakdown = (level: string) => {
+    const selected = items.filter(i => i.nivel_riesgo === level);
+    return { inmuebles: selected.length, personas: selected.reduce((n, i) => n + i.num_personas, 0),
+      personas_vulnerables: selected.reduce((n, i) => n + i.personas_vulnerables, 0) };
   };
+  return { total_inmuebles: items.length, total_hogares: liveHogares ?? items.reduce((n, i) => n + (i.num_hogares ?? 0), 0),
+    total_personas: items.reduce((n, i) => n + i.num_personas, 0),
+    por_nivel: { CRITICO: breakdown('CRITICO'), ALTO: breakdown('ALTO'), MODERADO: breakdown('MODERADO'), BAJO: breakdown('BAJO') } };
 }
 
 export function computeLocalSimulationResult(
-  zones: ZonePreventionPlan[],
-  mode: Exclude<SimulationMode, "baseline">,
-  selectedZones: string[],
-  _inmuebles?: unknown[],
+  items: InmueblePriorizadoDto[], zones: ZonePreventionPlan[],
+  mode: Exclude<SimulationMode, "baseline">, selectedZones: string[],
 ): MitigationSimulationResult {
-  const activeSet =
-    mode === "zonas_seleccionadas"
-      ? new Set(selectedZones)
-      : new Set(zones.map((z) => z.id_zona));
-
-  const antes = {
-    criticos: VERIFIED_BASELINE_KPIS.por_nivel.CRITICO.inmuebles,
-    altos: VERIFIED_BASELINE_KPIS.por_nivel.ALTO.inmuebles,
-    moderados: VERIFIED_BASELINE_KPIS.por_nivel.MODERADO.inmuebles,
-    bajos: VERIFIED_BASELINE_KPIS.por_nivel.BAJO.inmuebles,
-    personas_critico: VERIFIED_BASELINE_KPIS.por_nivel.CRITICO.personas,
-    personas_vulnerables_critico: VERIFIED_BASELINE_KPIS.por_nivel.CRITICO.personas_vulnerables,
+  const known = new Set(zones.map(z => z.id_zona));
+  const active = new Set(mode === 'zonas_seleccionadas' ? selectedZones.filter(id => known.has(id)) : known);
+  const after = applySimulationToInmuebles(items, mode, active, zones);
+  const snapshot = (rows: InmueblePriorizadoDto[]) => {
+    const counts = deriveBaselineKpisFromInmuebles(rows).por_nivel;
+    return { criticos: counts.CRITICO.inmuebles, altos: counts.ALTO.inmuebles, moderados: counts.MODERADO.inmuebles,
+      bajos: counts.BAJO.inmuebles, personas_critico: counts.CRITICO.personas, personas_vulnerables_critico: counts.CRITICO.personas_vulnerables };
   };
-
-  let criticosMitigados = 0;
-  let altosQueBajan = 0;
-  let moderadosQueBajan = 0;
-  let personasSalen = 0;
-  let vulnProtegidas = 0;
-  let costoPlan = 0;
-  let costoMitigarAlt = 0;
-  let costoReubicarAlt = 0;
-
-  for (const z of zones) {
-    if (!activeSet.has(z.id_zona)) continue;
-
-    costoMitigarAlt += z.costo_mitigar_cop;
-    costoReubicarAlt += z.costo_reubicar_cop;
-
-    if (mode === "fase_48h") {
-      // En 48h operativas (Vigilar + Comunicar), todos los críticos (85-100) reciben
-      // reducción rápida de exposición/vuln_social (~30%), saliendo del umbral >=85,
-      // y ~65% de los altos/moderados bajan un escalón con costo operativo liviano.
-      criticosMitigados += z.inmuebles_criticos_antes;
-      altosQueBajan += Math.round(z.inmuebles_altos_antes * 0.95);
-      moderadosQueBajan += Math.round(z.inmuebles_moderados_antes * 0.72);
-      personasSalen += z.personas_critico_antes;
-      vulnProtegidas += z.personas_vulnerables_critico_antes ?? 0;
-      costoPlan += Math.max(8_500_000, z.obras_2026_sin_visita * 350_000 + 6_000_000);
-    } else if (mode === "fase_estructural") {
-      criticosMitigados += z.inmuebles_criticos_antes;
-      altosQueBajan += z.inmuebles_altos_antes;
-      moderadosQueBajan += Math.round(z.inmuebles_moderados_antes * 0.19);
-      personasSalen += z.personas_critico_antes;
-      vulnProtegidas += z.personas_vulnerables_critico_antes ?? 0;
-      costoPlan += z.costo_plan_recomendado_cop;
-    } else {
-      // plan_completo o zonas_seleccionadas
-      criticosMitigados += z.inmuebles_criticos_antes;
-      altosQueBajan += z.inmuebles_altos_antes;
-      moderadosQueBajan += Math.round(z.inmuebles_moderados_antes * 0.88);
-      personasSalen += z.personas_critico_antes;
-      vulnProtegidas += z.personas_vulnerables_critico_antes ?? 0;
-      costoPlan += z.costo_plan_recomendado_cop;
+  const counts = { REUBICAR: 0, MITIGAR: 0, VIGILAR: 0, COMUNICAR: 0 };
+  let cost48 = 0, costStructural = 0, exits = 0, people = 0;
+  items.forEach((item, index) => {
+    if (active.has(item.id_zona)) {
+      const measure = resolveAppliedMeasureForItem(item, undefined, mode);
+      if (measure) {
+        counts[measure]++;
+        if (measure === 'REUBICAR') costStructural += 135000000;
+        if (measure === 'MITIGAR') costStructural += 28000000;
+        if (measure === 'VIGILAR' && item.anio_construccion_aprox === 2026 && item.sin_visita_tecnica) cost48 += 350000;
+      }
     }
-  }
-
-  const despuesCriticos = Math.max(0, antes.criticos - criticosMitigados);
-  const despuesAltos = Math.max(0, antes.altos - altosQueBajan);
-  const despuesModerados = Math.max(
-    0,
-    antes.moderados - moderadosQueBajan + criticosMitigados + Math.round(altosQueBajan * 0.35),
-  );
-  const despuesBajos = Math.max(
-    0,
-    910 - despuesCriticos - despuesAltos - despuesModerados,
-  );
-
-  return {
-    modo: mode,
-    zonas_activas: Array.from(activeSet),
-    antes,
-    despues: {
-      criticos: despuesCriticos,
-      altos: despuesAltos,
-      moderados: despuesModerados,
-      bajos: despuesBajos,
-      personas_critico: Math.max(0, antes.personas_critico - personasSalen),
-      personas_vulnerables_critico: Math.max(0, antes.personas_vulnerables_critico - vulnProtegidas),
-    },
-    inmuebles_criticos_bajan_nivel: criticosMitigados,
-    personas_salen_de_critico: personasSalen,
-    personas_vulnerables_protegidas: vulnProtegidas,
-    costo_total_plan_cop: costoPlan,
-    costo_mitigar_alternativo_cop: costoMitigarAlt,
-    costo_reubicar_alternativo_cop: costoReubicarAlt,
-  };
+    if (item.nivel_riesgo === 'CRITICO' && after[index].nivel_riesgo !== 'CRITICO') { exits++; people += item.num_personas; }
+  });
+  const antes = snapshot(items), despues = snapshot(after);
+  return { modo: mode, zonas_activas: [...active], antes, despues, desglose_intervenciones: counts,
+    inmuebles_criticos_bajan_nivel: exits, personas_salen_de_critico: people,
+    personas_vulnerables_protegidas: antes.personas_vulnerables_critico - despues.personas_vulnerables_critico,
+    costo_total_plan_cop: cost48 + costStructural, costo_fase_48h_cop: cost48, costo_fase_estructural_cop: costStructural,
+    costo_mitigar_alternativo_cop: [...active].reduce((n, id) => n + (zones.find(z => z.id_zona === id)?.costo_mitigar_cop ?? 0), 0),
+    costo_reubicar_alternativo_cop: [...active].reduce((n, id) => n + (zones.find(z => z.id_zona === id)?.costo_reubicar_cop ?? 0), 0),
+    limitaciones: ['Simulación local sobre los predios disponibles, no predicción. Costos unitarios sintéticos: vivienda 135 M, mejoramiento 28 M, visita 350 mil COP.'] };
 }
 
 export async function fetchZonesPreventionPlan(): Promise<{
@@ -1007,11 +936,12 @@ export async function fetchZonesPreventionPlan(): Promise<{
       ZonePreventionPlan[] | { zones: ZonePreventionPlan[] }
     >("/api/gestion/zones/plan");
     const list = Array.isArray(res) ? res : res.zones;
-    if (Array.isArray(list) && list.length > 0) {
+    if (Array.isArray(list)) {
       return { zones: list, isFallback: false };
     }
     return { zones: VERIFIED_14_ZONE_PLANS, isFallback: true };
-  } catch {
+  } catch (error) {
+    if (isAuthError(error)) throw error;
     return { zones: VERIFIED_14_ZONE_PLANS, isFallback: true };
   }
 }
@@ -1020,6 +950,7 @@ export async function simulatePreventionPlan(
   zones: ZonePreventionPlan[],
   modo: Exclude<SimulationMode, "baseline">,
   zonasSeleccionadas: string[],
+  inmuebles: InmueblePriorizadoDto[] = [],
 ): Promise<{ result: MitigationSimulationResult; isFallback: boolean }> {
   try {
     const apiRes = await apiFetch<MitigationSimulationResult>(
@@ -1036,9 +967,11 @@ export async function simulatePreventionPlan(
       },
     );
     return { result: apiRes, isFallback: false };
-  } catch {
+  } catch (error) {
+    if (isAuthError(error)) throw error;
+    if (!inmuebles.length && zones.length) throw Error("Simulación sin datos actuales disponible sólo en el servidor.");
     return {
-      result: computeLocalSimulationResult(zones, modo, zonasSeleccionadas),
+      result: computeLocalSimulationResult(inmuebles, zones, modo, zonasSeleccionadas),
       isFallback: true,
     };
   }
@@ -1053,11 +986,12 @@ export async function fetchRainThresholdAlerts(): Promise<{
       RainThresholdEvent[] | { alerts: RainThresholdEvent[] }
     >("/api/gestion/alerts/rain");
     const list = Array.isArray(res) ? res : res.alerts;
-    if (Array.isArray(list) && list.length > 0) {
+    if (Array.isArray(list)) {
       return { alerts: list, isFallback: false };
     }
     return { alerts: VERIFIED_RAIN_THRESHOLD_ALERTS, isFallback: true };
-  } catch {
+  } catch (error) {
+    if (isAuthError(error)) throw error;
     return { alerts: VERIFIED_RAIN_THRESHOLD_ALERTS, isFallback: true };
   }
 }
@@ -1099,7 +1033,8 @@ export async function fetchNotificationAuditLogs(
     });
 
     return { logs: mapped, isLiveApi: true };
-  } catch {
+  } catch (error) {
+    if (isAuthError(error)) throw error;
     return { logs: [], isLiveApi: false };
   }
 }

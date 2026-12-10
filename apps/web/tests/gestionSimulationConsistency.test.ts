@@ -112,7 +112,8 @@ test("deriveBaselineKpisFromInmuebles refleja cambios de PostgreSQL tras visita 
   const items = buildMixedZoneFixtures();
   const before = deriveBaselineKpisFromInmuebles(items);
   assert.equal(before.por_nivel.CRITICO.inmuebles, 1);
-  assert.equal(before.por_nivel.CRITICO.menores_5, 2);
+  assert.equal(before.por_nivel.CRITICO.personas_vulnerables, items[0].personas_vulnerables);
+  assert.equal('menores_5' in before.por_nivel.CRITICO, false);
 
   const afterVisit: InmueblePriorizadoDto[] = [
     { ...items[0], puntaje_riesgo: 55, nivel_riesgo: "MODERADO" },
@@ -120,7 +121,7 @@ test("deriveBaselineKpisFromInmuebles refleja cambios de PostgreSQL tras visita 
   ];
   const after = deriveBaselineKpisFromInmuebles(afterVisit);
   assert.equal(after.por_nivel.CRITICO.inmuebles, 0);
-  assert.equal(after.por_nivel.CRITICO.menores_5, 0);
+  assert.equal(after.por_nivel.CRITICO.personas_vulnerables, 0);
   assert.equal(after.por_nivel.MODERADO.inmuebles, 1);
 });
 

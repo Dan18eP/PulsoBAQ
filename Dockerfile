@@ -14,7 +14,7 @@ RUN npm ci --prefix apps/api/src/infrastructure/wdk --workspaces=false --omit=de
 
 # Copiar código fuente limpio y artefactos de datos necesarios en runtime/build
 COPY apps ./apps
-COPY data/open_data/arroyos.geojson data/open_data/bomberos.geojson ./data/open_data/
+COPY data/open_data/ ./data/open_data/
 COPY data/clean/guia_ciudadana_amenazas.json ./data/clean/
 
 # Compilar y reutilizar las dependencias de WDK desde el código emitido.

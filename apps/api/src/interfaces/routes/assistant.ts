@@ -50,12 +50,6 @@ export function buildAllowedPlanTokens(
     inmuebles_criticos_mitigados: 0,
     personas_total: 0,
     personas_critico_antes: 0,
-    menores_5_critico_antes: 0,
-    menores_5_critico_despues: 0,
-    adultos_mayores_critico_antes: 0,
-    adultos_mayores_critico_despues: 0,
-    discapacidad_critico_antes: 0,
-    discapacidad_critico_despues: 0,
     vulnerables_critico_antes: 0,
     vulnerables_critico_despues: 0,
     obras_2026_sin_visita: 0,
@@ -73,6 +67,7 @@ export function buildAllowedPlanTokens(
     }
     for (const key of Object.keys(sums) as Array<keyof typeof sums>) {
       const val = z[key];
+      if (val === null) continue;
       sums[key] += val;
       if (key.startsWith("costo_")) {
         addCostVariants(allowed, val);
@@ -83,6 +78,7 @@ export function buildAllowedPlanTokens(
   }
 
   for (const key of Object.keys(sums) as Array<keyof typeof sums>) {
+    if (plan.some(z => z[key] === null)) continue;
     const total = sums[key];
     if (key.startsWith("costo_")) {
       addCostVariants(allowed, total);
@@ -114,13 +110,13 @@ export function validateGestionBriefFidelity(
     0,
   );
   const totalVulnDespues = plan.reduce(
-    (acc, z) => acc + z.vulnerables_critico_despues,
+    (acc, z) => acc + (z.vulnerables_critico_despues ?? 0),
     0,
   );
 
   // Impide afirmar cero críticos o cero vulnerables residuales cuando el plan modela residual > 0
   if (
-    totalVulnDespues > 0 &&
+    (totalVulnDespues > 0 || plan.some(z => z.vulnerables_critico_despues === null)) &&
     /\b0\s+(?:personas?\s+)?vulnerables?\b/i.test(reply)
   ) {
     return {
