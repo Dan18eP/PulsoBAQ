@@ -1,7 +1,7 @@
 import type { AppRole } from "../../lib/auth-client";
 
 export function isAppRole(value: unknown): value is AppRole {
-  return value === "gestor_riesgo" || value === "funcionario_campo";
+  return value === "gestor_riesgo" || value === "funcionario_campo" || value === "colaborador_vigia";
 }
 
 export function extractUserRole(user: unknown): AppRole | null {
@@ -10,9 +10,11 @@ export function extractUserRole(user: unknown): AppRole | null {
   return isAppRole(candidate) ? candidate : null;
 }
 
-export function getPostLoginRoute(role: AppRole | null): "/gestion" | "/campo" {
+export function getPostLoginRoute(role: AppRole | null): "/gestion" | "/campo" | "/vigia" | "/consulta" {
   if (role === "gestor_riesgo") return "/gestion";
-  return "/campo";
+  if (role === "funcionario_campo") return "/campo";
+  if (role === "colaborador_vigia") return "/vigia";
+  return "/consulta";
 }
 
 export function canAccessRoute(
