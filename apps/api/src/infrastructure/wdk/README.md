@@ -67,6 +67,40 @@ y devuelven copias. `consensusEvents()` ofrece los eventos corroborados al futur
 consumidor institucional, que deberá filtrar vigencia y mapear su zona; no altera
 automáticamente `/gestion` ni sus reglas, fuera de la propiedad de esta HU.
 
+## Integración del circuito Vigía
+
+El consumidor backend toma eventos Edge desde su outbox durable en PostgreSQL.
+Después de verificar la firma, la habilitación del equipo, el entorno de demo y
+la titularidad de la wallet, llama a `ingestVerifiedDemoReport` en `vigia.ts`.
+Conserva el mismo ID, tiempo de captura y contenido en cada intento, y marca la
+entrega sólo después de recibir el acuse. Un lock ocupado se puede reintentar.
+Los eventos nuevos de cinco minutos o más quedan en la bitácora operativa sin
+incentivo WDK. El replay exacto de un evento ya persistido devuelve el mismo
+acuse aun después del cierre. Un ID reutilizado con otro contenido es un error
+permanente. Los reportes manuales quedan en el circuito operativo y de rachas.
+
+Para adaptar el registro PostgreSQL, mapear `eventId` a `event_id`, convertir
+`occurredAt` de UTC a milisegundos en `timestamp` y tomar `zone_id` del
+dispositivo validado. WDK requiere coordenadas de la señal registradas por el
+backend. Si faltan, el reporte sigue operativo sin calcular cercanía ni pagar.
+Si `exposureCount` es nulo, usar conteos cero sólo para el ledger. Usar
+`confidence` y `sensorHash` del evento persistido y el UUID, modalidad y wallet
+verificada del dispositivo. La versión del modelo permanece en PostgreSQL.
+El paquete WDK instala dependencias propias. Se puede ejecutar el consumidor
+como proceso dedicado con acceso al mismo ledger que el worker de liquidación.
+
+El worker de liquidación usa `PULSO_WDK_VIGIA_DEMO=1` y opcionalmente
+`PULSO_WDK_VIGIA_LEDGER_PATH`. El consumidor, el worker y la consulta deben
+resolver la misma ruta. Usar almacenamiento persistente de un solo escritor y
+una tesorería Sepolia dedicada. El corte espera cinco minutos después de cada
+hora UTC para permitir corroboraciones que crucen el cambio de hora. Sólo
+liquida señales originales corroboradas y genera como máximo una transferencia
+por dispositivo y hora. Dos dispositivos elegibles pueden generar dos lotes.
+
+`demoIncentives` recibe UUID autorizados por el backend y devuelve los montos
+corroborados pendientes, el total liquidado y comprobantes Sepolia. El ledger
+de demo está separado del de la CLI histórica y sus archivos no son intercambiables.
+
 ## Reglas
 
 - Mismo dispositivo y amenaza a **<50 m y <300000 ms**: `DEDUPLICATED`, referencia

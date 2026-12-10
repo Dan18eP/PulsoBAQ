@@ -14,14 +14,14 @@ export function BottomNav({ pathname, userRole, onNavigate }: BottomNavProps) {
       ? "/gestion"
       : userRole === "funcionario_campo"
         ? "/campo"
-        : "/login";
+        : userRole === "colaborador_vigia" ? "/vigia" : "/login";
 
   const roleLabel =
     userRole === "gestor_riesgo"
       ? "Gestión"
       : userRole === "funcionario_campo"
         ? "Campo"
-        : "Acceso";
+        : userRole === "colaborador_vigia" ? "Vigía" : "Acceso";
 
   const items: Array<{
     to: string;
@@ -38,7 +38,7 @@ export function BottomNav({ pathname, userRole, onNavigate }: BottomNavProps) {
       to: roleTarget,
       label: roleLabel,
       icon: "users",
-      active: pathname === "/login" || pathname === "/gestion" || pathname === "/campo",
+      active: pathname === roleTarget,
       dark: true,
     },
   ];

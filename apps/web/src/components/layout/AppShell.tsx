@@ -21,6 +21,7 @@ interface AppShellProps {
 const ROLE_BADGE_LABELS: Record<AppRole, string> = {
   gestor_riesgo: "Gestor del Riesgo",
   funcionario_campo: "Funcionario de Campo",
+  colaborador_vigia: "Colaborador vigía",
 };
 
 const PUBLIC_NAV_ITEMS: Array<{
@@ -146,7 +147,16 @@ export function AppShell({
                 </button>
               )}
 
-              {(userRole === "funcionario_campo" || userRole === "gestor_riesgo") && (
+              <button
+                type="button"
+                onClick={() => onNavigate(userRole === "colaborador_vigia" ? "/vigia" : "/vigia/unete")}
+                className="btn-pulso btn-pulso-tonal"
+                aria-current={pathname.startsWith("/vigia") ? "page" : undefined}
+              >
+                {userRole === "colaborador_vigia" ? "Vigía" : "Únete como vigía"}
+              </button>
+
+              {userRole === "funcionario_campo" && (
                 <button
                   type="button"
                   onClick={() => onNavigate("/campo")}
@@ -259,6 +269,13 @@ export function AppShell({
         </div>
       </header>
 
+      {userRole !== "colaborador_vigia" && ["/", "/consulta"].includes(pathname) && (
+        <div className="mx-auto w-full max-w-7xl px-4 pt-3 xl:hidden">
+          <button type="button" className="btn-pulso btn-pulso-tonal" onClick={() => onNavigate("/vigia/unete")}>
+            Únete como vigía
+          </button>
+        </div>
+      )}
       <main className="pb-safe-nav flex-1 lg:pb-8">{children}</main>
 
       <InstitutionalFooter />
