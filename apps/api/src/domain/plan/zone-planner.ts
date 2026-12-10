@@ -13,6 +13,7 @@ import {
   type CostoReferenciaItem,
   type HogarPlanItem,
   type InmueblePlanItem,
+  type MeasureCounts,
   type MitigationSimulationResult,
   type SimulationMode,
   type SimulationSnapshot,
@@ -23,6 +24,26 @@ import {
 const DEFAULT_COSTO_REUBICACION_VIV = 135_000_000;
 const DEFAULT_COSTO_MEJORAMIENTO_VIV = 28_000_000;
 const DEFAULT_COSTO_VISITA_TECNICA = 350_000;
+
+export const COSTING_ASSUMPTIONS: readonly string[] = [
+  "Costeo unitario basado exclusivamente en cantidades observables por inmueble: viviendas en REUBICAR, viviendas en MITIGAR y construcciones 2026 sin visita técnica.",
+  "Obras lineales o de área (muros de contención/ml, canalización/ml, drenaje/ml, limpieza de cauce/ml y franjas cortafuego/ha) no se cuantifican en el presupuesto por falta de longitudes o áreas de diseño en el sample oficial.",
+  "Las acciones de comunicación comunitaria (COMUNICAR) y monitoreo no tienen rubro unitario en costos_referencia.csv y se asumen cubiertas con capacidad operativa institucional.",
+];
+
+export const COSTING_LIMITATIONS: readonly string[] = [
+  "Los valores en COP representan estimaciones unitarias de vivienda y visita técnica sobre datos sintéticos; requieren presupuesto detallado de ingeniería para obras civiles lineales.",
+  "El modo fase_48h excluye reubicaciones y mejoramientos estructurales (solo aplica vigilancia e información operativa); la fase_estructural excluye acciones operativas de 48h.",
+];
+
+function emptyMeasureCounts(): MeasureCounts {
+  return {
+    REUBICAR: 0,
+    MITIGAR: 0,
+    VIGILAR: 0,
+    COMUNICAR: 0,
+  };
+}
 
 function resolveUnitCost(
   costos: readonly CostoReferenciaItem[],
@@ -35,10 +56,44 @@ function resolveUnitCost(
   return match ? match.costoReferenciaCop : fallback;
 }
 
-function applyResidualMeasure(
+export function resolveAppliedMeasureForItem(
+  item: Pick<
+    InmueblePlanItem,
+    "medidaRecomendada" | "anioConstruccionAprox" | "sinVisitaTecnica"
+  >,
+  mode: SimulationMode,
+): OfficialMeasure | null {
+  const recommended = item.medidaRecomendada;
+  const horizon = MEASURE_RESIDUAL_FACTORS[recommended].horizon;
+
+  if (mode === "fase_48h") {
+    if (
+      recommended === "VIGILAR" ||
+      (item.anioConstruccionAprox === 2026 && item.sinVisitaTecnica)
+    ) {
+      return "VIGILAR";
+    }
+    return "COMUNICAR";
+  }
+
+  if (mode === "fase_estructural") {
+    return horizon === "estructural" ? recommended : null;
+  }
+
+  return recommended;
+}
+
+export function applyResidualMeasure(
   inmueble: InmueblePlanItem,
   measure: OfficialMeasure,
-): { puntaje: number; nivel: RiskLevel } {
+): {
+  scoreAmenaza: number;
+  vulnFisica: number;
+  vulnSocial: number;
+  exposicionFactor: number;
+  puntaje: number;
+  nivel: RiskLevel;
+} {
   const factors = MEASURE_RESIDUAL_FACTORS[measure];
   const a = inmueble.scoreAmenaza * factors.factorA;
   const vf = inmueble.vulnFisica * factors.factorVF;
@@ -47,21 +102,33 @@ function applyResidualMeasure(
 
   const bruto = a * (W1_FISICA * vf + W2_SOCIAL * vs) * e;
   const puntaje = Math.min(100, Math.max(0, Math.round(bruto * 100)));
-  return { puntaje, nivel: classifyRiskLevel(puntaje) };
+  return {
+    scoreAmenaza: a,
+    vulnFisica: vf,
+    vulnSocial: vs,
+    exposicionFactor: e,
+    puntaje,
+    nivel: classifyRiskLevel(puntaje),
+  };
+}
+
+function countZoneMeasures(items: readonly InmueblePlanItem[]): MeasureCounts {
+  const counts = emptyMeasureCounts();
+  for (const item of items) {
+    counts[item.medidaRecomendada] += 1;
+  }
+  return counts;
 }
 
 function selectZonePrimaryMeasure(
   items: readonly InmueblePlanItem[],
+  counts: MeasureCounts,
 ): {
   principal: OfficialMeasure;
   complementarias: OfficialMeasure[];
 } {
-  const reubicarCount = items.filter(
-    (i) => i.medidaRecomendada === "REUBICAR",
-  ).length;
-  const mitigarCount = items.filter(
-    (i) => i.medidaRecomendada === "MITIGAR",
-  ).length;
+  const reubicarCount = counts.REUBICAR;
+  const mitigarCount = counts.MITIGAR;
   const obras2026SinVisita = items.filter(
     (i) => i.anioConstruccionAprox === 2026 && i.sinVisitaTecnica,
   ).length;
@@ -71,15 +138,25 @@ function selectZonePrimaryMeasure(
     principal = "REUBICAR";
   } else if (mitigarCount > 0 || items.some((i) => i.puntajeRiesgo >= 70)) {
     principal = "MITIGAR";
-  } else if (obras2026SinVisita > 0 || items.some((i) => i.puntajeRiesgo >= 50)) {
+  } else if (
+    counts.VIGILAR > 0 ||
+    obras2026SinVisita > 0 ||
+    items.some((i) => i.puntajeRiesgo >= 50)
+  ) {
     principal = "VIGILAR";
   }
 
   const complementarias: OfficialMeasure[] = [];
+  if (principal !== "REUBICAR" && reubicarCount > 0) {
+    complementarias.push("REUBICAR");
+  }
   if (principal !== "MITIGAR" && mitigarCount > 0) {
     complementarias.push("MITIGAR");
   }
-  if (principal !== "VIGILAR" && obras2026SinVisita > 0) {
+  if (
+    principal !== "VIGILAR" &&
+    (counts.VIGILAR > 0 || obras2026SinVisita > 0)
+  ) {
     complementarias.push("VIGILAR");
   }
   if (principal !== "COMUNICAR") {
@@ -91,33 +168,35 @@ function selectZonePrimaryMeasure(
 
 function buildZoneActions(
   amenaza: ThreatType,
-  medida: OfficialMeasure,
+  counts: MeasureCounts,
   obras2026SinVisita: number,
   hogaresNotificables: number,
 ): string[] {
   const actions: string[] = [];
 
-  if (medida === "REUBICAR") {
+  if (counts.REUBICAR > 0) {
     actions.push(
-      "Priorizar reubicación VIP/VIS de predios informales en condición crítica (factorE = 0).",
+      `Priorizar reubicación VIP/VIS de ${counts.REUBICAR} predio(s) con medida REUBICAR (factorE = 0).`,
     );
-  } else if (medida === "MITIGAR") {
+  }
+  if (counts.MITIGAR > 0) {
     if (amenaza === "inundacion") {
       actions.push(
-        "Ejecutar canalización, limpieza de cauce y mejoramiento estructural de viviendas.",
+        `Ejecutar mejoramiento estructural en ${counts.MITIGAR} vivienda(s) (plan mixto) y definir cantidades de canalización/limpieza de cauce en diseño.`,
       );
     } else if (amenaza === "deslizamiento") {
       actions.push(
-        "Construir muros de contención, drenaje en ladera y mejoramiento estructural.",
+        `Ejecutar mejoramiento estructural en ${counts.MITIGAR} vivienda(s) (plan mixto) y dimensionar metros lineales de muro y drenaje en ladera.`,
       );
     } else {
       actions.push(
-        "Abrir franjas cortafuego, limpieza vegetal y mejoramiento de cerramientos.",
+        `Ejecutar mejoramiento de cerramientos en ${counts.MITIGAR} vivienda(s) (plan mixto) y dimensionar hectáreas de franja cortafuego.`,
       );
     }
-  } else if (medida === "VIGILAR") {
+  }
+  if (counts.VIGILAR > 0 && obras2026SinVisita === 0) {
     actions.push(
-      "Desplegar inspección técnica en campo y monitoreo continuo contra umbral de lluvia.",
+      `Mantener vigilancia y monitoreo contra umbral de lluvia en ${counts.VIGILAR} predio(s).`,
     );
   }
 
@@ -245,13 +324,18 @@ export function buildZonePreventionPlans(
 
   const rawPlans = zonas.map((zona) => {
     const items = inmueblesByZona.get(zona.idZona) ?? [];
-    const { principal, complementarias } = selectZonePrimaryMeasure(items);
+    const measureCounts = countZoneMeasures(items);
+    const { principal, complementarias } = selectZonePrimaryMeasure(
+      items,
+      measureCounts,
+    );
     const snapAntes = buildSnapshot(items);
 
     const afterLevels = new Map<string, RiskLevel>();
     for (const item of items) {
       const targetMeasure =
-        item.medidaRecomendada === "REUBICAR" ? "REUBICAR" : principal;
+        resolveAppliedMeasureForItem(item, "plan_completo") ??
+        item.medidaRecomendada;
       afterLevels.set(
         item.idInmueble,
         applyResidualMeasure(item, targetMeasure).nivel,
@@ -272,22 +356,17 @@ export function buildZonePreventionPlans(
       hogaresAceptaNotif += hs.filter((h) => h.aceptaNotificaciones).length;
     }
 
-    const prediosPrioritarios = Math.max(
-      1,
-      snapAntes.criticos + snapAntes.altos,
-    );
-    const costoMitigarCop =
-      prediosPrioritarios * costoMejoramientoViv +
-      obras2026SinVisita * costoVisita;
-    const costoReubicarCop =
-      Math.max(1, snapAntes.criticos) * costoReubicarViv;
+    const structuralItemsCount =
+      measureCounts.REUBICAR + measureCounts.MITIGAR;
+    const costoFase48hCop = obras2026SinVisita * costoVisita;
+    const costoFaseEstructuralCop =
+      measureCounts.REUBICAR * costoReubicarViv +
+      measureCounts.MITIGAR * costoMejoramientoViv;
+    const costoPlanRecomendadoCop = costoFaseEstructuralCop + costoFase48hCop;
 
-    const costoPlanRecomendadoCop =
-      principal === "REUBICAR"
-        ? costoReubicarCop + obras2026SinVisita * costoVisita
-        : principal === "MITIGAR"
-          ? costoMitigarCop
-          : Math.max(1, obras2026SinVisita) * costoVisita;
+    const costoMitigarCop =
+      structuralItemsCount * costoMejoramientoViv + costoFase48hCop;
+    const costoReubicarCop = structuralItemsCount * costoReubicarViv;
 
     const avgPuntaje =
       items.length > 0
@@ -309,6 +388,7 @@ export function buildZonePreventionPlans(
 
     const porqueExplicable: string[] = [
       `${snapAntes.criticos} inmuebles CRITICO y ${snapAntes.altos} ALTO de ${items.length} predios evaluados.`,
+      `Plan mixto por predio: ${measureCounts.REUBICAR} REUBICAR, ${measureCounts.MITIGAR} MITIGAR, ${measureCounts.VIGILAR} VIGILAR, ${measureCounts.COMUNICAR} COMUNICAR.`,
       `Población vulnerable en crítico: ${snapAntes.menores_5_critico} menores_5, ${snapAntes.adultos_mayores_critico} adultos_mayores, ${snapAntes.discapacidad_critico} discapacidad.`,
     ];
     if (obras2026SinVisita > 0) {
@@ -332,10 +412,11 @@ export function buildZonePreventionPlans(
       tipo_amenaza: zona.tipoAmenaza as ThreatType,
       medida_principal: principal,
       medidas_complementarias: complementarias,
+      intervenciones_por_medida: measureCounts,
       porque_explicable: porqueExplicable,
       acciones_concretas: buildZoneActions(
         zona.tipoAmenaza as ThreatType,
-        principal,
+        measureCounts,
         obras2026SinVisita,
         hogaresAceptaNotif,
       ),
@@ -359,7 +440,10 @@ export function buildZonePreventionPlans(
       hogares_acepta_notificaciones: hogaresAceptaNotif,
       costo_mitigar_cop: costoMitigarCop,
       costo_reubicar_cop: costoReubicarCop,
+      costo_fase_48h_cop: costoFase48hCop,
+      costo_fase_estructural_cop: costoFaseEstructuralCop,
       costo_plan_recomendado_cop: costoPlanRecomendadoCop,
+      supuestos_costeo: [...COSTING_ASSUMPTIONS],
       umbral_lluvia_mm_h: zona.umbralLluviaMmH,
       _avgPuntaje: avgPuntaje,
     };
@@ -394,16 +478,19 @@ export function simulateMitigationPlan(
   modo: SimulationMode,
   zonasSeleccionadas: readonly string[],
 ): MitigationSimulationResult {
+  const knownZoneIds = new Set(zones.map((z) => z.id_zona));
   const activeZones =
     modo === "zonas_seleccionadas"
-      ? Array.from(new Set(zonasSeleccionadas))
+      ? Array.from(new Set(zonasSeleccionadas)).filter((id) =>
+          knownZoneIds.has(id),
+        )
       : zones.map((z) => z.id_zona);
 
   const activeSet = new Set(activeZones);
-  const zoneById = new Map(zones.map((z) => [z.id_zona, z]));
 
   const antes = buildSnapshot(inmuebles);
   const afterLevels = new Map<string, RiskLevel>();
+  const desgloseIntervenciones = emptyMeasureCounts();
 
   for (const item of inmuebles) {
     if (!activeSet.has(item.idZona)) {
@@ -411,67 +498,56 @@ export function simulateMitigationPlan(
       continue;
     }
 
-    const zone = zoneById.get(item.idZona);
-    const effectiveMeasure: OfficialMeasure =
-      item.medidaRecomendada === "REUBICAR"
-        ? "REUBICAR"
-        : (zone?.medida_principal ?? item.medidaRecomendada);
-
-    const horizon = MEASURE_RESIDUAL_FACTORS[effectiveMeasure].horizon;
-
-    if (modo === "fase_48h" && horizon !== "48h") {
-      // En fase 48h se aplican acciones inmediatas de vigilancia/comunicación
-      const quickMeasure: OfficialMeasure =
-        item.anioConstruccionAprox === 2026 && item.sinVisitaTecnica
-          ? "VIGILAR"
-          : "COMUNICAR";
-      afterLevels.set(
-        item.idInmueble,
-        applyResidualMeasure(item, quickMeasure).nivel,
-      );
-      continue;
-    }
-
-    if (modo === "fase_estructural" && horizon !== "estructural") {
+    const applied = resolveAppliedMeasureForItem(item, modo);
+    if (!applied) {
       afterLevels.set(item.idInmueble, item.nivelRiesgo);
       continue;
     }
 
-    afterLevels.set(
-      item.idInmueble,
-      applyResidualMeasure(item, effectiveMeasure).nivel,
-    );
+    desgloseIntervenciones[applied] += 1;
+    afterLevels.set(item.idInmueble, applyResidualMeasure(item, applied).nivel);
   }
 
   const despues = buildSnapshot(inmuebles, afterLevels);
   const exitStats = countExitingCritical(inmuebles, afterLevels);
   const selectedZones = zones.filter((z) => activeSet.has(z.id_zona));
 
-  const costoTotalPlanCop = selectedZones.reduce(
-    (acc, z) => acc + z.costo_plan_recomendado_cop,
-    0,
-  );
-  const costoMitigarAltCop = selectedZones.reduce(
-    (acc, z) => acc + z.costo_mitigar_cop,
-    0,
-  );
-  const costoReubicarAltCop = selectedZones.reduce(
-    (acc, z) => acc + z.costo_reubicar_cop,
-    0,
-  );
+  const costoFase48hCop =
+    modo === "fase_estructural"
+      ? 0
+      : selectedZones.reduce((acc, z) => acc + z.costo_fase_48h_cop, 0);
+  const costoFaseEstructuralCop =
+    modo === "fase_48h"
+      ? 0
+      : selectedZones.reduce((acc, z) => acc + z.costo_fase_estructural_cop, 0);
+  const costoTotalPlanCop = costoFase48hCop + costoFaseEstructuralCop;
+
+  const costoMitigarAltCop =
+    modo === "fase_48h"
+      ? costoFase48hCop
+      : selectedZones.reduce((acc, z) => acc + z.costo_mitigar_cop, 0);
+  const costoReubicarAltCop =
+    modo === "fase_48h"
+      ? 0
+      : selectedZones.reduce((acc, z) => acc + z.costo_reubicar_cop, 0);
 
   return {
     modo,
     zonas_activas: activeZones,
     antes,
     despues,
+    desglose_intervenciones: desgloseIntervenciones,
     inmuebles_criticos_bajan_nivel: exitStats.inmuebles,
     personas_salen_de_critico: exitStats.personas,
     menores_5_protegidos: exitStats.menores5,
     adultos_mayores_protegidos: exitStats.adultosMayores,
     discapacidad_protegidos: exitStats.discapacidad,
     costo_total_plan_cop: costoTotalPlanCop,
+    costo_fase_48h_cop: costoFase48hCop,
+    costo_fase_estructural_cop: costoFaseEstructuralCop,
     costo_mitigar_alternativo_cop: costoMitigarAltCop,
     costo_reubicar_alternativo_cop: costoReubicarAltCop,
+    supuestos_costeo: [...COSTING_ASSUMPTIONS],
+    limitaciones: [...COSTING_LIMITATIONS],
   };
 }
