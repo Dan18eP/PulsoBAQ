@@ -1115,8 +1115,6 @@ export async function fetchNotificationAuditLogs(
     const zoneMap = new Map(zones.map((z) => [z.id_zona, z]));
     const mapped: NotificationAuditLogEntry[] = (res.logs ?? []).map((r) => {
       const z = zoneMap.get(r.id_zona);
-      const total = z?.hogares_total;
-      const hab = z?.hogares_acepta_notificaciones;
       return {
         id_campana: `CMP-${r.id}`,
         timestamp: new Date(r.created_at).toLocaleTimeString("es-CO", {
@@ -1125,10 +1123,6 @@ export async function fetchNotificationAuditLogs(
         id_zona: r.id_zona,
         nombre_zona: z?.nombre_zona ?? r.id_zona,
         canal: r.canal,
-        hogares_zona_total: total,
-        hogares_notificados_acepta_true: hab,
-        hogares_excluidos_habeas_data:
-          total != null && hab != null ? Math.max(0, total - hab) : undefined,
         solo_acepta_notificaciones_true: true,
         destinatario_prueba: r.destinatario_prueba ?? "+57 300***0000",
         mensaje: r.mensaje,
@@ -1147,77 +1141,48 @@ export async function dispatchZoneAlertCampaign(
   req: NotificationDispatchRequest,
   zone: ZonePreventionPlan | undefined,
 ): Promise<NotificationAuditLogEntry> {
-  const totalHogares = zone?.hogares_total ?? 94;
-  const habilitados = zone?.hogares_acepta_notificaciones ?? 74;
-  const excluidos = Math.max(0, totalHogares - habilitados);
-  const rawRecipient = req.destinatario_prueba?.trim() ?? "";
-
-  try {
     const apiRes = await apiFetch<{
-      id_campana?: string;
-      timestamp?: string;
-      id_zona?: string;
+      id_campana: string;
+      timestamp: string;
+      id_zona: string;
       nombre_zona?: string;
       hogares_zona_total?: number;
+      hogares_elegibles?: number;
       hogares_notificados?: number;
       hogares_excluidos?: number;
-      destinatario_prueba?: string;
-      estado?: string;
+      sms_prueba_aceptados?: number;
+      destinatario_prueba: string;
+      estado: string;
       provider?: string;
       provider_message_id?: string;
       error?: string;
     }>("/api/gestion/alerts/dispatch", {
       method: "POST",
-      body: JSON.stringify({
-        id_zona: req.id_zona,
-        canal: req.canal,
-        mensaje: req.mensaje,
-        ...(rawRecipient ? { destinatario_prueba: rawRecipient } : {}),
-      }),
+      body: JSON.stringify(req),
     });
 
+    if (!apiRes.id_campana || !apiRes.estado) {
+      throw new Error("El servidor no devolvió una campaña verificable.");
+    }
     return {
-      id_campana:
-        apiRes.id_campana ?? `CMP-${Date.now().toString(36).toUpperCase()}`,
-      timestamp: apiRes.timestamp
-        ? new Date(apiRes.timestamp).toLocaleTimeString("es-CO", {
-            hour12: false,
-          })
-        : new Date().toLocaleTimeString("es-CO", { hour12: false }),
-      id_zona: apiRes.id_zona ?? req.id_zona,
+      id_campana: apiRes.id_campana,
+      timestamp: new Date(apiRes.timestamp).toLocaleTimeString("es-CO", { hour12: false }),
+      id_zona: apiRes.id_zona,
       nombre_zona: apiRes.nombre_zona ?? zone?.nombre_zona ?? req.id_zona,
       canal: req.canal,
-      hogares_zona_total: apiRes.hogares_zona_total ?? totalHogares,
-      hogares_excluidos_habeas_data: apiRes.hogares_excluidos ?? excluidos,
-      hogares_notificados_acepta_true:
-        apiRes.hogares_notificados ?? habilitados,
+      hogares_zona_total: apiRes.hogares_zona_total,
+      hogares_excluidos_habeas_data: apiRes.hogares_excluidos,
+      hogares_elegibles: apiRes.hogares_elegibles,
+      hogares_notificados: apiRes.hogares_notificados,
+      sms_prueba_aceptados: apiRes.sms_prueba_aceptados,
       solo_acepta_notificaciones_true: true,
-      destinatario_prueba:
-        apiRes.destinatario_prueba ??
-        (rawRecipient || "+57 300***0000 (SMS_TEST_RECIPIENT)"),
+      destinatario_prueba: apiRes.destinatario_prueba,
       mensaje: req.mensaje,
-      estado: apiRes.estado ?? "ENVIADO_API",
+      estado: apiRes.estado,
       provider: apiRes.provider,
       provider_message_id: apiRes.provider_message_id,
-      error: apiRes.error,
+      error: apiRes.error ? "El proveedor reportó un error de envío." : undefined,
     };
-  } catch {
-    return {
-      id_campana: `CMP-${Date.now().toString(36).toUpperCase()}`,
-      timestamp: new Date().toLocaleTimeString("es-CO", { hour12: false }),
-      id_zona: req.id_zona,
-      nombre_zona: zone?.nombre_zona ?? req.id_zona,
-      canal: req.canal,
-      hogares_zona_total: totalHogares,
-      hogares_excluidos_habeas_data: excluidos,
-      hogares_notificados_acepta_true: habilitados,
-      solo_acepta_notificaciones_true: true,
-      destinatario_prueba:
-        rawRecipient || "+57 300***0000 (Número prueba equipo)",
-      mensaje: req.mensaje,
-      estado: "SIMULADO_AUDITADO",
-    };
-  }
 }
 
 export function formatCopCurrency(amountCop: number): string {

@@ -23,13 +23,9 @@ export function RainAlertsConsole({
   const [selectedZoneId, setSelectedZoneId] = useState<string>(
     alerts[0]?.id_zona ?? "ZI-01",
   );
-  const [canal, setCanal] = useState<"SMS" | "TELEGRAM" | "MULTICANAL">(
-    "MULTICANAL",
-  );
-  // Vacío por defecto para que el backend use SMS_TEST_RECIPIENT de .env (SMS E.164 real)
-  const [destinatarioPrueba, setDestinatarioPrueba] = useState<string>("");
   const [customMessage, setCustomMessage] = useState<string>("");
   const [dispatching, setDispatching] = useState<boolean>(false);
+  const [dispatchError, setDispatchError] = useState(false);
   const [auditLogs, setAuditLogs] = useState<NotificationAuditLogEntry[]>([]);
   const [logsFromDb, setLogsFromDb] = useState<boolean>(false);
 
@@ -58,19 +54,22 @@ export function RainAlertsConsole({
 
   const handleDispatch = async () => {
     setDispatching(true);
+    setDispatchError(false);
     try {
       const logEntry = await dispatchZoneAlertCampaign(
         {
           id_zona: selectedZoneId,
-          canal,
+          canal: "SMS",
           mensaje: effectiveMessage,
-          ...(destinatarioPrueba.trim()
-            ? { destinatario_prueba: destinatarioPrueba.trim() }
-            : {}),
         },
         selectedZone,
       );
-      setAuditLogs((prev) => [logEntry, ...prev]);
+      setAuditLogs((prev) => [
+        logEntry,
+        ...prev.filter((entry) => entry.id_campana !== logEntry.id_campana),
+      ]);
+    } catch {
+      setDispatchError(true);
     } finally {
       setDispatching(false);
     }
@@ -78,7 +77,7 @@ export function RainAlertsConsole({
 
   return (
     <section
-      aria-label="Consola de alertas tempranas de lluvia y despacho SMS/Telegram bajo Ley 1581"
+      aria-label="Consola de alertas de lluvia y SMS de prueba bajo Ley 1581"
       className="rounded-2xl border border-slate-800 bg-slate-900/90 p-4 shadow-lg"
     >
       <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-800 pb-3">
@@ -101,7 +100,7 @@ export function RainAlertsConsole({
           </div>
           <h3 className="mt-1.5 text-sm font-bold text-slate-100">
             Superaciones de Umbral por Estación (`2.880` lecturas) y Despacho
-            Auditable SMS Gateway / Telegram (`992 / 1.220` hogares autorizados)
+            auditable de SMS de prueba
           </h3>
         </div>
       </div>
@@ -175,41 +174,9 @@ export function RainAlertsConsole({
             </select>
           </div>
 
-          <div>
-            <label className="block text-[11px] text-slate-400">
-              Canal de despacho
-            </label>
-            <select
-              value={canal}
-              onChange={(e) =>
-                setCanal(e.target.value as "SMS" | "TELEGRAM" | "MULTICANAL")
-              }
-              aria-label="Canal de notificación"
-              className="mt-1 min-h-[38px] w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 text-xs text-slate-100"
-            >
-              <option value="MULTICANAL">
-                Multicanal (SMS Gateway + Bot Telegram)
-              </option>
-              <option value="SMS">SMS en vivo (Gateway / API)</option>
-              <option value="TELEGRAM">
-                Bot Telegram Adulto Mayor (QVAC)
-              </option>
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-[11px] text-slate-400">
-              Teléfono prueba E.164 (vacío = SMS_TEST_RECIPIENT)
-            </label>
-            <input
-              type="tel"
-              value={destinatarioPrueba}
-              onChange={(e) => setDestinatarioPrueba(e.target.value)}
-              placeholder="Ej: +573001234567 (opcional)"
-              aria-label="Número de prueba del equipo"
-              className="mt-1 min-h-[38px] w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 text-xs text-slate-100 placeholder:text-slate-500"
-            />
-          </div>
+          <p className="text-xs text-slate-400">
+            SMS al destinatario de prueba configurado en el servidor. Telegram está pendiente.
+          </p>
         </div>
 
         <div className="mt-2.5">
@@ -240,18 +207,22 @@ export function RainAlertsConsole({
 
           <button
             type="button"
-            disabled={dispatching}
+            disabled={dispatching || !selectedZone?.hogares_acepta_notificaciones}
             onClick={() => void handleDispatch()}
             className="min-h-[38px] rounded-xl bg-sky-400 px-3.5 py-1.5 text-xs font-bold text-slate-950 hover:bg-sky-300 disabled:opacity-50"
           >
             {dispatching
               ? "Despachando campaña..."
-              : `Enviar Alerta a ${selectedZone?.hogares_acepta_notificaciones ?? 0} Hogares Autorizados`}
+              : "Enviar un SMS de prueba"}
           </button>
         </div>
       </div>
 
-      {/* Bitácora auditable de campañas enviadas (PostgreSQL notificaciones_log) */}
+      {dispatchError && (
+        <p role="alert" className="mt-2 text-xs text-rose-300">
+          No se pudo confirmar el despacho. Consulta la bitácora antes de volver a enviar.
+        </p>
+      )}
       <div className="mt-3.5">
         <div className="flex items-center justify-between">
           <p className="text-xs font-semibold text-slate-300">
@@ -276,16 +247,22 @@ export function RainAlertsConsole({
                     {log.id_campana} · {log.timestamp} · {log.id_zona} (
                     {log.canal})
                   </span>
-                  {log.hogares_notificados_acepta_true != null &&
+                  {log.hogares_elegibles != null &&
                     log.hogares_zona_total != null && (
                       <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-200">
                         acepta_notificaciones=True:{" "}
-                        {log.hogares_notificados_acepta_true}/
+                        {log.hogares_elegibles}/
                         {log.hogares_zona_total} (
                         {log.hogares_excluidos_habeas_data ?? 0} excluidos)
                       </span>
                     )}
                 </div>
+                {log.sms_prueba_aceptados != null && (
+                  <p className="mt-1 text-slate-400">
+                    SMS de prueba aceptados: {log.sms_prueba_aceptados} ·
+                    Hogares notificados: {log.hogares_notificados ?? 0}
+                  </p>
+                )}
                 <p className="mt-1 text-slate-400">
                   Destino prueba: <code>{log.destinatario_prueba}</code> ·
                   Estado: <strong>{log.estado}</strong>
