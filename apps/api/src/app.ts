@@ -1,3 +1,4 @@
+import { createVigiaOperationsRoutes } from "./interfaces/routes/vigia-operations.js";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { serveStatic } from "@hono/node-server/serve-static";
@@ -13,6 +14,8 @@ import { createCampoRoutes } from "./interfaces/routes/campo.js";
 import { createGestionInmueblesRoutes } from "./interfaces/routes/gestion-inmuebles.js";
 import { createGestionPlanRoutes } from "./interfaces/routes/gestion-plan.js";
 import { createPublicRoutes } from "./interfaces/routes/public.js";
+
+import { createVigiaRoutes } from './interfaces/routes/vigia.js';
 
 export function createApp() {
   const app = new Hono<{ Variables: AppVariables }>();
@@ -59,6 +62,8 @@ export function createApp() {
   app.route("/", createGestionPlanRoutes());
   app.route("/", createCampoRoutes());
   app.route("/", createAlertsRoutes());
+  app.route("/", createVigiaRoutes());
+  app.route("/", createVigiaOperationsRoutes());
   app.route("/", createAssistantRoutes());
   app.route("/", createPublicRoutes());
 

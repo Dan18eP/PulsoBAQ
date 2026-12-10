@@ -1,4 +1,8 @@
-import type { Map25DBaseStyle, Map25DMode } from "./types";
+import type {
+  Map25DBaseStyle,
+  Map25DMode,
+  SimulatorIntensity,
+} from "./types";
 
 interface MapLegendProps {
   mode: Map25DMode;
@@ -6,6 +10,14 @@ interface MapLegendProps {
   onChangeBaseStyle: (style: Map25DBaseStyle) => void;
   showVegetation: boolean;
   onToggleVegetation: () => void;
+  showTerrain: boolean;
+  onToggleTerrain: () => void;
+  terrainExaggeration: number;
+  onChangeTerrainExaggeration: (exaggeration: number) => void;
+  simIntensity: SimulatorIntensity;
+  onChangeSimIntensity: (intensity: SimulatorIntensity) => void;
+  simPlaying: boolean;
+  onToggleSimPlaying: () => void;
   isolateSingleZone: boolean;
   onToggleIsolateZone: () => void;
   focusedZonaId: string | null;
@@ -13,10 +25,19 @@ interface MapLegendProps {
   isOfflineFallback?: boolean;
 }
 
-const LEGEND_PILLS = [
-  { label: "Alto (Rojo)", color: "#ef4444" },
-  { label: "Medio (Naranja)", color: "#f97316" },
-  { label: "Bajo (Amarillo)", color: "#eab308" },
+const DISASTER_LEGEND = [
+  {
+    label: "Inundación (Celeste → Azul)",
+    gradient: "linear-gradient(90deg, #dbeafe, #3b82f6, #1e3a8a)",
+  },
+  {
+    label: "Incendio (Coral → Rojo + Fuego)",
+    gradient: "linear-gradient(90deg, #fed7aa, #ef4444, #991b1b)",
+  },
+  {
+    label: "Deslizamiento (Ocre → Baches)",
+    gradient: "linear-gradient(90deg, #fef3c7, #fb923c, #7c2d12)",
+  },
 ] as const;
 
 export function MapLegend({
@@ -25,6 +46,14 @@ export function MapLegend({
   onChangeBaseStyle,
   showVegetation,
   onToggleVegetation,
+  showTerrain,
+  onToggleTerrain,
+  terrainExaggeration,
+  onChangeTerrainExaggeration,
+  simIntensity,
+  onChangeSimIntensity,
+  simPlaying,
+  onToggleSimPlaying,
   isolateSingleZone,
   onToggleIsolateZone,
   focusedZonaId,
@@ -33,18 +62,17 @@ export function MapLegend({
 }: MapLegendProps) {
   return (
     <>
-      {/* Drawer compacto de capas al pulsar el botón Layers en la columna derecha */}
       {layersMenuOpen && (
-        <div className="animate-gentle-enter pointer-events-auto absolute right-14 top-3 z-20 w-56 rounded-2xl border border-navy-100 bg-white/95 p-3 text-xs text-navy-600 shadow-xl backdrop-blur-md">
+        <div className="animate-gentle-enter pointer-events-auto absolute right-14 top-3 z-20 w-64 rounded-2xl border border-navy-100 bg-white/95 p-3 text-xs text-navy-600 shadow-xl backdrop-blur-md">
           <p className="font-display text-xs font-bold text-navy-600">
-            Capas y Escena Urbana
+            Capas, Relieve 3D y Simulador
           </p>
 
           <div className="mt-2 flex gap-1">
             <button
               type="button"
               onClick={() => onChangeBaseStyle("liberty")}
-              className={`min-h-[32px] flex-1 rounded-xl px-2 text-[11px] font-semibold transition ${
+              className={`min-h-[30px] flex-1 rounded-xl px-2 text-[11px] font-semibold transition ${
                 baseStyle === "liberty"
                   ? "bg-navy-600 text-white"
                   : "bg-navy-50 text-ink-soft hover:bg-navy-100"
@@ -55,7 +83,7 @@ export function MapLegend({
             <button
               type="button"
               onClick={() => onChangeBaseStyle("satellite")}
-              className={`min-h-[32px] flex-1 rounded-xl px-2 text-[11px] font-semibold transition ${
+              className={`min-h-[30px] flex-1 rounded-xl px-2 text-[11px] font-semibold transition ${
                 baseStyle === "satellite"
                   ? "bg-navy-600 text-white"
                   : "bg-navy-50 text-ink-soft hover:bg-navy-100"
@@ -65,13 +93,13 @@ export function MapLegend({
             </button>
           </div>
 
-          <div className="mt-2 space-y-1.5 border-t border-navy-100 pt-2">
+          <div className="mt-2.5 space-y-1.5 border-t border-navy-100 pt-2">
             <button
               type="button"
               onClick={onToggleVegetation}
-              className="flex w-full items-center justify-between rounded-xl px-2 py-1.5 text-[11px] font-semibold transition hover:bg-navy-50"
+              className="flex w-full items-center justify-between rounded-xl px-2 py-1 text-[11px] font-semibold transition hover:bg-navy-50"
             >
-              <span>Parques y árboles 2.5D</span>
+              <span>Zonas verdes 2.5D</span>
               <span
                 className={`rounded-full px-2 py-0.5 text-[10px] ${
                   showVegetation
@@ -85,10 +113,46 @@ export function MapLegend({
 
             <button
               type="button"
-              onClick={onToggleIsolateZone}
-              className="flex w-full items-center justify-between rounded-xl px-2 py-1.5 text-[11px] font-semibold transition hover:bg-navy-50"
+              onClick={onToggleTerrain}
+              className="flex w-full items-center justify-between rounded-xl px-2 py-1 text-[11px] font-semibold transition hover:bg-navy-50"
             >
-              <span>Solo zona visible</span>
+              <span>Relieve 3D (Terrarium)</span>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] ${
+                  showTerrain
+                    ? "bg-sky-100 text-sky-700"
+                    : "bg-navy-50 text-ink-muted"
+                }`}
+              >
+                {showTerrain ? `${terrainExaggeration}×` : "No"}
+              </span>
+            </button>
+
+            {showTerrain && (
+              <div className="flex gap-1 px-2">
+                {[1.5, 2.5, 4].map((ex) => (
+                  <button
+                    key={ex}
+                    type="button"
+                    onClick={() => onChangeTerrainExaggeration(ex)}
+                    className={`flex-1 rounded-lg py-1 text-[10px] font-bold transition ${
+                      terrainExaggeration === ex
+                        ? "bg-navy-600 text-yellow-400"
+                        : "bg-navy-50 text-ink-soft hover:bg-navy-100"
+                    }`}
+                  >
+                    {ex}×
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={onToggleIsolateZone}
+              className="flex w-full items-center justify-between rounded-xl px-2 py-1 text-[11px] font-semibold transition hover:bg-navy-50"
+            >
+              <span>Solo sector en foco</span>
               <span
                 className={`rounded-full px-2 py-0.5 text-[10px] ${
                   isolateSingleZone
@@ -96,9 +160,40 @@ export function MapLegend({
                     : "bg-navy-50 text-ink-muted"
                 }`}
               >
-                {isolateSingleZone ? focusedZonaId ?? "Foco" : "Todas"}
+                {isolateSingleZone ? focusedZonaId ?? "Foco" : "Todos"}
               </span>
             </button>
+          </div>
+
+          <div className="mt-2.5 border-t border-navy-100 pt-2">
+            <div className="flex items-center justify-between px-1">
+              <span className="text-[11px] font-bold text-navy-600">
+                Simulador de Desastre
+              </span>
+              <button
+                type="button"
+                onClick={onToggleSimPlaying}
+                className="rounded-full bg-navy-50 px-2 py-0.5 text-[10px] font-bold text-navy-600 hover:bg-navy-100"
+              >
+                {simPlaying ? "Pausar" : "Reanudar"}
+              </button>
+            </div>
+            <div className="mt-1.5 flex gap-1">
+              {(["moderado", "alerta", "critico"] as const).map((lvl) => (
+                <button
+                  key={lvl}
+                  type="button"
+                  onClick={() => onChangeSimIntensity(lvl)}
+                  className={`flex-1 rounded-lg py-1 text-[10px] font-bold capitalize transition ${
+                    simIntensity === lvl
+                      ? "bg-red-600 text-white"
+                      : "bg-navy-50 text-ink-soft hover:bg-navy-100"
+                  }`}
+                >
+                  {lvl}
+                </button>
+              ))}
+            </div>
           </div>
 
           {isOfflineFallback && (
@@ -109,30 +204,20 @@ export function MapLegend({
         </div>
       )}
 
-      {/* Leyenda pill centrada inferior (idéntica al mockup Centro de Gestión del Riesgo) */}
-      <div className="pointer-events-auto absolute bottom-3 left-1/2 z-10 flex max-w-[92%] -translate-x-1/2 flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-full border border-navy-100 bg-white/95 px-4 py-1.5 text-[11px] font-medium text-navy-600 shadow-md backdrop-blur-md">
+      {/* Leyenda pill inferior centrada: gradiente directo sobre viviendas */}
+      <div className="pointer-events-auto absolute bottom-3 left-1/2 z-10 flex max-w-[94%] -translate-x-1/2 flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-full border border-navy-100 bg-white/95 px-4 py-1.5 text-[11px] font-medium text-navy-600 shadow-md backdrop-blur-md">
         <span className="font-semibold text-navy-600">
-          {mode === "consulta" ? "Riesgo Zonal (Ley 1581):" : "Riesgo (Ley 1523):"}
+          {mode === "consulta" ? "Afectación en Viviendas:" : "Simulación 2.5D:"}
         </span>
-        {LEGEND_PILLS.map((item) => (
+        {DISASTER_LEGEND.map((item) => (
           <span key={item.label} className="inline-flex items-center gap-1.5 whitespace-nowrap">
             <span
-              className="h-2.5 w-2.5 shrink-0 rounded-full"
-              style={{ backgroundColor: item.color }}
+              className="h-2.5 w-5 shrink-0 rounded-full"
+              style={{ background: item.gradient }}
             />
             <span>{item.label}</span>
           </span>
         ))}
-        <span className="hidden items-center gap-1.5 whitespace-nowrap sm:inline-flex">
-          <span className="h-0.5 w-3.5 rounded-full bg-red-500" />
-          <span>Línea crítica</span>
-        </span>
-        {mode !== "consulta" && (
-          <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-            <span className="h-0.5 w-3.5 rounded-full bg-[#22d3ee]" />
-            <span>Arroyo oficial</span>
-          </span>
-        )}
       </div>
     </>
   );
