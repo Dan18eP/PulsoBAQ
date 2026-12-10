@@ -9,6 +9,7 @@ import {
 } from "../risk/inmuebles-service.js";
 
 export type EstadoEstructural = "Bueno" | "Regular" | "Malo";
+export class VisitConflictError extends Error {}
 
 export interface ListCampoVisitasFilters {
   idZona?: string;
@@ -40,6 +41,7 @@ export interface VisitaRecord {
   idInmueble: string;
   funcionarioUserId: string;
   estadoEstructuralReportado: string;
+  estadoAnterior?: string | null;
   esObraNueva2026: boolean;
   observaciones: string | null;
   idempotencyKey: string | null;
@@ -87,6 +89,7 @@ export interface CampoVisitTxOps {
     idInmueble: string;
     funcionarioUserId: string;
     estadoEstructuralReportado: EstadoEstructural;
+    estadoAnterior?: string;
     esObraNueva2026: boolean;
     observaciones: string | null;
     latitudCampo: number | null;
@@ -169,6 +172,9 @@ const drizzleCampoVisitasRepository: CampoVisitasRepository = {
 
   async runVisitTransaction<T>(fn: (txOps: CampoVisitTxOps) => Promise<T>): Promise<T> {
     return db.transaction(async (tx) => {
+      // A visit recalculates the complete ranking. Serialize writers before any
+      // property row lock so visits to different properties cannot deadlock.
+      await tx.execute(sql`select pg_advisory_xact_lock(7260311)`);
       const txOps: CampoVisitTxOps = {
         async findExistingByIdempotencyKey(idInmueble, idempotencyKey) {
           const [row] = await tx
@@ -189,7 +195,7 @@ const drizzleCampoVisitasRepository: CampoVisitasRepository = {
             .select()
             .from(inmuebles)
             .where(eq(inmuebles.idInmueble, idInmueble))
-            .limit(1);
+            .limit(1).for('update');
           return row ?? null;
         },
         async countInmuebles() {
@@ -263,6 +269,12 @@ export function createCampoVisitasService(
             cleanIdempotencyKey,
           );
           if (previousVisita) {
+            if (previousVisita.funcionarioUserId !== funcionarioUserId ||
+                previousVisita.estadoEstructuralReportado !== input.estado_estructural_reportado ||
+                previousVisita.esObraNueva2026 !== Boolean(input.es_obra_nueva_2026) ||
+                previousVisita.observaciones !== (input.observaciones?.trim() || null)) {
+              throw new VisitConflictError('La clave ya corresponde a otra visita.');
+            }
             const totalCount = await txOps.countInmuebles();
             return {
               visita: {
@@ -290,6 +302,7 @@ export function createCampoVisitasService(
           idInmueble: input.id_inmueble,
           funcionarioUserId,
           estadoEstructuralReportado: input.estado_estructural_reportado,
+          estadoAnterior: existing.estadoEstructural,
           esObraNueva2026,
           observaciones: input.observaciones?.trim() || null,
           latitudCampo: input.latitud_campo ?? null,

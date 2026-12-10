@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import {
   campoVisitasService,
+  VisitConflictError,
   VALID_ESTADOS_ESTRUCTURALES,
   type CampoVisitasService,
   type EstadoEstructural,
@@ -92,6 +93,13 @@ export function createCampoRoutes(
     } catch {
       return c.json({ error: "Payload JSON inválido" }, 400);
     }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return c.json({ error: 'Objeto JSON requerido.' }, 400);
+    if ((body.es_obra_nueva_2026 !== undefined && typeof body.es_obra_nueva_2026 !== 'boolean') ||
+        (body.observaciones !== undefined && (typeof body.observaciones !== 'string' || body.observaciones.length > 2000)) ||
+        (body.idempotency_key !== undefined && (typeof body.idempotency_key !== 'string' || body.idempotency_key.length > 128))) return c.json({ error: 'Campos de visita inválidos.' }, 400);
+    if ((body.latitud_campo !== undefined || body.longitud_campo !== undefined) &&
+        (typeof body.latitud_campo !== 'number' || !Number.isFinite(body.latitud_campo) || Math.abs(body.latitud_campo) > 90 ||
+         typeof body.longitud_campo !== 'number' || !Number.isFinite(body.longitud_campo) || Math.abs(body.longitud_campo) > 180)) return c.json({ error: 'Coordenadas inválidas.' }, 400);
 
     const idInmueble =
       typeof body.id_inmueble === "string" ? body.id_inmueble.trim() : "";
@@ -100,7 +108,7 @@ export function createCampoRoutes(
         ? (body.estado_estructural_reportado.trim() as EstadoEstructural)
         : undefined;
 
-    if (!idInmueble) {
+    if (!/^[\w-]{1,100}$/.test(idInmueble)) {
       return c.json({ error: "id_inmueble es obligatorio" }, 400);
     }
     if (!estado || !VALID_ESTADOS_ESTRUCTURALES.has(estado)) {
@@ -120,6 +128,8 @@ export function createCampoRoutes(
         : undefined);
 
     const user = c.get("user");
+    if (idempotencyKey && idempotencyKey.length > 128) return c.json({ error: 'Clave inválida.' }, 400);
+    try {
     const result = await service.registerCampoVisita(
       {
         id_inmueble: idInmueble,
@@ -145,6 +155,10 @@ export function createCampoRoutes(
     }
 
     return c.json(result, result.deduplicado ? 200 : 201);
+    } catch (error) {
+      if (error instanceof VisitConflictError) return c.json({ error: error.message }, 409);
+      return c.json({ error: 'No se confirmó el registro. Consulta el historial antes de reenviar.' }, 503);
+    }
   });
 
   return router;

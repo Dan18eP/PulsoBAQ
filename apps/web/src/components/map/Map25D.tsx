@@ -21,7 +21,7 @@ import {
   type RawRenderedBuilding,
 } from "./realBuildingHazardMapper";
 import { MapLegend } from "./MapLegend";
-import { SAMPLE_INMUEBLES_MOCK, SAMPLE_ZONAS_MOCK } from "./sampleMock";
+import { SAMPLE_ZONAS_MOCK } from "./sampleMock";
 import {
   BARRANQUILLA_EXTERIOR_MASK_GEOJSON,
   BARRANQUILLA_JURISDICTION_GEOJSON,
@@ -581,7 +581,7 @@ export function Map25D({
 
   // Ley 1581 de 2012: en modo 'consulta' jamás cargamos predios individuales al mapa.
   const activeInmuebles = useMemo(
-    () => (mode === "consulta" ? null : (inmueblesGeoJson ?? SAMPLE_INMUEBLES_MOCK)),
+    () => (mode === "consulta" ? null : (inmueblesGeoJson ?? null)),
     [mode, inmueblesGeoJson],
   );
 
