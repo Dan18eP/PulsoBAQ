@@ -1,0 +1,380 @@
+[
+  {
+    "archivo": "inmuebles.csv",
+    "campo": "id_inmueble",
+    "tipo": "texto",
+    "descripcion": "Identificador único del inmueble (llave primaria).",
+    "ejemplo": "INM-00001"
+  },
+  {
+    "archivo": "inmuebles.csv",
+    "campo": "codigo_predial",
+    "tipo": "texto",
+    "descripcion": "Código catastral ficticio. Vacío si la ocupación es informal (sin predio legalizado).",
+    "ejemplo": "9999901045 1234567"
+  },
+  {
+    "archivo": "inmuebles.csv",
+    "campo": "direccion_aprox",
+    "tipo": "texto",
+    "descripcion": "Dirección aproximada ficticia.",
+    "ejemplo": "Calle 45 # 12-30"
+  },
+  {
+    "archivo": "inmuebles.csv",
+    "campo": "barrio",
+    "tipo": "texto",
+    "descripcion": "Barrio (nombre ficticio). Algunos vienen en MAYÚSCULAS (error intencional).",
+    "ejemplo": "San Isidro"
+  },
+  {
+    "archivo": "inmuebles.csv",
+    "campo": "localidad",
+    "tipo": "texto",
+    "descripcion": "Localidad (división territorial ficticia).",
+    "ejemplo": "Localidad Suroriente"
+  },
+  {
+    "archivo": "inmuebles.csv",
+    "campo": "latitud / longitud",
+    "tipo": "decimal",
+    "descripcion": "Coordenadas WGS84 (EPSG:4326). Hay 3 filas con lat/lon invertidas (error intencional).",
+    "ejemplo": "10.9655 / -74.7765"
+  },
+  {
+    "archivo": "inmuebles.csv",
+    "campo": "id_zona",
+    "tipo": "texto",
+    "descripcion": "Zona de amenaza a la que pertenece (ver zonas_amenaza.geojson).",
+    "ejemplo": "ZI-01"
+  },
+  {
+    "archivo": "inmuebles.csv",
+    "campo": "tipo_amenaza",
+    "tipo": "categoría",
+    "descripcion": "inundacion | deslizamiento | incendio_forestal",
+    "ejemplo": "inundacion"
+  },
+  {
+    "archivo": "inmuebles.csv",
+    "campo": "fuente_amenaza",
+    "tipo": "texto",
+    "descripcion": "Origen de la amenaza: desbordamiento de cauce, desbordamiento del río, ladera o incendio de cobertura vegetal.",
+    "ejemplo": "Desbordamiento de cauce"
+  },
+  {
+    "archivo": "inmuebles.csv",
+    "campo": "nivel_amenaza",
+    "tipo": "categoría",
+    "descripcion": "Nivel de AMENAZA del sitio (no es el riesgo): alta | media | baja.",
+    "ejemplo": "alta"
+  },
+  {
+    "archivo": "inmuebles.csv",
+    "campo": "distancia_cauce_m",
+    "tipo": "entero",
+    "descripcion": "Distancia en metros al cauce o cuerpo de agua. Solo zonas de inundación.",
+    "ejemplo": "45"
+  },
+  {
+    "archivo": "inmuebles.csv",
+    "campo": "distancia_vegetacion_m",
+    "tipo": "entero",
+    "descripcion": "Distancia en metros al borde de la cobertura vegetal. Solo zonas de incendio forestal.",
+    "ejemplo": "30"
+  },
+  {
+    "archivo": "inmuebles.csv",
+    "campo": "pendiente_terreno_pct",
+    "tipo": "decimal",
+    "descripcion": "Pendiente del terreno en %. Clave para deslizamiento.",
+    "ejemplo": "38.5"
+  },
+  {
+    "archivo": "inmuebles.csv",
+    "campo": "uso",
+    "tipo": "categoría",
+    "descripcion": "Residencial | Mixto | Comercial",
+    "ejemplo": "Residencial"
+  },
+  {
+    "archivo": "inmuebles.csv",
+    "campo": "estrato",
+    "tipo": "entero",
+    "descripcion": "Estrato socioeconómico 1 a 3.",
+    "ejemplo": "1"
+  },
+  {
+    "archivo": "inmuebles.csv",
+    "campo": "tipo_ocupacion",
+    "tipo": "categoría",
+    "descripcion": "Formal | Informal (invasión o sin legalizar).",
+    "ejemplo": "Informal"
+  },
+  {
+    "archivo": "inmuebles.csv",
+    "campo": "material_predominante",
+    "tipo": "categoría",
+    "descripcion": "Bloque/concreto | Bahareque | Madera | Materiales recuperados | Mixto. Tiene vacíos.",
+    "ejemplo": "Madera"
+  },
+  {
+    "archivo": "inmuebles.csv",
+    "campo": "num_pisos",
+    "tipo": "entero",
+    "descripcion": "Número de pisos.",
+    "ejemplo": "1"
+  },
+  {
+    "archivo": "inmuebles.csv",
+    "campo": "anio_construccion_aprox",
+    "tipo": "entero",
+    "descripcion": "Año aproximado de construcción. 2026 = construcción nueva detectada este año.",
+    "ejemplo": "2026"
+  },
+  {
+    "archivo": "inmuebles.csv",
+    "campo": "estado_estructural",
+    "tipo": "categoría",
+    "descripcion": "Bueno | Regular | Malo. Tiene vacíos.",
+    "ejemplo": "Malo"
+  },
+  {
+    "archivo": "inmuebles.csv",
+    "campo": "area_construida_m2",
+    "tipo": "entero",
+    "descripcion": "Área construida aproximada en m².",
+    "ejemplo": "42"
+  },
+  {
+    "archivo": "inmuebles.csv",
+    "campo": "tiene_alcantarillado",
+    "tipo": "booleano",
+    "descripcion": "Si el inmueble tiene conexión a alcantarillado.",
+    "ejemplo": "False"
+  },
+  {
+    "archivo": "inmuebles.csv",
+    "campo": "tiene_muro_contencion",
+    "tipo": "booleano",
+    "descripcion": "Solo zonas de deslizamiento: si hay muro de contención.",
+    "ejemplo": "False"
+  },
+  {
+    "archivo": "inmuebles.csv",
+    "campo": "eventos_previos",
+    "tipo": "entero",
+    "descripcion": "Número de eventos (inundación, deslizamiento) registrados en el inmueble.",
+    "ejemplo": "2"
+  },
+  {
+    "archivo": "inmuebles.csv",
+    "campo": "fecha_ultimo_evento",
+    "tipo": "fecha",
+    "descripcion": "Fecha del último evento (AAAA-MM-DD).",
+    "ejemplo": "2022-10-14"
+  },
+  {
+    "archivo": "inmuebles.csv",
+    "campo": "num_hogares",
+    "tipo": "entero",
+    "descripcion": "Hogares que viven en el inmueble. Coincide con hogares.csv.",
+    "ejemplo": "2"
+  },
+  {
+    "archivo": "inmuebles.csv",
+    "campo": "num_personas",
+    "tipo": "entero",
+    "descripcion": "Total de personas (suma de hogares).",
+    "ejemplo": "7"
+  },
+  {
+    "archivo": "inmuebles.csv",
+    "campo": "menores_5",
+    "tipo": "entero",
+    "descripcion": "Niños menores de 5 años.",
+    "ejemplo": "1"
+  },
+  {
+    "archivo": "inmuebles.csv",
+    "campo": "adultos_mayores",
+    "tipo": "entero",
+    "descripcion": "Personas mayores de 60 años.",
+    "ejemplo": "1"
+  },
+  {
+    "archivo": "inmuebles.csv",
+    "campo": "personas_discapacidad",
+    "tipo": "entero",
+    "descripcion": "Personas con discapacidad.",
+    "ejemplo": "0"
+  },
+  {
+    "archivo": "inmuebles.csv",
+    "campo": "avaluo_catastral_cop",
+    "tipo": "entero",
+    "descripcion": "Avalúo ficticio en pesos. Vacío si es informal.",
+    "ejemplo": "48000000"
+  },
+  {
+    "archivo": "inmuebles.csv",
+    "campo": "fecha_ultima_visita",
+    "tipo": "fecha",
+    "descripcion": "Última visita técnica de Gestión del Riesgo. Vacío = nunca visitado.",
+    "ejemplo": "2024-03-02"
+  },
+  {
+    "archivo": "hogares.csv",
+    "campo": "id_hogar",
+    "tipo": "texto",
+    "descripcion": "Identificador del hogar (llave primaria).",
+    "ejemplo": "HOG-00001"
+  },
+  {
+    "archivo": "hogares.csv",
+    "campo": "id_inmueble",
+    "tipo": "texto",
+    "descripcion": "Llave foránea hacia inmuebles.csv.",
+    "ejemplo": "INM-00001"
+  },
+  {
+    "archivo": "hogares.csv",
+    "campo": "num_personas / menores_5 / adultos_mayores / personas_discapacidad",
+    "tipo": "entero",
+    "descripcion": "Composición del hogar.",
+    "ejemplo": "4 / 1 / 0 / 0"
+  },
+  {
+    "archivo": "hogares.csv",
+    "campo": "jefe_hogar_sexo",
+    "tipo": "categoría",
+    "descripcion": "F | M",
+    "ejemplo": "F"
+  },
+  {
+    "archivo": "hogares.csv",
+    "campo": "jefe_hogar_rango_edad",
+    "tipo": "categoría",
+    "descripcion": "18-28 | 29-45 | 46-60 | 60+",
+    "ejemplo": "29-45"
+  },
+  {
+    "archivo": "hogares.csv",
+    "campo": "grupo_sisben",
+    "tipo": "categoría",
+    "descripcion": "A (pobreza extrema) | B | C | D | Sin encuesta",
+    "ejemplo": "A"
+  },
+  {
+    "archivo": "hogares.csv",
+    "campo": "tenencia",
+    "tipo": "categoría",
+    "descripcion": "Propia | Arriendo | Posesión sin título | Familiar/cedida",
+    "ejemplo": "Arriendo"
+  },
+  {
+    "archivo": "hogares.csv",
+    "campo": "canal_contacto_preferido",
+    "tipo": "categoría",
+    "descripcion": "WhatsApp | Llamada | SMS | Visita presencial",
+    "ejemplo": "WhatsApp"
+  },
+  {
+    "archivo": "hogares.csv",
+    "campo": "telefono_enmascarado",
+    "tipo": "texto",
+    "descripcion": "Teléfono ficticio y enmascarado. No hay nombres ni documentos.",
+    "ejemplo": "300***1234"
+  },
+  {
+    "archivo": "hogares.csv",
+    "campo": "acepta_notificaciones",
+    "tipo": "booleano",
+    "descripcion": "Si el hogar autorizó recibir mensajes (habeas data).",
+    "ejemplo": "True"
+  },
+  {
+    "archivo": "zonas_amenaza.geojson",
+    "campo": "id_zona / nombre_zona",
+    "tipo": "texto",
+    "descripcion": "Zona de amenaza. ZI = inundación, ZD = deslizamiento, ZF = incendio forestal.",
+    "ejemplo": "ZI-01"
+  },
+  {
+    "archivo": "zonas_amenaza.geojson",
+    "campo": "elemento",
+    "tipo": "categoría",
+    "descripcion": "zona (polígono) | cauce (línea del cuerpo de agua que se desborda).",
+    "ejemplo": "zona"
+  },
+  {
+    "archivo": "zonas_amenaza.geojson",
+    "campo": "nivel_amenaza",
+    "tipo": "categoría",
+    "descripcion": "alta (polígono interior) | media (polígono exterior). Vacío en cauces.",
+    "ejemplo": "alta"
+  },
+  {
+    "archivo": "zonas_amenaza.geojson",
+    "campo": "tipo_amenaza / fuente / localidad / barrios",
+    "tipo": "texto",
+    "descripcion": "Atributos descriptivos de la zona.",
+    "ejemplo": "inundacion"
+  },
+  {
+    "archivo": "zonas_amenaza.geojson",
+    "campo": "umbral_lluvia_mm_h",
+    "tipo": "entero",
+    "descripcion": "Lluvia (mm en una hora) a partir de la cual la zona se considera en peligro. Vacío en zonas de incendio. Para el bonus de alerta.",
+    "ejemplo": "25"
+  },
+  {
+    "archivo": "eventos_historicos.csv",
+    "campo": "id_evento, fecha, tipo_evento, id_zona, barrio, latitud, longitud",
+    "tipo": "varios",
+    "descripcion": "Eventos de emergencia 2015-2026 por zona (inundación, deslizamiento, incendio).",
+    "ejemplo": "EVT-0001"
+  },
+  {
+    "archivo": "eventos_historicos.csv",
+    "campo": "lluvia_mm_24h",
+    "tipo": "decimal",
+    "descripcion": "Lluvia acumulada en 24 h el día del evento (0 en incendios).",
+    "ejemplo": "62.4"
+  },
+  {
+    "archivo": "eventos_historicos.csv",
+    "campo": "viviendas_afectadas / viviendas_destruidas / personas_afectadas / personas_heridas",
+    "tipo": "entero",
+    "descripcion": "Impacto del evento.",
+    "ejemplo": "8 / 1 / 30 / 0"
+  },
+  {
+    "archivo": "eventos_historicos.csv",
+    "campo": "atendido_por",
+    "tipo": "categoría",
+    "descripcion": "Entidad que atendió.",
+    "ejemplo": "Bomberos"
+  },
+  {
+    "archivo": "estaciones_lluvia.csv",
+    "campo": "id_estacion, nombre, latitud, longitud, zonas_cubiertas",
+    "tipo": "varios",
+    "descripcion": "Estaciones pluviométricas ficticias y las zonas que cubren. Bonus.",
+    "ejemplo": "EST-01"
+  },
+  {
+    "archivo": "lluvia_horaria_sep2026.csv",
+    "campo": "id_estacion, fecha_hora, lluvia_mm",
+    "tipo": "varios",
+    "descripcion": "Lluvia hora a hora por estación, septiembre 2026. Bonus de alerta temprana.",
+    "ejemplo": "EST-01, 2026-09-03 15:00, 18.2"
+  },
+  {
+    "archivo": "costos_referencia.csv",
+    "campo": "intervencion, unidad, costo_referencia_cop",
+    "tipo": "varios",
+    "descripcion": "Costos de referencia FICTICIOS para comparar mitigar vs. reubicar. Bonus.",
+    "ejemplo": "Reubicación de vivienda, vivienda, 135000000"
+  }
+]
