@@ -26,7 +26,7 @@ export function RainAlertsConsole({
   const [canal, setCanal] = useState<"SMS" | "TELEGRAM" | "MULTICANAL">(
     "MULTICANAL",
   );
-  // Vacío por defecto para que el backend use SMS_TEST_RECIPIENT de .env (Twilio E.164 real)
+  // Vacío por defecto para que el backend use SMS_TEST_RECIPIENT de .env (SMS E.164 real)
   const [destinatarioPrueba, setDestinatarioPrueba] = useState<string>("");
   const [customMessage, setCustomMessage] = useState<string>("");
   const [dispatching, setDispatching] = useState<boolean>(false);
@@ -101,7 +101,7 @@ export function RainAlertsConsole({
           </div>
           <h3 className="mt-1.5 text-sm font-bold text-slate-100">
             Superaciones de Umbral por Estación (`2.880` lecturas) y Despacho
-            Auditable SMS Twilio / Telegram (`992 / 1.220` hogares autorizados)
+            Auditable SMS Gateway / Telegram (`992 / 1.220` hogares autorizados)
           </h3>
         </div>
       </div>
@@ -188,9 +188,9 @@ export function RainAlertsConsole({
               className="mt-1 min-h-[38px] w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 text-xs text-slate-100"
             >
               <option value="MULTICANAL">
-                Multicanal (SMS Twilio + Bot Telegram)
+                Multicanal (SMS Gateway + Bot Telegram)
               </option>
-              <option value="SMS">SMS en vivo (Twilio REST API)</option>
+              <option value="SMS">SMS en vivo (Gateway / API)</option>
               <option value="TELEGRAM">
                 Bot Telegram Adulto Mayor (QVAC)
               </option>
