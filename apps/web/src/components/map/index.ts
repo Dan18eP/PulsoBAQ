@@ -56,6 +56,13 @@ export {
   resolveFocusedZoneId,
   type ViewportBounds,
 } from "./geoFilter";
+export {
+  buildRealBuildingsCollection,
+  classifyRealBuildingsHazard,
+  distanceMeters,
+  pointInZonaGeometry,
+  type RawRenderedBuilding,
+} from "./realBuildingHazardMapper";
 export type {
   Inmueble25DCollection,
   Inmueble25DFeature,
