@@ -3,21 +3,35 @@ import { AppShell } from "./components/layout/AppShell";
 import { useNavigation } from "./components/layout/navigation";
 import { LoginPage } from "./features/auth/LoginPage";
 import { RoleGuard } from "./features/auth/RoleGuard";
+import { extractUserRole, getPostLoginRoute } from "./features/auth/authHelpers";
+import { useSession } from "./lib/auth-client";
 import { ConsultaPage } from "./features/consulta/ConsultaPage";
 import {
   fetchActivePublicAlerts,
   type PublicAlertsFetchResult,
 } from "./features/consulta/consultaApi";
 import { GestionPage } from "./features/gestion/GestionPage";
+import { JoinVigia, EnrollVigia } from "./features/vigia/VigiaForms";
+import { VigiaPage } from "./features/vigia/VigiaPage";
 import { CampoPage } from "./features/campo/CampoPage";
 
 export default function App() {
   const { pathname, search, isPublicPortal, navigate } = useNavigation();
+  const { data: sessionData, isPending: isSessionPending } = useSession();
+  const isAuthenticated = Boolean(sessionData?.user);
   const [focusedZonaId, setFocusedZonaId] = useState<string | null>(null);
   const [alertsResult, setAlertsResult] = useState<PublicAlertsFetchResult>({
     alerts: [],
     status: "ok",
   });
+
+  useEffect(() => {
+    if (isSessionPending) return;
+    if (isAuthenticated && pathname === "/login") {
+      const role = extractUserRole(sessionData?.user);
+      navigate(getPostLoginRoute(role), { replace: true });
+    }
+  }, [isSessionPending, isAuthenticated, pathname, sessionData, navigate]);
 
   useEffect(() => {
     let active = true;
@@ -73,6 +87,13 @@ export default function App() {
         />
       )}
 
+      {pathname === "/vigia/unete" && <JoinVigia onNavigate={navigate} />}
+      {pathname === "/vigia/alta" && <EnrollVigia onNavigate={navigate} />}
+      {pathname === "/vigia" && (
+        <RoleGuard allowedRoles={["colaborador_vigia"]} routeName="Mis vigías" onNavigate={navigate}>
+          <VigiaPage />
+        </RoleGuard>
+      )}
       {pathname === "/login" && <LoginPage onNavigate={navigate} />}
 
       {pathname === "/gestion" && (
