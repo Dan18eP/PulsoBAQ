@@ -22,6 +22,7 @@ const ROLE_BADGE_LABELS: Record<AppRole, string> = {
   gestor_riesgo: "Gestor del Riesgo",
   funcionario_campo: "Funcionario de Campo",
   colaborador_vigia: "Colaborador vigía",
+  familia: "Familia / Consulta",
 };
 
 const PUBLIC_NAV_ITEMS: Array<{

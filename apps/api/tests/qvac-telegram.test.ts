@@ -4,6 +4,8 @@ import { createQvacClient } from "../src/infrastructure/ai/qvacClient.js";
 import { citizenIntent, parseBarrioName, verifyTelegramBot } from "../src/infrastructure/messaging/telegramBot.js";
 import { createCitizenAssistant } from "../src/infrastructure/ai/citizenAssistant.js";
 import { createTelegramNotifier } from "../src/infrastructure/messaging/telegramNotify.js";
+import { resumenPlanZona, type ResumenPlanZonaItem } from "../src/infrastructure/ai/tools.js";
+import { validateGestionBriefFidelity } from "../src/interfaces/routes/assistant.js";
 import type { Api } from "grammy";
 
 const config = {
@@ -102,4 +104,81 @@ test("el envío de prueba usa exclusivamente el chat privado configurado", async
   assert.deepEqual(messages, []);
   assert.deepEqual(await createTelegramNotifier(token, "123", factory).sendTestAlert("Prueba"), { status: "accepted", messageId: "42" });
   assert.deepEqual(messages, [["123", "Prueba"]]);
+});
+
+test("resumenPlanZona entrega indicadores vulnerables completos y validateGestionBriefFidelity descarta cifras no sustentadas con residual distinto de cero", async () => {
+  const mockedZones = [
+    {
+      id_zona: "ZD-01",
+      nombre_zona: "Ladera Alto Bonito",
+      localidad: "Localidad Occidente",
+      barrios: ["Alto Bonito"],
+      orden_intervencion: 1,
+      priority_score: 96,
+      tipo_amenaza: "deslizamiento" as const,
+      medida_principal: "MITIGAR" as const,
+      medidas_complementarias: ["REUBICAR" as const],
+      intervenciones_por_medida: { REUBICAR: 1, MITIGAR: 2, VIGILAR: 0, COMUNICAR: 0 },
+      porque_explicable: ["3 críticos"],
+      acciones_concretas: ["Muro y mejoramiento"],
+      inmuebles_total: 70,
+      inmuebles_altos_antes: 9,
+      inmuebles_moderados_antes: 27,
+      inmuebles_bajos_antes: 31,
+      inmuebles_criticos_antes: 3,
+      inmuebles_criticos_despues: 1,
+      inmuebles_criticos_mitigados: 2,
+      personas_total: 360,
+      personas_critico_antes: 27,
+      menores_5_critico_antes: 9,
+      menores_5_critico_despues: 2,
+      adultos_mayores_critico_antes: 3,
+      adultos_mayores_critico_despues: 1,
+      discapacidad_critico_antes: 2,
+      discapacidad_critico_despues: 1,
+      obras_2026_sin_visita: 4,
+      hogares_total: 94,
+      hogares_acepta_notificaciones: 74,
+      costo_mitigar_cop: 336_000_000,
+      costo_reubicar_cop: 1_620_000_000,
+      costo_fase_48h_cop: 1_400_000,
+      costo_fase_estructural_cop: 191_000_000,
+      costo_plan_recomendado_cop: 192_400_000,
+      supuestos_costeo: ["Unitarios"],
+      umbral_lluvia_mm_h: 35,
+    },
+  ];
+
+  const plan: ResumenPlanZonaItem[] = await resumenPlanZona("ZD-01", async () => ({
+    zones: mockedZones,
+  }));
+
+  assert.equal(plan.length, 1);
+  assert.equal(plan[0].inmuebles_criticos_despues, 1);
+  assert.equal(plan[0].menores_5_critico_despues, 2);
+  assert.equal(plan[0].adultos_mayores_critico_despues, 1);
+  assert.equal(plan[0].discapacidad_critico_despues, 1);
+  assert.equal(plan[0].vulnerables_critico_despues, 4);
+  assert.equal(plan[0].costo_plan_recomendado_cop, 192_400_000);
+
+  // Rechaza afirmar 0 vulnerables cuando quedan 4 vulnerables residuales
+  const badZeroVuln = validateGestionBriefFidelity(
+    "En ZD-01 quedan 0 personas vulnerables en condición crítica.",
+    plan,
+  );
+  assert.equal(badZeroVuln.valid, false);
+
+  // Rechaza cifras inventadas no presentes en el plan
+  const badHallucinatedNumber = validateGestionBriefFidelity(
+    "En ZD-01 se benefician 999 viviendas con datos sintéticos.",
+    plan,
+  );
+  assert.equal(badHallucinatedNumber.valid, false);
+
+  // Acepta resumen fiel con población vulnerable residual != 0
+  const goodSummary = validateGestionBriefFidelity(
+    "Datos sintéticos: en ZD-01 los críticos pasan de 3 a 1 (2 mitigados), permaneciendo 4 vulnerables residuales (2 menores <5a, 1 adultos 60+, 1 discapacidad) con plan recomendado de 192 M COP.",
+    plan,
+  );
+  assert.equal(goodSummary.valid, true, goodSummary.reason);
 });

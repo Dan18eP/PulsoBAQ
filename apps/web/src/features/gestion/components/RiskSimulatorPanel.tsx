@@ -3,6 +3,7 @@ import {
   MEASURE_RESIDUAL_FACTORS,
   type MitigationSimulationResult,
   type SimulationMode,
+  type VulnerableKpisSummary,
   type ZonePreventionPlan,
 } from "../planTypes";
 
@@ -10,8 +11,10 @@ export interface RiskSimulatorPanelProps {
   mode: SimulationMode;
   selectedZones: string[];
   zones: ZonePreventionPlan[];
+  baseline?: VulnerableKpisSummary;
   result: MitigationSimulationResult | null;
   simulating: boolean;
+  isFallback?: boolean;
   onChangeMode: (nextMode: SimulationMode) => void;
   onToggleZone: (idZona: string) => void;
   onSelectTopCriticalZones: () => void;
@@ -21,18 +24,22 @@ export function RiskSimulatorPanel({
   mode,
   selectedZones,
   zones,
+  baseline,
   result,
   simulating,
+  isFallback = false,
   onChangeMode,
   onToggleZone,
   onSelectTopCriticalZones,
 }: RiskSimulatorPanelProps) {
+  const critCount = baseline?.por_nivel.CRITICO.inmuebles ?? 0;
+  const critPers = baseline?.por_nivel.CRITICO.personas ?? 0;
   const modes: Array<{ id: SimulationMode; label: string; subtitle: string }> =
     [
       {
         id: "baseline",
         label: "Línea Base (Sin Plan)",
-        subtitle: "21 críticos · 160 pers.",
+        subtitle: `${critCount} críticos · ${critPers} pers.`,
       },
       {
         id: "fase_48h",
@@ -46,8 +53,8 @@ export function RiskSimulatorPanel({
       },
       {
         id: "plan_completo",
-        label: "Plan Completo (14 Zonas)",
-        subtitle: "Meta máxima reducción",
+        label: `Plan Completo (${zones.length} Zonas)`,
+        subtitle: "Plan mixto por predio",
       },
       {
         id: "zonas_seleccionadas",
@@ -196,9 +203,35 @@ export function RiskSimulatorPanel({
                 : formatCopCurrency(result.costo_total_plan_cop)}
             </p>
             <p className="text-xs text-slate-400">
-              Cálculo basado en catálogo <code>costos_referencia.csv</code>
+              {result.costo_fase_48h_cop != null &&
+              result.costo_fase_estructural_cop != null
+                ? `48h: ${formatCopCurrency(result.costo_fase_48h_cop)} · Estructural: ${formatCopCurrency(result.costo_fase_estructural_cop)}`
+                : "Cálculo basado en catálogo costos_referencia.csv"}
             </p>
           </div>
+        </div>
+      )}
+
+      {result && mode !== "baseline" && (
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-2 text-[11px] text-slate-300">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold text-slate-200">
+              {isFallback ? "Simulador local sobre predios:" : "API simulación:"}
+            </span>
+            {result.desglose_intervenciones && (
+              <span>
+                REUBICAR: <strong>{result.desglose_intervenciones.REUBICAR}</strong> ·
+                MITIGAR: <strong>{result.desglose_intervenciones.MITIGAR}</strong> ·
+                VIGILAR: <strong>{result.desglose_intervenciones.VIGILAR}</strong> ·
+                COMUNICAR: <strong>{result.desglose_intervenciones.COMUNICAR}</strong>
+              </span>
+            )}
+          </div>
+          {result.supuestos_costeo?.[0] && (
+            <span className="text-[10px] text-slate-400">
+              {result.supuestos_costeo[0]}
+            </span>
+          )}
         </div>
       )}
     </section>

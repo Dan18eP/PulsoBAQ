@@ -187,13 +187,58 @@ function buildWhereClause(filters: ListInmueblesFilters): SQL | undefined {
   return conditions.length > 0 ? and(...conditions) : undefined;
 }
 
+export type DbExecutor = Pick<typeof db, "select" | "update">;
+
+export async function recalculateInmueblesRiskWithExecutor(
+  executor: DbExecutor,
+): Promise<number> {
+  const rows = await executor.select().from(inmuebles);
+  if (rows.length === 0) return 0;
+
+  const assessed = rows.map((row) => {
+    const assessment = assessInmuebleRisk(toRiskInput(row));
+    return {
+      row,
+      assessment,
+      idInmueble: row.idInmueble,
+      puntajeRiesgo: assessment.puntajeRiesgo,
+      menores5: row.menores5,
+      adultosMayores: row.adultosMayores,
+      personasDiscapacidad: row.personasDiscapacidad,
+    };
+  });
+
+  const ranked = rankInmueblesByRisk(assessed);
+
+  for (const entry of ranked) {
+    const { assessment } = entry.item;
+    await executor
+      .update(inmuebles)
+      .set({
+        scoreAmenaza: assessment.scoreAmenaza,
+        vulnFisica: assessment.vulnFisica,
+        vulnSocial: assessment.vulnSocial,
+        exposicionFactor: assessment.exposicionFactor,
+        puntajeRiesgo: assessment.puntajeRiesgo,
+        nivelRiesgo: assessment.nivelRiesgo,
+        medidaRecomendada: assessment.medidaRecomendada,
+        posicionPriorizacion: entry.posicionPriorizacion,
+        factoresExplicativosJson: assessment.factoresExplicativos,
+        updatedAt: new Date(),
+      })
+      .where(eq(inmuebles.idInmueble, entry.idInmueble));
+  }
+
+  return ranked.length;
+}
+
 export interface InmueblesRiskService {
   listPrioritizedInmuebles(
     filters: ListInmueblesFilters,
   ): Promise<ListInmueblesResult>;
   getInmuebleById(idInmueble: string): Promise<InmuebleDetalleDto | null>;
   exportPrioritizationCsv(): Promise<string>;
-  recalculateAllInmueblesRisk(): Promise<number>;
+  recalculateAllInmueblesRisk(executor?: DbExecutor): Promise<number>;
 }
 
 export const inmueblesRiskService: InmueblesRiskService = {
@@ -302,46 +347,10 @@ export const inmueblesRiskService: InmueblesRiskService = {
     return formatPrioritizationCsv(exportRows);
   },
 
-  async recalculateAllInmueblesRisk(): Promise<number> {
-    const rows = await db.select().from(inmuebles);
-    if (rows.length === 0) return 0;
-
-    const assessed = rows.map((row) => {
-      const assessment = assessInmuebleRisk(toRiskInput(row));
-      return {
-        row,
-        assessment,
-        idInmueble: row.idInmueble,
-        puntajeRiesgo: assessment.puntajeRiesgo,
-        menores5: row.menores5,
-        adultosMayores: row.adultosMayores,
-        personasDiscapacidad: row.personasDiscapacidad,
-      };
-    });
-
-    const ranked = rankInmueblesByRisk(assessed);
-
-    await db.transaction(async (tx) => {
-      for (const entry of ranked) {
-        const { assessment } = entry.item;
-        await tx
-          .update(inmuebles)
-          .set({
-            scoreAmenaza: assessment.scoreAmenaza,
-            vulnFisica: assessment.vulnFisica,
-            vulnSocial: assessment.vulnSocial,
-            exposicionFactor: assessment.exposicionFactor,
-            puntajeRiesgo: assessment.puntajeRiesgo,
-            nivelRiesgo: assessment.nivelRiesgo,
-            medidaRecomendada: assessment.medidaRecomendada,
-            posicionPriorizacion: entry.posicionPriorizacion,
-            factoresExplicativosJson: assessment.factoresExplicativos,
-            updatedAt: new Date(),
-          })
-          .where(eq(inmuebles.idInmueble, entry.idInmueble));
-      }
-    });
-
-    return ranked.length;
+  async recalculateAllInmueblesRisk(executor?: DbExecutor): Promise<number> {
+    if (executor) {
+      return recalculateInmueblesRiskWithExecutor(executor);
+    }
+    return db.transaction(async (tx) => recalculateInmueblesRiskWithExecutor(tx));
   },
 };

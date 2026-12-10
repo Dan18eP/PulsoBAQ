@@ -5,6 +5,7 @@ import {
   inmueblesRiskService,
   mapRowToPriorizadoDto,
   type InmueblePriorizadoDto,
+  type InmuebleRow,
 } from "../risk/inmuebles-service.js";
 
 export type EstadoEstructural = "Bueno" | "Regular" | "Malo";
@@ -31,6 +32,18 @@ export interface RegisterVisitaInput {
   observaciones?: string;
   latitud_campo?: number;
   longitud_campo?: number;
+  idempotency_key?: string;
+}
+
+export interface VisitaRecord {
+  id: number;
+  idInmueble: string;
+  funcionarioUserId: string;
+  estadoEstructuralReportado: string;
+  esObraNueva2026: boolean;
+  observaciones: string | null;
+  idempotencyKey: string | null;
+  createdAt: Date;
 }
 
 export interface RegisterVisitaResult {
@@ -45,6 +58,7 @@ export interface RegisterVisitaResult {
   };
   inmueble_actualizado: InmueblePriorizadoDto;
   total_recalculados: number;
+  deduplicado?: boolean;
 }
 
 export const VALID_ESTADOS_ESTRUCTURALES = new Set<EstadoEstructural>([
@@ -53,18 +67,51 @@ export const VALID_ESTADOS_ESTRUCTURALES = new Set<EstadoEstructural>([
   "Malo",
 ]);
 
-export interface CampoVisitasService {
-  listPriorityCampoInmuebles(
-    filters: ListCampoVisitasFilters,
-  ): Promise<ListCampoVisitasResult>;
-  registerCampoVisita(
-    input: RegisterVisitaInput,
-    funcionarioUserId: string,
-  ): Promise<RegisterVisitaResult | null>;
+export function formatBogotaDate(date: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Bogota",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
 }
 
-export const campoVisitasService: CampoVisitasService = {
-  async listPriorityCampoInmuebles(
+export interface CampoVisitTxOps {
+  findExistingByIdempotencyKey(
+    idInmueble: string,
+    idempotencyKey: string,
+  ): Promise<VisitaRecord | null>;
+  findInmueble(idInmueble: string): Promise<InmuebleRow | null>;
+  countInmuebles(): Promise<number>;
+  insertVisita(data: {
+    idInmueble: string;
+    funcionarioUserId: string;
+    estadoEstructuralReportado: EstadoEstructural;
+    esObraNueva2026: boolean;
+    observaciones: string | null;
+    latitudCampo: number | null;
+    longitudCampo: number | null;
+    idempotencyKey: string | null;
+  }): Promise<VisitaRecord>;
+  updateInmuebleAfterVisit(
+    idInmueble: string,
+    patch: {
+      estadoEstructural: EstadoEstructural;
+      fechaUltimaVisita: string;
+      anioConstruccionAprox: number | null;
+      updatedAt: Date;
+    },
+  ): Promise<void>;
+  recalculateAllRisk(): Promise<number>;
+}
+
+export interface CampoVisitasRepository {
+  listPriority(filters: ListCampoVisitasFilters): Promise<ListCampoVisitasResult>;
+  runVisitTransaction<T>(fn: (tx: CampoVisitTxOps) => Promise<T>): Promise<T>;
+}
+
+const drizzleCampoVisitasRepository: CampoVisitasRepository = {
+  async listPriority(
     filters: ListCampoVisitasFilters,
   ): Promise<ListCampoVisitasResult> {
     const page = Math.max(1, filters.page ?? 1);
@@ -120,25 +167,126 @@ export const campoVisitasService: CampoVisitasService = {
     };
   },
 
-  async registerCampoVisita(
+  async runVisitTransaction<T>(fn: (txOps: CampoVisitTxOps) => Promise<T>): Promise<T> {
+    return db.transaction(async (tx) => {
+      const txOps: CampoVisitTxOps = {
+        async findExistingByIdempotencyKey(idInmueble, idempotencyKey) {
+          const [row] = await tx
+            .select()
+            .from(visitasCampo)
+            .where(
+              and(
+                eq(visitasCampo.idInmueble, idInmueble),
+                eq(visitasCampo.idempotencyKey, idempotencyKey),
+              ),
+            )
+            .orderBy(desc(visitasCampo.id))
+            .limit(1);
+          return row ?? null;
+        },
+        async findInmueble(idInmueble) {
+          const [row] = await tx
+            .select()
+            .from(inmuebles)
+            .where(eq(inmuebles.idInmueble, idInmueble))
+            .limit(1);
+          return row ?? null;
+        },
+        async countInmuebles() {
+          const [res] = await tx
+            .select({ count: sql<number>`count(*)::int` })
+            .from(inmuebles);
+          return res?.count ?? 0;
+        },
+        async insertVisita(data) {
+          const [row] = await tx
+            .insert(visitasCampo)
+            .values(data)
+            .returning();
+          return row;
+        },
+        async updateInmuebleAfterVisit(idInmueble, patch) {
+          await tx
+            .update(inmuebles)
+            .set({
+              estadoEstructural: patch.estadoEstructural,
+              fechaUltimaVisita: patch.fechaUltimaVisita,
+              sinVisitaTecnica: false,
+              anioConstruccionAprox: patch.anioConstruccionAprox,
+              updatedAt: patch.updatedAt,
+            })
+            .where(eq(inmuebles.idInmueble, idInmueble));
+        },
+        async recalculateAllRisk() {
+          return inmueblesRiskService.recalculateAllInmueblesRisk(tx);
+        },
+      };
+      return fn(txOps);
+    });
+  },
+};
+
+export interface CampoVisitasService {
+  listPriorityCampoInmuebles(
+    filters: ListCampoVisitasFilters,
+  ): Promise<ListCampoVisitasResult>;
+  registerCampoVisita(
     input: RegisterVisitaInput,
     funcionarioUserId: string,
-  ): Promise<RegisterVisitaResult | null> {
-    const [existing] = await db
-      .select()
-      .from(inmuebles)
-      .where(eq(inmuebles.idInmueble, input.id_inmueble))
-      .limit(1);
+  ): Promise<RegisterVisitaResult | null>;
+}
 
-    if (!existing) return null;
+export function createCampoVisitasService(
+  repo: CampoVisitasRepository = drizzleCampoVisitasRepository,
+  clock: () => Date = () => new Date(),
+): CampoVisitasService {
+  return {
+    async listPriorityCampoInmuebles(
+      filters: ListCampoVisitasFilters,
+    ): Promise<ListCampoVisitasResult> {
+      return repo.listPriority(filters);
+    },
 
-    const todayIso = new Date().toISOString().slice(0, 10);
-    const esObraNueva2026 = Boolean(input.es_obra_nueva_2026);
+    async registerCampoVisita(
+      input: RegisterVisitaInput,
+      funcionarioUserId: string,
+    ): Promise<RegisterVisitaResult | null> {
+      const cleanIdempotencyKey = input.idempotency_key?.trim() || null;
 
-    const inserted = await db.transaction(async (tx) => {
-      const [visitaRow] = await tx
-        .insert(visitasCampo)
-        .values({
+      return repo.runVisitTransaction(async (txOps) => {
+        const existing = await txOps.findInmueble(input.id_inmueble);
+        if (!existing) return null;
+
+        if (cleanIdempotencyKey) {
+          const previousVisita = await txOps.findExistingByIdempotencyKey(
+            input.id_inmueble,
+            cleanIdempotencyKey,
+          );
+          if (previousVisita) {
+            const totalCount = await txOps.countInmuebles();
+            return {
+              visita: {
+                id: previousVisita.id,
+                id_inmueble: previousVisita.idInmueble,
+                funcionario_user_id: previousVisita.funcionarioUserId,
+                estado_estructural_reportado:
+                  previousVisita.estadoEstructuralReportado,
+                es_obra_nueva_2026: previousVisita.esObraNueva2026,
+                observaciones: previousVisita.observaciones,
+                created_at: previousVisita.createdAt.toISOString(),
+              },
+              inmueble_actualizado: mapRowToPriorizadoDto(existing),
+              total_recalculados: totalCount,
+              deduplicado: true,
+            };
+          }
+        }
+
+        const now = clock();
+        const bogotaDate = formatBogotaDate(now);
+        const esObraNueva2026 = Boolean(input.es_obra_nueva_2026);
+
+        const inserted = await txOps.insertVisita({
           idInmueble: input.id_inmueble,
           funcionarioUserId,
           estadoEstructuralReportado: input.estado_estructural_reportado,
@@ -146,46 +294,39 @@ export const campoVisitasService: CampoVisitasService = {
           observaciones: input.observaciones?.trim() || null,
           latitudCampo: input.latitud_campo ?? null,
           longitudCampo: input.longitud_campo ?? null,
-        })
-        .returning();
+          idempotencyKey: cleanIdempotencyKey,
+        });
 
-      await tx
-        .update(inmuebles)
-        .set({
+        await txOps.updateInmuebleAfterVisit(input.id_inmueble, {
           estadoEstructural: input.estado_estructural_reportado,
-          fechaUltimaVisita: todayIso,
-          sinVisitaTecnica: false,
+          fechaUltimaVisita: bogotaDate,
           anioConstruccionAprox: esObraNueva2026
             ? 2026
             : existing.anioConstruccionAprox,
-          updatedAt: new Date(),
-        })
-        .where(eq(inmuebles.idInmueble, input.id_inmueble));
+          updatedAt: now,
+        });
 
-      return visitaRow;
-    });
+        // Recálculo dentro de la misma transacción: si falla, toda la visita se revierte
+        const totalRecalculados = await txOps.recalculateAllRisk();
+        const updatedRow = await txOps.findInmueble(input.id_inmueble);
 
-    const totalRecalculados =
-      await inmueblesRiskService.recalculateAllInmueblesRisk();
+        return {
+          visita: {
+            id: inserted.id,
+            id_inmueble: inserted.idInmueble,
+            funcionario_user_id: inserted.funcionarioUserId,
+            estado_estructural_reportado: inserted.estadoEstructuralReportado,
+            es_obra_nueva_2026: inserted.esObraNueva2026,
+            observaciones: inserted.observaciones,
+            created_at: inserted.createdAt.toISOString(),
+          },
+          inmueble_actualizado: mapRowToPriorizadoDto(updatedRow ?? existing),
+          total_recalculados: totalRecalculados,
+          deduplicado: false,
+        };
+      });
+    },
+  };
+}
 
-    const [updatedRow] = await db
-      .select()
-      .from(inmuebles)
-      .where(eq(inmuebles.idInmueble, input.id_inmueble))
-      .limit(1);
-
-    return {
-      visita: {
-        id: inserted.id,
-        id_inmueble: inserted.idInmueble,
-        funcionario_user_id: inserted.funcionarioUserId,
-        estado_estructural_reportado: inserted.estadoEstructuralReportado,
-        es_obra_nueva_2026: inserted.esObraNueva2026,
-        observaciones: inserted.observaciones,
-        created_at: inserted.createdAt.toISOString(),
-      },
-      inmueble_actualizado: mapRowToPriorizadoDto(updatedRow ?? existing),
-      total_recalculados: totalRecalculados,
-    };
-  },
-};
+export const campoVisitasService = createCampoVisitasService();

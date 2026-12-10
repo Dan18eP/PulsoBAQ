@@ -4,7 +4,7 @@
  * y `data/clean/data_quality_report.json` (HU-02).
  */
 
-import { apiFetch } from "../../lib/api";
+import { ApiError, apiFetch, isAuthError } from "../../lib/api.ts";
 
 export type RiskLevel = "BAJO" | "MODERADO" | "ALTO" | "CRITICO";
 
@@ -571,11 +571,22 @@ export async function fetchAllMapInmuebles(): Promise<{
   isFallback: boolean;
 }> {
   try {
-    const data = await apiFetch<ListInmueblesResult>(
+    const firstPage = await apiFetch<ListInmueblesResult>(
       "/api/gestion/inmuebles?page=1&pageSize=1000",
     );
-    return { items: data.items, isFallback: false };
-  } catch {
+    const items = [...firstPage.items];
+    let page = 2;
+    while (items.length < firstPage.total && firstPage.items.length > 0) {
+      const nextPage = await apiFetch<ListInmueblesResult>(
+        `/api/gestion/inmuebles?page=${page}&pageSize=1000`,
+      );
+      if (nextPage.items.length === 0) break;
+      items.push(...nextPage.items);
+      page += 1;
+    }
+    return { items, isFallback: false };
+  } catch (err) {
+    if (isAuthError(err)) throw err;
     return { items: FALLBACK_INMUEBLES_SAMPLE, isFallback: true };
   }
 }
@@ -590,6 +601,7 @@ export async function fetchPrioritizedInmuebles(
     );
     return { data, isFallback: false };
   } catch (err) {
+    if (isAuthError(err)) throw err;
     const filtered = FALLBACK_INMUEBLES_SAMPLE.filter((item) => {
       if (filters.localidad && item.localidad !== filters.localidad) {
         return false;
@@ -636,7 +648,8 @@ export async function fetchInmuebleDetail(
       `/api/gestion/inmuebles/${encodeURIComponent(idInmueble)}`,
     );
     return { detail, isFallback: false };
-  } catch {
+  } catch (err) {
+    if (isAuthError(err)) throw err;
     const local =
       FALLBACK_INMUEBLES_SAMPLE.find((i) => i.id_inmueble === idInmueble) ??
       null;
@@ -653,38 +666,31 @@ export async function fetchQualityAuditReport(): Promise<{
       "/api/gestion/audit-quality",
     );
     return { report, isFallback: false };
-  } catch {
+  } catch (err) {
+    if (isAuthError(err)) throw err;
     return { report: VERIFIED_ETL_QUALITY_REPORT, isFallback: true };
   }
 }
 
-export async function downloadOfficialPrioritizationCsv(
-  fallbackItems: InmueblePriorizadoDto[],
-): Promise<{ source: "api" | "fallback" }> {
-  try {
-    const res = await fetch("/api/gestion/export/prioritization.csv", {
-      credentials: "include",
-    });
-    if (!res.ok) {
-      throw new Error(`HTTP ${res.status}`);
-    }
-    const blob = await res.blob();
-    triggerBlobDownload(blob, "prioritization.csv");
-    return { source: "api" };
-  } catch {
-    const lines = [
-      "id_inmueble,puntaje,nivel,posicion_priorizacion",
-      ...fallbackItems.map(
-        (item) =>
-          `${item.id_inmueble},${item.puntaje_riesgo},${item.nivel_riesgo},${item.posicion_priorizacion}`,
-      ),
-    ];
-    const blob = new Blob([lines.join("\n") + "\n"], {
-      type: "text/csv;charset=utf-8",
-    });
-    triggerBlobDownload(blob, "prioritization.csv");
-    return { source: "fallback" };
+export async function downloadOfficialPrioritizationCsv(): Promise<{
+  source: "api";
+}> {
+  const res = await fetch("/api/gestion/export/prioritization.csv", {
+    credentials: "include",
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new ApiError(
+      res.status,
+      body.error ??
+        (res.status === 401 || res.status === 403
+          ? "Sesión o rol gestor_riesgo requerido para descargar el CSV oficial."
+          : `No se pudo exportar el CSV oficial (HTTP ${res.status}).`),
+    );
   }
+  const blob = await res.blob();
+  triggerBlobDownload(blob, "prioritization.csv");
+  return { source: "api" };
 }
 
 function triggerBlobDownload(blob: Blob, filename: string): void {

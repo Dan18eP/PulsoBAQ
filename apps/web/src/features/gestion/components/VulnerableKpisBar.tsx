@@ -8,12 +8,18 @@ export interface VulnerableKpisBarProps {
   baseline: VulnerableKpisSummary;
   simulationMode: SimulationMode;
   simulationResult: MitigationSimulationResult | null;
+  sourceLabel?: string;
+  isFallback?: boolean;
+  lastUpdatedAt?: string | null;
 }
 
 export function VulnerableKpisBar({
   baseline,
   simulationMode,
   simulationResult,
+  sourceLabel,
+  isFallback = false,
+  lastUpdatedAt,
 }: VulnerableKpisBarProps) {
   const isSimulated = simulationMode !== "baseline" && simulationResult != null;
 
@@ -51,6 +57,16 @@ export function VulnerableKpisBar({
             {baseline.total_inmuebles} inmuebles ·{" "}
             {baseline.total_hogares.toLocaleString("es-CO")} hogares ·{" "}
             {baseline.total_personas.toLocaleString("es-CO")} personas
+          </span>
+          <span
+            className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+              isFallback
+                ? "border-amber-500/40 bg-amber-500/15 text-amber-200"
+                : "border-emerald-500/40 bg-emerald-500/15 text-emerald-200"
+            }`}
+          >
+            {sourceLabel ?? (isFallback ? "Modo respaldo local" : "PostgreSQL en vivo")}
+            {lastUpdatedAt ? ` · ${lastUpdatedAt}` : ""}
           </span>
         </div>
 

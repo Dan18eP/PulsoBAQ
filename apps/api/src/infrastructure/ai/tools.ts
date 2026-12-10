@@ -55,19 +55,83 @@ export async function guiaQueHacer(amenaza: unknown, fase: unknown = "durante") 
   return guide.amenazas[amenaza as GuideThreat][fase];
 }
 
-export async function resumenPlanZona(zona: string | null) {
-  const { zones } = await gestionPlanService.getZonesPlan();
+export interface ResumenPlanZonaItem {
+  id_zona: string;
+  nombre_zona: string;
+  localidad: string;
+  barrios: string[];
+  orden_intervencion: number;
+  tipo_amenaza: string;
+  medida_principal: string;
+  medidas_complementarias: string[];
+  porque_explicable: string[];
+  inmuebles_total: number;
+  inmuebles_criticos_antes: number;
+  inmuebles_criticos_despues: number;
+  inmuebles_criticos_mitigados: number;
+  personas_total: number;
+  personas_critico_antes: number;
+  menores_5_critico_antes: number;
+  menores_5_critico_despues: number;
+  adultos_mayores_critico_antes: number;
+  adultos_mayores_critico_despues: number;
+  discapacidad_critico_antes: number;
+  discapacidad_critico_despues: number;
+  vulnerables_critico_antes: number;
+  vulnerables_critico_despues: number;
+  obras_2026_sin_visita: number;
+  hogares_total: number;
+  hogares_acepta_notificaciones: number;
+  costo_mitigar_cop: number;
+  costo_reubicar_cop: number;
+  costo_plan_recomendado_cop: number;
+  umbral_lluvia_mm_h: number | null;
+}
+
+export async function resumenPlanZona(
+  zona: string | null,
+  planProvider: () => ReturnType<typeof gestionPlanService.getZonesPlan> = () =>
+    gestionPlanService.getZonesPlan(),
+): Promise<ResumenPlanZonaItem[]> {
+  const { zones } = await planProvider();
   return (zona ? zones.filter((entry) => entry.id_zona === zona) : zones.slice(0, 3))
     .map((entry) => ({
       id_zona: entry.id_zona,
       nombre_zona: entry.nombre_zona,
+      localidad: entry.localidad,
+      barrios: entry.barrios,
       orden_intervencion: entry.orden_intervencion,
+      tipo_amenaza: entry.tipo_amenaza,
       medida_principal: entry.medida_principal,
+      medidas_complementarias: entry.medidas_complementarias,
       porque_explicable: entry.porque_explicable,
+      inmuebles_total: entry.inmuebles_total,
       inmuebles_criticos_antes: entry.inmuebles_criticos_antes,
+      inmuebles_criticos_despues: entry.inmuebles_criticos_despues,
       inmuebles_criticos_mitigados: entry.inmuebles_criticos_mitigados,
+      personas_total: entry.personas_total,
+      personas_critico_antes: entry.personas_critico_antes,
+      menores_5_critico_antes: entry.menores_5_critico_antes,
+      menores_5_critico_despues: entry.menores_5_critico_despues,
+      adultos_mayores_critico_antes: entry.adultos_mayores_critico_antes,
+      adultos_mayores_critico_despues: entry.adultos_mayores_critico_despues,
+      discapacidad_critico_antes: entry.discapacidad_critico_antes,
+      discapacidad_critico_despues: entry.discapacidad_critico_despues,
+      vulnerables_critico_antes:
+        entry.menores_5_critico_antes +
+        entry.adultos_mayores_critico_antes +
+        entry.discapacidad_critico_antes,
+      vulnerables_critico_despues:
+        entry.menores_5_critico_despues +
+        entry.adultos_mayores_critico_despues +
+        entry.discapacidad_critico_despues,
+      obras_2026_sin_visita: entry.obras_2026_sin_visita,
+      hogares_total: entry.hogares_total,
+      hogares_acepta_notificaciones: entry.hogares_acepta_notificaciones,
       costo_mitigar_cop: entry.costo_mitigar_cop,
       costo_reubicar_cop: entry.costo_reubicar_cop,
+      costo_plan_recomendado_cop: entry.costo_plan_recomendado_cop,
+      umbral_lluvia_mm_h: entry.umbral_lluvia_mm_h,
     }));
 }
 
