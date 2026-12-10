@@ -224,7 +224,12 @@ export const notificacionesLog = pgTable("notificaciones_log", {
   destinatarioPrueba: text("destinatario_prueba"),
   mensaje: text("mensaje").notNull(),
   estado: text("estado").notNull(),
+  provider: text("provider"),
   providerMessageId: text("provider_message_id"),
+  idempotencyKey: text("idempotency_key"),
+  errorDetalle: text("error_detalle"),
+  expiresAt: timestamp("expires_at"),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
