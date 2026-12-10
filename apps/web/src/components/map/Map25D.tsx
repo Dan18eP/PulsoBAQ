@@ -9,53 +9,69 @@ import {
 } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import {
-  buildZoneMarkerPoints,
-  computeFeatureCenter,
   filterFeaturesInBounds,
   filterZonasForViewport,
+  computeFeatureCenter,
   resolveFocusedZoneId,
   type ViewportBounds,
 } from "./geoFilter";
 import { MapLegend } from "./MapLegend";
 import { SAMPLE_INMUEBLES_MOCK, SAMPLE_ZONAS_MOCK } from "./sampleMock";
 import {
-  buildCriticalRedZonaFilter,
+  AFFECTED_BUILDING_COLOR_EXPR,
   buildInmueblesFilter,
   buildZonasFilter,
   createOfflineBarranquillaStyle,
   DEFAULT_CAMERA,
+  DEFAULT_TERRAIN_EXAGGERATION,
   ESRI_SATELLITE_STYLE,
   EXTRUSION_HEIGHT_EXPR,
   OPENFREEMAP_LIBERTY_STYLE,
+  resolveTerrainSpec,
   RISK_COLOR_EXPR,
+  TERRAIN_DEM_SOURCE,
+  TERRAIN_SOURCE_ID,
 } from "./styles";
+import { buildThreatSimulationScene } from "./threatSimulationEngine";
 import type {
   Inmueble25DProperties,
   Map25DBaseStyle,
   Map25DProps,
+  SimulatorIntensity,
   ZonaAmenazaProperties,
 } from "./types";
 import { BARRANQUILLA_VEGETATION_GEOJSON } from "./vegetationGeoJson";
 
 const ZONAS_SOURCE_ID = "pulsobq-zonas";
-const ZONA_PINS_SOURCE_ID = "pulsobq-zona-pins";
 const INMUEBLES_SOURCE_ID = "pulsobq-inmuebles";
 const VEGETATION_SOURCE_ID = "pulsobq-vegetation";
+const SIM_BUILDINGS_SOURCE_ID = "pulsobq-sim-buildings";
+const SIM_FLOOD_SOURCE_ID = "pulsobq-sim-flood";
+const SIM_FLOOD_RIPPLES_SOURCE_ID = "pulsobq-sim-flood-ripples";
+const SIM_FIRE_SOURCE_ID = "pulsobq-sim-fire";
+const SIM_SLIDE_PITS_SOURCE_ID = "pulsobq-sim-slide-pits";
+const SIM_SLIDE_CRACKS_SOURCE_ID = "pulsobq-sim-slide-cracks";
 const OPEN_LAYER_PREFIX = "pulsobq-open-";
 
 const LAYER_IDS = {
+  terrainHillshade: "pulsobq-terrain-hillshade",
   contextBuildings2d: "pulsobq-context-buildings-2d",
   contextBuildings3d: "pulsobq-context-buildings-3d",
   contextBuildingsOutline: "pulsobq-context-buildings-outline",
   vegetationParkFill: "pulsobq-vegetation-park-fill",
   vegetationCanopy2d: "pulsobq-vegetation-canopy-2d",
   vegetationTrees3d: "pulsobq-vegetation-trees-3d",
-  zonasFill: "pulsobq-zonas-fill",
-  zonasOutline: "pulsobq-zonas-outline",
-  zonasCriticalRedHalo: "pulsobq-zonas-red-halo",
-  zonasCriticalRedLine: "pulsobq-zonas-red-line",
+  simFlood2d: "pulsobq-sim-flood-2d",
+  simFlood3d: "pulsobq-sim-flood-3d",
+  simFloodRipples: "pulsobq-sim-flood-ripples",
+  simSlidePits2d: "pulsobq-sim-slide-pits-2d",
+  simSlidePits3d: "pulsobq-sim-slide-pits-3d",
+  simSlideCracks: "pulsobq-sim-slide-cracks",
+  simBuildings2d: "pulsobq-sim-buildings-2d",
+  simBuildings3d: "pulsobq-sim-buildings-3d",
+  simFire2d: "pulsobq-sim-fire-2d",
+  simFire3d: "pulsobq-sim-fire-3d",
   caucesLine: "pulsobq-cauces-line",
-  zonasAlertPins: "pulsobq-zonas-alert-pins",
   inmuebles2d: "pulsobq-inmuebles-2d",
   inmueblesExtrusion: "pulsobq-inmuebles-extrusion",
   inmuebles2026Highlight: "pulsobq-inmuebles-2026-highlight",
@@ -244,56 +260,42 @@ function getMapViewportBounds(map: MapLibreMap): ViewportBounds {
   };
 }
 
-function registerAlertPinImages(map: MapLibreMap) {
-  const specs: Array<{
-    id: "alert-pin-red" | "alert-pin-orange" | "alert-pin-yellow";
-    bg: string;
-    fg: string;
-  }> = [
-    { id: "alert-pin-red", bg: "#ef4444", fg: "#ffffff" },
-    { id: "alert-pin-orange", bg: "#f97316", fg: "#ffffff" },
-    { id: "alert-pin-yellow", bg: "#eab308", fg: "#142334" },
-  ];
+function buildDisasterPopupHtml(properties: Record<string, unknown>): string {
+  const nombreZona = readableValue(properties.nombre_zona, "Sector monitoreado");
+  const idZona = readableValue(properties.id_zona, "—");
+  const tipo = String(properties.tipo_amenaza ?? "");
+  const tipoLabel =
+    tipo === "inundacion"
+      ? "Inundación en curso"
+      : tipo === "incendio_forestal"
+        ? "Incendio sobre vivienda / cobertura"
+        : "Deslizamiento · Baches y grietas";
+  const rango = readableValue(properties.rango_label, "Severo");
+  const resumen = readableValue(
+    properties.resumen_fisico,
+    "Afectación territorial estimada sin datos personales.",
+  );
+  const barrios = readableValue(properties.barrios, "Barranquilla");
+  const umbral =
+    typeof properties.umbral_lluvia_mm_h === "number"
+      ? `${properties.umbral_lluvia_mm_h} mm/h`
+      : "Temp. seca";
 
-  for (const spec of specs) {
-    if (map.hasImage(spec.id)) continue;
-    const canvas = document.createElement("canvas");
-    canvas.width = 36;
-    canvas.height = 36;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) continue;
+  return `
+    <div class="pulsobq-popup-card">
+      <p class="pulsobq-popup-kicker">${escapeHtml(tipoLabel)} · ${escapeHtml(idZona)}</p>
+      <p class="pulsobq-popup-title">${escapeHtml(nombreZona)}</p>
+      <dl class="pulsobq-popup-grid">
+        <dt>Rango</dt><dd>${escapeHtml(rango)}</dd>
+        <dt>Efecto</dt><dd>${escapeHtml(resumen)}</dd>
+        <dt>Barrios</dt><dd>${escapeHtml(barrios)}</dd>
+        <dt>Umbral</dt><dd>${escapeHtml(umbral)}</dd>
+      </dl>
+    </div>`;
+}
 
-    // Halo exterior blanco + círculo semáforo + triángulo de advertencia
-    ctx.beginPath();
-    ctx.arc(18, 18, 15, 0, Math.PI * 2);
-    ctx.fillStyle = "#ffffff";
-    ctx.fill();
-
-    ctx.beginPath();
-    ctx.arc(18, 18, 12.5, 0, Math.PI * 2);
-    ctx.fillStyle = spec.bg;
-    ctx.fill();
-
-    // Triángulo alerta interno
-    ctx.beginPath();
-    ctx.moveTo(18, 10.5);
-    ctx.lineTo(25, 23);
-    ctx.lineTo(11, 23);
-    ctx.closePath();
-    ctx.strokeStyle = spec.fg;
-    ctx.lineWidth = 1.9;
-    ctx.lineJoin = "round";
-    ctx.stroke();
-
-    // Exclamación centrada
-    ctx.fillStyle = spec.fg;
-    ctx.fillRect(17.1, 14.2, 1.8, 4.5);
-    ctx.beginPath();
-    ctx.arc(18, 20.6, 1.05, 0, Math.PI * 2);
-    ctx.fill();
-
-    map.addImage(spec.id, ctx.getImageData(0, 0, 36, 36));
-  }
+function registerAlertPinImages(_map: MapLibreMap) {
+  // Pines de radio removidos: la afectación se renderiza directamente sobre las viviendas y el terreno.
 }
 
 export function Map25D({
@@ -320,6 +322,10 @@ export function Map25D({
   const [baseStyle, setBaseStyle] = useState<Map25DBaseStyle>(defaultBaseStyle);
   const [viewDimension, setViewDimension] = useState<ViewDimension>("2.5d");
   const [showVegetation, setShowVegetation] = useState(true);
+  const [showTerrain, setShowTerrain] = useState(true);
+  const [terrainExaggeration, setTerrainExaggeration] = useState(DEFAULT_TERRAIN_EXAGGERATION);
+  const [simIntensity, setSimIntensity] = useState<SimulatorIntensity>("alerta");
+  const [simPlaying, setSimPlaying] = useState(true);
   const [isolateSingleZone, setIsolateSingleZone] = useState(
     defaultIsolateZone ?? mode === "consulta",
   );
@@ -346,6 +352,11 @@ export function Map25D({
     [zonasGeoJson],
   );
 
+  const simScene = useMemo(
+    () => buildThreatSimulationScene(activeZonas, simIntensity, filters?.tipoAmenaza),
+    [activeZonas, simIntensity, filters?.tipoAmenaza],
+  );
+
   // Ley 1581 de 2012: en modo 'consulta' jamás cargamos predios individuales al mapa.
   const activeInmuebles = useMemo(
     () => (mode === "consulta" ? null : (inmueblesGeoJson ?? SAMPLE_INMUEBLES_MOCK)),
@@ -354,8 +365,8 @@ export function Map25D({
 
   /**
    * Viewport culling estricto + aislamiento de zona en foco:
-   * solo envía a MapLibre las geometrías dentro de `map.getBounds()` y,
-   * cuando `isolateSingleZone` está activo, únicamente la zona visible en foco.
+   * actualiza vegetación, cauces y simuladores físicos (viviendas, agua, fuego, baches)
+   * únicamente dentro de `map.getBounds()`.
    */
   const syncViewportSources = useCallback(
     (map: MapLibreMap) => {
@@ -384,10 +395,33 @@ export function Map25D({
         zonasSrc.setData(visibleZonas);
       }
 
-      const pinsSrc = map.getSource(ZONA_PINS_SOURCE_ID) as GeoJSONSource | undefined;
-      if (pinsSrc) {
-        pinsSrc.setData(buildZoneMarkerPoints(visibleZonas));
-      }
+      const filterByFocus = <G extends { type: string; coordinates: unknown }, P extends { id_zona: string }>(
+        col: { type: "FeatureCollection"; features: Array<{ type: "Feature"; id?: string | number; properties: P; geometry: G }> },
+      ) => {
+        const scoped =
+          isolateSingleZone && targetZonaId
+            ? { ...col, features: col.features.filter((f) => f.properties.id_zona === targetZonaId) }
+            : col;
+        return filterFeaturesInBounds(scoped as Parameters<typeof filterFeaturesInBounds>[0], bounds);
+      };
+
+      const simBld = map.getSource(SIM_BUILDINGS_SOURCE_ID) as GeoJSONSource | undefined;
+      if (simBld) simBld.setData(filterByFocus(simScene.affectedBuildings));
+
+      const simFld = map.getSource(SIM_FLOOD_SOURCE_ID) as GeoJSONSource | undefined;
+      if (simFld) simFld.setData(filterByFocus(simScene.floodPolygons));
+
+      const simRip = map.getSource(SIM_FLOOD_RIPPLES_SOURCE_ID) as GeoJSONSource | undefined;
+      if (simRip) simRip.setData(filterByFocus(simScene.floodRipples));
+
+      const simFire = map.getSource(SIM_FIRE_SOURCE_ID) as GeoJSONSource | undefined;
+      if (simFire) simFire.setData(filterByFocus(simScene.fireVolumes));
+
+      const simPits = map.getSource(SIM_SLIDE_PITS_SOURCE_ID) as GeoJSONSource | undefined;
+      if (simPits) simPits.setData(filterByFocus(simScene.landslidePits));
+
+      const simCracks = map.getSource(SIM_SLIDE_CRACKS_SOURCE_ID) as GeoJSONSource | undefined;
+      if (simCracks) simCracks.setData(filterByFocus(simScene.landslideCracks));
 
       if (mode !== "consulta" && activeInmuebles) {
         const inmSrc = map.getSource(INMUEBLES_SOURCE_ID) as GeoJSONSource | undefined;
@@ -396,7 +430,7 @@ export function Map25D({
         }
       }
     },
-    [activeZonas, activeInmuebles, isolateSingleZone, mode, selectedZonaId],
+    [activeZonas, activeInmuebles, isolateSingleZone, mode, selectedZonaId, simScene],
   );
 
   const syncVisibilityForDimension = useCallback(
@@ -408,13 +442,20 @@ export function Map25D({
         }
       };
 
-      // Capas exclusivamente 2D (plantas planas) vs 2.5D (extrusiones reales)
       toggle(LAYER_IDS.contextBuildings2d, is2D);
       toggle(LAYER_IDS.contextBuildings3d, !is2D);
       toggle(LAYER_IDS.contextBuildingsOutline, !is2D);
       toggle(LAYER_IDS.vegetationParkFill, vegVisible);
       toggle(LAYER_IDS.vegetationCanopy2d, vegVisible && is2D);
       toggle(LAYER_IDS.vegetationTrees3d, vegVisible && !is2D);
+      toggle(LAYER_IDS.simBuildings2d, is2D);
+      toggle(LAYER_IDS.simBuildings3d, !is2D);
+      toggle(LAYER_IDS.simFlood2d, is2D);
+      toggle(LAYER_IDS.simFlood3d, !is2D);
+      toggle(LAYER_IDS.simFire2d, is2D);
+      toggle(LAYER_IDS.simFire3d, !is2D);
+      toggle(LAYER_IDS.simSlidePits2d, is2D);
+      toggle(LAYER_IDS.simSlidePits3d, !is2D);
       toggle(LAYER_IDS.inmuebles2d, is2D && mode !== "consulta");
       toggle(LAYER_IDS.inmueblesExtrusion, !is2D && mode !== "consulta");
     },
@@ -460,11 +501,16 @@ export function Map25D({
             lid.includes("grass") ||
             lid.includes("wood") ||
             lid.includes("forest") ||
-            lid.includes("green"))
+            lid.includes("green") ||
+            lid.includes("meadow") ||
+            lid.includes("scrub") ||
+            lid.includes("wetland") ||
+            lid.includes("recreation") ||
+            lid.includes("pitch"))
         ) {
           try {
-            map.setPaintProperty(layer.id, "fill-color", "#b7d9a8");
-            map.setPaintProperty(layer.id, "fill-opacity", 0.58);
+            map.setPaintProperty(layer.id, "fill-color", "#a7d796");
+            map.setPaintProperty(layer.id, "fill-opacity", 0.68);
           } catch {
             // Capa externa no mutable
           }
@@ -490,6 +536,37 @@ export function Map25D({
         }
       });
       insertBeforeId ??= findLabelInsertBeforeId(map);
+
+      // 0. Relieve 3D real (`terreno-mapzen` Terrarium DEM) + sombreado topográfico suave
+      if (!isOfflineFallback) {
+        if (!map.getSource(TERRAIN_SOURCE_ID)) {
+          map.addSource(TERRAIN_SOURCE_ID, TERRAIN_DEM_SOURCE);
+        }
+        if (!map.getLayer(LAYER_IDS.terrainHillshade)) {
+          map.addLayer(
+            {
+              id: LAYER_IDS.terrainHillshade,
+              type: "hillshade",
+              source: TERRAIN_SOURCE_ID,
+              paint: {
+                "hillshade-exaggeration": 0.2,
+                "hillshade-shadow-color": "#142334",
+                "hillshade-highlight-color": "#ffffff",
+                "hillshade-accent-color": "#279b48",
+              },
+            },
+            insertBeforeId,
+          );
+        }
+      }
+      map.setTerrain(
+        resolveTerrainSpec({
+          viewDimension,
+          showTerrain,
+          isOfflineFallback,
+          exaggeration: terrainExaggeration,
+        }),
+      );
 
       // Edificios contextuales OSM: lectura volumétrica tipo f4map, con paleta
       // cálida por altura y aristas suaves para que las siluetas se entiendan.
@@ -660,7 +737,7 @@ export function Map25D({
         );
       }
 
-      // 3. Zonas de Amenaza (solo zona en foco o viewport) + Línea Roja Crítica + Pines de Alerta
+      // 3. Simuladores físicos directos por desastre (SIN radios circulares superpuestos)
       const visibleZonas = filterZonasForViewport(
         activeZonas,
         bounds,
@@ -678,98 +755,190 @@ export function Map25D({
         (map.getSource(ZONAS_SOURCE_ID) as GeoJSONSource).setData(visibleZonas);
       }
 
-      const visiblePins = buildZoneMarkerPoints(visibleZonas);
-      if (!map.getSource(ZONA_PINS_SOURCE_ID)) {
-        map.addSource(ZONA_PINS_SOURCE_ID, { type: "geojson", data: visiblePins });
-      } else {
-        (map.getSource(ZONA_PINS_SOURCE_ID) as GeoJSONSource).setData(visiblePins);
-      }
+      const scopeSim = <G extends { type: string; coordinates: unknown }, P extends { id_zona: string }>(
+        col: { type: "FeatureCollection"; features: Array<{ type: "Feature"; id?: string | number; properties: P; geometry: G }> },
+      ) => {
+        const scoped =
+          isolateSingleZone && targetZonaId
+            ? { ...col, features: col.features.filter((f) => f.properties.id_zona === targetZonaId) }
+            : col;
+        return filterFeaturesInBounds(scoped as Parameters<typeof filterFeaturesInBounds>[0], bounds);
+      };
 
-      if (!map.getLayer(LAYER_IDS.zonasFill)) {
+      const ensureGeoSource = (id: string, data: unknown) => {
+        if (!map.getSource(id)) {
+          map.addSource(id, { type: "geojson", data: data as GeoJSONSourceSpecification["data"] });
+        } else {
+          (map.getSource(id) as GeoJSONSource).setData(data as GeoJSONSourceSpecification["data"]);
+        }
+      };
+
+      ensureGeoSource(SIM_BUILDINGS_SOURCE_ID, scopeSim(simScene.affectedBuildings));
+      ensureGeoSource(SIM_FLOOD_SOURCE_ID, scopeSim(simScene.floodPolygons));
+      ensureGeoSource(SIM_FLOOD_RIPPLES_SOURCE_ID, scopeSim(simScene.floodRipples));
+      ensureGeoSource(SIM_FIRE_SOURCE_ID, scopeSim(simScene.fireVolumes));
+      ensureGeoSource(SIM_SLIDE_PITS_SOURCE_ID, scopeSim(simScene.landslidePits));
+      ensureGeoSource(SIM_SLIDE_CRACKS_SOURCE_ID, scopeSim(simScene.landslideCracks));
+
+      // Agua inundando la zona (2D y 2.5D)
+      if (!map.getLayer(LAYER_IDS.simFlood2d)) {
         map.addLayer(
           {
-            id: LAYER_IDS.zonasFill,
+            id: LAYER_IDS.simFlood2d,
             type: "fill",
-            source: ZONAS_SOURCE_ID,
-            minzoom: 12.2,
-            filter: buildZonasFilter(filters, "zona"),
+            source: SIM_FLOOD_SOURCE_ID,
             paint: {
-              "fill-color": [
-                "case",
-                ["==", ["get", "nivel_amenaza"], "alta"],
-                "#ef4444",
-                ["==", ["get", "nivel_amenaza"], "media"],
-                "#f97316",
-                "#eab308",
-              ],
-              // El relleno deja de teñir barrios completos: se insinúa a nivel
-              // ciudad y solo gana presencia en la zona enfocada.
-              "fill-opacity": [
-                "case",
-                ["==", ["get", "id_zona"], targetZonaId ?? ""],
-                0.2,
-                ["==", ["get", "id_zona"], selectedZonaId ?? ""],
-                0.18,
-                0.06,
-              ],
+              "fill-color": ["get", "color"],
+              "fill-opacity": ["case", ["==", ["get", "capa"], "agua_nucleo"], 0.62, 0.36],
             },
           },
           insertBeforeId,
         );
       }
-
-      if (!map.getLayer(LAYER_IDS.zonasOutline)) {
+      if (!map.getLayer(LAYER_IDS.simFlood3d)) {
         map.addLayer(
           {
-            id: LAYER_IDS.zonasOutline,
-            type: "line",
-            source: ZONAS_SOURCE_ID,
-            filter: buildZonasFilter(filters, "zona"),
+            id: LAYER_IDS.simFlood3d,
+            type: "fill-extrusion",
+            source: SIM_FLOOD_SOURCE_ID,
             paint: {
-              "line-color": [
-                "case",
-                ["==", ["get", "nivel_amenaza"], "alta"],
-                "#dc2626",
-                ["==", ["get", "nivel_amenaza"], "media"],
-                "#ea580c",
-                "#ca8a04",
-              ],
-              "line-width": ["interpolate", ["linear"], ["zoom"], 11, 0.7, 16, 1.7],
-              "line-opacity": 0.55,
+              "fill-extrusion-color": ["get", "color"],
+              "fill-extrusion-base": 0,
+              "fill-extrusion-height": ["coalesce", ["get", "altura_m"], 0.7],
+              "fill-extrusion-opacity": ["case", ["==", ["get", "capa"], "agua_nucleo"], 0.68, 0.42],
+            },
+          },
+          insertBeforeId,
+        );
+      }
+      if (!map.getLayer(LAYER_IDS.simFloodRipples)) {
+        map.addLayer(
+          {
+            id: LAYER_IDS.simFloodRipples,
+            type: "line",
+            source: SIM_FLOOD_RIPPLES_SOURCE_ID,
+            paint: {
+              "line-color": "#e0f2fe",
+              "line-width": 1.8,
+              "line-dasharray": [2, 2],
+              "line-opacity": 0.78,
             },
           },
           insertBeforeId,
         );
       }
 
-      // Línea Roja Crítica visible con halo claro sobre perímetro crítico / zona activa
-      const redFilter = buildCriticalRedZonaFilter(filters);
-      if (!map.getLayer(LAYER_IDS.zonasCriticalRedHalo)) {
-        map.addLayer({
-          id: LAYER_IDS.zonasCriticalRedHalo,
-          type: "line",
-          source: ZONAS_SOURCE_ID,
-          filter: redFilter,
-          paint: {
-            "line-color": "#ffffff",
-            "line-width": 4.8,
-            "line-opacity": 0.78,
+      // Baches, huecos y grietas en la superficie para deslizamientos (2D y 2.5D)
+      if (!map.getLayer(LAYER_IDS.simSlidePits2d)) {
+        map.addLayer(
+          {
+            id: LAYER_IDS.simSlidePits2d,
+            type: "fill",
+            source: SIM_SLIDE_PITS_SOURCE_ID,
+            paint: {
+              "fill-color": ["get", "color"],
+              "fill-opacity": 0.9,
+            },
           },
-        });
+          insertBeforeId,
+        );
+      }
+      if (!map.getLayer(LAYER_IDS.simSlidePits3d)) {
+        map.addLayer(
+          {
+            id: LAYER_IDS.simSlidePits3d,
+            type: "fill-extrusion",
+            source: SIM_SLIDE_PITS_SOURCE_ID,
+            paint: {
+              "fill-extrusion-color": ["get", "color"],
+              "fill-extrusion-base": 0,
+              "fill-extrusion-height": ["coalesce", ["get", "altura_m"], 0.25],
+              "fill-extrusion-opacity": 0.94,
+            },
+          },
+          insertBeforeId,
+        );
+      }
+      if (!map.getLayer(LAYER_IDS.simSlideCracks)) {
+        map.addLayer(
+          {
+            id: LAYER_IDS.simSlideCracks,
+            type: "line",
+            source: SIM_SLIDE_CRACKS_SOURCE_ID,
+            paint: {
+              "line-color": "#1c1917",
+              "line-width": ["interpolate", ["linear"], ["zoom"], 12, 1.4, 16, 3.2],
+              "line-opacity": 0.9,
+            },
+          },
+          insertBeforeId,
+        );
       }
 
-      if (!map.getLayer(LAYER_IDS.zonasCriticalRedLine)) {
-        map.addLayer({
-          id: LAYER_IDS.zonasCriticalRedLine,
-          type: "line",
-          source: ZONAS_SOURCE_ID,
-          filter: redFilter,
-          paint: {
-            "line-color": "#ef4444",
-            "line-width": 2.6,
-            "line-opacity": 0.98,
+      // Viviendas afectadas graduadas de suave -> saturado según tipo de desastre
+      if (!map.getLayer(LAYER_IDS.simBuildings2d)) {
+        map.addLayer(
+          {
+            id: LAYER_IDS.simBuildings2d,
+            type: "fill",
+            source: SIM_BUILDINGS_SOURCE_ID,
+            paint: {
+              "fill-color": AFFECTED_BUILDING_COLOR_EXPR,
+              "fill-outline-color": "#142334",
+              "fill-opacity": 0.9,
+            },
           },
-        });
+          insertBeforeId,
+        );
+      }
+      if (!map.getLayer(LAYER_IDS.simBuildings3d)) {
+        map.addLayer(
+          {
+            id: LAYER_IDS.simBuildings3d,
+            type: "fill-extrusion",
+            source: SIM_BUILDINGS_SOURCE_ID,
+            paint: {
+              "fill-extrusion-color": AFFECTED_BUILDING_COLOR_EXPR,
+              "fill-extrusion-base": 0,
+              "fill-extrusion-height": ["coalesce", ["get", "altura_m"], 5.5],
+              "fill-extrusion-vertical-gradient": true,
+              "fill-extrusion-opacity": 0.95,
+            },
+          },
+          insertBeforeId,
+        );
+      }
+
+      // Fuego volumétrico sobre áreas afectadas de viviendas en incendios (2D y 2.5D)
+      if (!map.getLayer(LAYER_IDS.simFire2d)) {
+        map.addLayer(
+          {
+            id: LAYER_IDS.simFire2d,
+            type: "fill",
+            source: SIM_FIRE_SOURCE_ID,
+            paint: {
+              "fill-color": ["get", "color"],
+              "fill-opacity": 0.88,
+            },
+          },
+          insertBeforeId,
+        );
+      }
+      if (!map.getLayer(LAYER_IDS.simFire3d)) {
+        map.addLayer(
+          {
+            id: LAYER_IDS.simFire3d,
+            type: "fill-extrusion",
+            source: SIM_FIRE_SOURCE_ID,
+            paint: {
+              "fill-extrusion-color": ["get", "color"],
+              "fill-extrusion-base": ["coalesce", ["get", "base_m"], 4],
+              "fill-extrusion-height": ["coalesce", ["get", "altura_m"], 8],
+              "fill-extrusion-opacity": 0.92,
+            },
+          },
+          insertBeforeId,
+        );
       }
 
       if (!map.getLayer(LAYER_IDS.caucesLine)) {
@@ -783,20 +952,6 @@ export function Map25D({
             "line-width": ["interpolate", ["linear"], ["zoom"], 11, 2.2, 16, 5],
             "line-dasharray": [2, 1.5],
             "line-opacity": 0.92,
-          },
-        });
-      }
-
-      if (!map.getLayer(LAYER_IDS.zonasAlertPins)) {
-        map.addLayer({
-          id: LAYER_IDS.zonasAlertPins,
-          type: "symbol",
-          source: ZONA_PINS_SOURCE_ID,
-          layout: {
-            "icon-image": ["get", "alert_icon"],
-            "icon-size": ["interpolate", ["linear"], ["zoom"], 11, 0.78, 15, 0.95],
-            "icon-allow-overlap": true,
-            "icon-ignore-placement": true,
           },
         });
       }
@@ -886,11 +1041,15 @@ export function Map25D({
       activeInmuebles,
       darkMode,
       filters,
+      isOfflineFallback,
       isolateSingleZone,
       mode,
       selectedZonaId,
+      showTerrain,
       showVegetation,
+      simScene,
       syncVisibilityForDimension,
+      terrainExaggeration,
       viewDimension,
     ],
   );
@@ -1153,6 +1312,15 @@ export function Map25D({
     });
 
     map.on("error", (ev) => {
+      const errSrc = (ev as { sourceId?: string })?.sourceId;
+      if (errSrc === TERRAIN_SOURCE_ID) {
+        try {
+          map.setTerrain(null);
+        } catch {
+          // Relieve ya desactivado
+        }
+        return;
+      }
       if (typeof navigator !== "undefined" && navigator.onLine === false) {
         setIsOfflineFallback(true);
         setIsStyleLoading(false);
@@ -1168,10 +1336,24 @@ export function Map25D({
       }
     });
 
-    const handleZonaClick = (e: MapLayerMouseEvent) => {
+    const handleDisasterClick = (e: MapLayerMouseEvent) => {
       const feature = e.features?.[0];
-      if (!feature?.properties || !onSelectZonaRef.current) return;
-      onSelectZonaRef.current(feature.properties as unknown as ZonaAmenazaProperties);
+      if (!feature?.properties) return;
+      const props = feature.properties as Record<string, unknown>;
+      const html = buildDisasterPopupHtml(props);
+      popupRef.current?.remove();
+      popupRef.current = new Popup({
+        closeButton: true,
+        closeOnClick: true,
+        maxWidth: "320px",
+        className: "pulsobq-popup",
+      })
+        .setLngLat(e.lngLat)
+        .setHTML(html)
+        .addTo(map);
+      if (onSelectZonaRef.current && props.id_zona) {
+        onSelectZonaRef.current(props as unknown as ZonaAmenazaProperties);
+      }
     };
 
     const handleInmuebleClick = (e: MapLayerMouseEvent) => {
@@ -1187,8 +1369,19 @@ export function Map25D({
       map.getCanvas().style.cursor = "";
     };
 
-    for (const lid of [LAYER_IDS.zonasFill, LAYER_IDS.zonasAlertPins]) {
-      map.on("click", lid, handleZonaClick);
+    const simInteractiveLayers = [
+      LAYER_IDS.simBuildings3d,
+      LAYER_IDS.simBuildings2d,
+      LAYER_IDS.simFlood3d,
+      LAYER_IDS.simFlood2d,
+      LAYER_IDS.simFire3d,
+      LAYER_IDS.simFire2d,
+      LAYER_IDS.simSlidePits3d,
+      LAYER_IDS.simSlidePits2d,
+      LAYER_IDS.simSlideCracks,
+    ];
+    for (const lid of simInteractiveLayers) {
+      map.on("click", lid, handleDisasterClick);
       map.on("mouseenter", lid, setPointerCursor);
       map.on("mouseleave", lid, resetCursor);
     }
@@ -1270,13 +1463,14 @@ export function Map25D({
     };
   }, [syncViewportSources]);
 
-  // Cambio real entre 2.5D y 2D (bloquea o habilita rotación 3D y alterna capas planas/extruidas)
+  // Cambio real entre 2.5D y 2D (incluye activar o aplanar el relieve terrain DEM)
   const switchDimension = (next: ViewDimension) => {
     setViewDimension(next);
     const map = mapRef.current;
     if (!map) return;
 
     if (next === "2d") {
+      map.setTerrain(null);
       map.setMaxPitch(0);
       map.dragRotate.disable();
       map.touchPitch.disable();
@@ -1285,6 +1479,14 @@ export function Map25D({
       map.setMaxPitch(70);
       map.dragRotate.enable();
       map.touchPitch.enable();
+      map.setTerrain(
+        resolveTerrainSpec({
+          viewDimension: "2.5d",
+          showTerrain,
+          isOfflineFallback,
+          exaggeration: terrainExaggeration,
+        }),
+      );
       map.easeTo({ pitch: 48, bearing: -15, duration: 420 });
     }
 
@@ -1292,6 +1494,56 @@ export function Map25D({
       syncVisibilityForDimension(map, next, showVegetation);
     }
   };
+
+  // Animación ligera (~18 FPS) de agua ascendente y llamas sobre techos en 2.5D
+  useEffect(() => {
+    const reduce =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (!simPlaying || reduce || viewDimension !== "2.5d") return;
+
+    let raf = 0;
+    let lastTick = 0;
+    const animate = (ts: number) => {
+      raf = requestAnimationFrame(animate);
+      if (ts - lastTick < 55) return;
+      lastTick = ts;
+      const map = mapRef.current;
+      if (!map || !map.isStyleLoaded()) return;
+
+      const wave = 0.85 + 0.3 * Math.sin(ts * 0.0028);
+      const flamePulse = 0.88 + 0.28 * Math.sin(ts * 0.0075);
+
+      if (map.getLayer(LAYER_IDS.simFlood3d)) {
+        map.setPaintProperty(LAYER_IDS.simFlood3d, "fill-extrusion-height", [
+          "*",
+          ["coalesce", ["get", "altura_m"], 0.7],
+          wave,
+        ]);
+      }
+      if (map.getLayer(LAYER_IDS.simFloodRipples)) {
+        map.setPaintProperty(
+          LAYER_IDS.simFloodRipples,
+          "line-opacity",
+          0.45 + 0.4 * Math.abs(Math.sin(ts * 0.003)),
+        );
+      }
+      if (map.getLayer(LAYER_IDS.simFire3d)) {
+        map.setPaintProperty(LAYER_IDS.simFire3d, "fill-extrusion-height", [
+          "+",
+          ["coalesce", ["get", "base_m"], 4],
+          [
+            "*",
+            ["-", ["coalesce", ["get", "altura_m"], 7], ["coalesce", ["get", "base_m"], 4]],
+            flamePulse,
+          ],
+        ]);
+      }
+    };
+
+    raf = requestAnimationFrame(animate);
+    return () => cancelAnimationFrame(raf);
+  }, [simPlaying, viewDimension]);
 
   // Cambio de estilo base (Vectorial OpenFreeMap vs Satelital Esri)
   const isFirstStyleRender = useRef(true);
@@ -1317,19 +1569,6 @@ export function Map25D({
 
     applyDomainLayers(map);
 
-    if (map.getLayer(LAYER_IDS.zonasFill)) {
-      map.setFilter(LAYER_IDS.zonasFill, buildZonasFilter(filters, "zona"));
-    }
-    if (map.getLayer(LAYER_IDS.zonasOutline)) {
-      map.setFilter(LAYER_IDS.zonasOutline, buildZonasFilter(filters, "zona"));
-    }
-    const redZonaFilter = buildCriticalRedZonaFilter(filters);
-    if (map.getLayer(LAYER_IDS.zonasCriticalRedHalo)) {
-      map.setFilter(LAYER_IDS.zonasCriticalRedHalo, redZonaFilter);
-    }
-    if (map.getLayer(LAYER_IDS.zonasCriticalRedLine)) {
-      map.setFilter(LAYER_IDS.zonasCriticalRedLine, redZonaFilter);
-    }
     if (map.getLayer(LAYER_IDS.caucesLine)) {
       map.setFilter(LAYER_IDS.caucesLine, buildZonasFilter(filters, "cauce"));
     }
@@ -1444,21 +1683,37 @@ export function Map25D({
         </div>
       )}
 
-      {/* Pill superior izquierdo: aislamiento de zona visible en pantalla vs vista general */}
+      {/* Pill superior izquierdo: sector en foco, escenario del simulador y toggle */}
       <div className="pointer-events-auto absolute left-3 top-3 z-10 flex flex-wrap items-center gap-1.5">
         <span className="inline-flex items-center gap-1.5 rounded-full border border-navy-100 bg-white/95 px-3 py-1.5 text-[11px] font-bold text-navy-600 shadow-sm backdrop-blur-md">
-          <span className="h-2 w-2 rounded-full bg-red-500" />
+          <span className="h-2 w-2 rounded-full bg-green-500" />
           {isolateSingleZone
-            ? `Zona visible: ${focusedZonaId ?? "Foco"}`
-            : "Mostrando 14 zonas"}
+            ? `Sector: ${focusedZonaId ?? "Foco"}`
+            : "Todos los sectores (14)"}
         </span>
         <button
           type="button"
           onClick={() => setIsolateSingleZone((prev) => !prev)}
           className="rounded-full border border-navy-100 bg-navy-600 px-3 py-1.5 text-[11px] font-semibold text-yellow-400 shadow-sm transition hover:bg-navy-500 active:scale-95"
         >
-          {isolateSingleZone ? "Ver entorno (14)" : "Solo zona activa"}
+          {isolateSingleZone ? "Ver entorno (14)" : "Solo sector en foco"}
         </button>
+        <div className="hidden items-center gap-0.5 rounded-full border border-navy-100 bg-white/95 p-0.5 shadow-sm backdrop-blur-md sm:inline-flex">
+          {(["moderado", "alerta", "critico"] as const).map((lvl) => (
+            <button
+              key={lvl}
+              type="button"
+              onClick={() => setSimIntensity(lvl)}
+              className={`rounded-full px-2.5 py-1 text-[10px] font-bold capitalize transition ${
+                simIntensity === lvl
+                  ? "bg-red-600 text-white"
+                  : "text-navy-600 hover:bg-navy-50"
+              }`}
+            >
+              {lvl}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div ref={containerRef} className="h-full w-full" />
@@ -1608,6 +1863,14 @@ export function Map25D({
         onChangeBaseStyle={setBaseStyle}
         showVegetation={showVegetation}
         onToggleVegetation={() => setShowVegetation((prev) => !prev)}
+        showTerrain={showTerrain}
+        onToggleTerrain={() => setShowTerrain((prev) => !prev)}
+        terrainExaggeration={terrainExaggeration}
+        onChangeTerrainExaggeration={setTerrainExaggeration}
+        simIntensity={simIntensity}
+        onChangeSimIntensity={setSimIntensity}
+        simPlaying={simPlaying}
+        onToggleSimPlaying={() => setSimPlaying((prev) => !prev)}
         isolateSingleZone={isolateSingleZone}
         onToggleIsolateZone={() => setIsolateSingleZone((prev) => !prev)}
         focusedZonaId={focusedZonaId}
