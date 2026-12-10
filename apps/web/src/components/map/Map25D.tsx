@@ -1469,7 +1469,7 @@ export function Map25D({
             className={`rounded-lg border px-2.5 py-1.5 text-[10px] font-medium shadow-md backdrop-blur-md ${
               contextErrors.length > 0
                 ? "border-amber-300/70 bg-amber-50/95 text-amber-800"
-                : "border-sky-200/70 bg-white/92 text-navy-600"
+                : "border-sky-200/70 bg-white/95 text-navy-600"
             }`}
             role="status"
             aria-live="polite"

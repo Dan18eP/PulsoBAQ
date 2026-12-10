@@ -87,7 +87,7 @@ const DEFAULT_OPEN_DATA_LAYERS: OpenDataLayerOption[] = [
   },
   {
     id: "planes_comunitarios",
-    label: "Planes Comunitarios (9hmq-wa9y)",
+    label: "Planes Comunitarios · panel",
     source: "datos.gov.co",
     recordsHint: "Rutas y puntos",
     enabled: false,
