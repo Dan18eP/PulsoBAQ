@@ -303,9 +303,15 @@ Verificaciones realizadas en la máquina de desarrollo (`08/12/2026`):
 
 > *(Nota de alcance: Ninguno de los módulos de esta sección sustituye el dataset oficial `sample_datos_reto_prevencion (1).zip` ni es obligatorio para el 100 % de la calificación base del jurado. El escalamiento institucional de MiCiudad y el Río Magdalena se detalla en [documento-integracion-institucional.md](./documento-integracion-institucional.md)).*
 
-### 7.1 Capa Perceptiva de Campo y Visión (`YOLOv8n` + `/campo`) — *Opcional / Bonus*
+### 7.1 Capa perceptiva de campo y visión
+
+QVAC Edge y WDK son requisitos del [circuito de vigías](./circuito-vigias.md). La calificación del dataset oficial se describe por separado.
 * **Visitas Técnicas (`/campo`):** Registro móvil para inspeccionar las `30` construcciones `2026` sin `fecha_ultima_visita`.
 * **Visión en Borde (`vision_worker.py`):** Conteo de exposición (`YOLOv8n + ByteTrack`) y detección ligera de humo, espejo de agua o cota de ribera.
 
 ### 7.2 Escalamiento Climático e Hidrológico (`Open-Meteo` + Río Magdalena) — *Roadmap Institucional*
 * En producción sobre Barranquilla, el modelo puede enriquecerse con pronóstico en vivo de **Open-Meteo** (`10.9685, -74.7813`), lluvia aguas arriba en Calamar/Suán (`10.25, -74.91`) y El Banco/Magangué (`9.24, -74.75`) para estimar **efecto remanso**, además de ciclo semidiurno de marea en Bocas de Ceniza y RAG local sobre Planes Comunitarios (`9hmq-wa9y`).
+
+## Circuito de vigías urbanos
+
+Consulta el [contrato y criterios de entrega del circuito](./circuito-vigias.md). QVAC Edge y Tether WDK son requisitos de esa entrega.

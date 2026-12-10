@@ -233,3 +233,6 @@ export const dataQualityReports = pgTable("data_quality_reports", {
   reportJson: jsonb("report_json").$type<Record<string, unknown>>().notNull(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
+
+export { vigiaApplications, vigiaDevices, vigiaReports } from "./vigia-schema.js";
+export { vigiaOperations } from './vigia-operations-schema.js';
