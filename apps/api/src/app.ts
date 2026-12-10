@@ -16,6 +16,9 @@ import { createCampoRoutes } from "./interfaces/routes/campo.js";
 import { createGestionInmueblesRoutes } from "./interfaces/routes/gestion-inmuebles.js";
 import { createGestionPlanRoutes } from "./interfaces/routes/gestion-plan.js";
 import { createPublicRoutes } from "./interfaces/routes/public.js";
+import { createOpenDataRoutes } from './interfaces/routes/open-data.js';
+import { createVisitHistoryRoutes } from './interfaces/routes/visit-history.js';
+import { createIncidentRoutes } from './interfaces/routes/incidents.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -116,6 +119,9 @@ export function createApp(options: CreateAppOptions = {}) {
   app.route("/", createVigiaOperationsRoutes());
   app.route("/", createAssistantRoutes());
   app.route("/", createPublicRoutes());
+  app.route('/', createOpenDataRoutes());
+  app.route('/', createVisitHistoryRoutes());
+  app.route('/', createIncidentRoutes());
 
   app.all("/api/*", (c) => c.json({ error: "Ruta API no encontrada" }, 404));
 

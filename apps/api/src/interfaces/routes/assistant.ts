@@ -184,7 +184,7 @@ export function validateGestionBriefFidelity(
 
   // Impide afirmar cero críticos o cero vulnerables residuales cuando el plan modela residual > 0
   if (
-    (totalVulnDespues > 0 || plan.some((z) => z.k_anonimato_critico_suprimido)) &&
+    (totalVulnDespues > 0 || plan.some((z) => z.k_anonimato_critico_suprimido || z.personas_vulnerables_critico_despues == null)) &&
     /\b0\s+(?:personas?\s+)?vulnerables?\b/i.test(reply)
   ) {
     return {

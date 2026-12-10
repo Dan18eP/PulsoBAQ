@@ -19,6 +19,7 @@ import type {
   VisitaResult,
 } from './types';
 import { CampoVigiaTasks } from '../vigia/VigiaOperation';
+import { VisitHistoryPanel } from './VisitHistoryPanel';
 
 const RISK_PILL: Record<NivelRiesgo, string> = {
   CRITICO: 'bg-red-100 text-red-700 ring-1 ring-red-200',
@@ -71,6 +72,7 @@ export function CampoPage() {
   const [sessionVisited, setSessionVisited] = useState(0);
 
   const inFlight = useRef(false);
+  const visitDraft = useRef<{ fingerprint: string; key: string } | null>(null);
   const activeRequest = useRef<AbortController | null>(null);
   const mounted = useRef(true);
   const formHeading = useRef<HTMLHeadingElement>(null);
@@ -167,7 +169,9 @@ export function CampoPage() {
       setSaveError((error as Error).message);
       return;
     }
-    const payload = buildVisitPayloadWithOptionalGps(baseInput, gps);
+    const fingerprint = JSON.stringify(baseInput);
+    if (visitDraft.current?.fingerprint !== fingerprint) visitDraft.current = { fingerprint, key: crypto.randomUUID() };
+    const payload = { ...buildVisitPayloadWithOptionalGps(baseInput, gps), idempotency_key: visitDraft.current.key };
     inFlight.current = true;
     setSaving(true);
     setSaveError('');
@@ -175,6 +179,7 @@ export function CampoPage() {
       const result = await saveCampoVisita(payload);
       if (!mounted.current) return;
       setReceipt(result);
+      visitDraft.current = null;
       setSessionVisited((c) => c + 1);
       setEstado('');
       setNote('');
@@ -599,6 +604,7 @@ export function CampoPage() {
           </form>
         )}
       </div>
+      <VisitHistoryPanel scope="campo" inmuebleId={receipt?.visita.id_inmueble ?? selected?.id_inmueble} revision={receipt?.visita.id} />
     </section>
   );
 }
