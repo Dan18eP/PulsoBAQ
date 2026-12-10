@@ -8,18 +8,23 @@ import {
 } from "../src/components/map/barranquillaJurisdiction.ts";
 import {
   BARRANQUILLA_MAX_BOUNDS,
+  computeF4MapCameraForZoom,
   ESRI_SATELLITE_STYLE,
+  F4_FULL_3D_ZOOM,
+  F4_TRANSITION_START_ZOOM,
   MAX_SATELLITE_ZOOM,
   MAX_VECTOR_ZOOM,
 } from "../src/components/map/styles.ts";
 import { buildThreatSimulationScene } from "../src/components/map/threatSimulationEngine.ts";
 import { SAMPLE_ZONAS_MOCK } from "../src/components/map/sampleMock.ts";
+import { buildUrbanCommonsGeoJson } from "../src/components/map/urbanCommonsGenerator.ts";
 import {
   buildMobilityState,
   MAX_PEDESTRIANS_IN_VIEWPORT,
   MAX_VEHICLES_IN_VIEWPORT,
   stepMobilityState,
 } from "../src/components/map/urbanMobilityEngine.ts";
+import { fetchPublicSummary } from "../src/features/consulta/consultaApi.ts";
 import { refreshNotificationDeliveryStatus } from "../src/features/gestion/planApi.ts";
 
 test("ESRI_SATELLITE_STYLE evita pantalla blanca con maxzoom=17 en fuente y tope seguro 18.2", () => {
@@ -145,6 +150,55 @@ test("refreshNotificationDeliveryStatus consulta POST /api/gestion/alerts/:id/re
     assert.ok(calledUrl.endsWith("/api/gestion/alerts/42/refresh-status"));
     assert.equal(res.estado, "ENTREGADO");
     assert.equal(res.provider_message_id, "smsgate-991");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("computeF4MapCameraForZoom mantiene 2D plano lejos y activa 2.5D al acercarse", () => {
+  const far = computeF4MapCameraForZoom(12.6);
+  assert.equal(far.is3DActive, false);
+  assert.equal(far.pitch, 0);
+
+  const mid = computeF4MapCameraForZoom((F4_TRANSITION_START_ZOOM + F4_FULL_3D_ZOOM) / 2);
+  assert.equal(mid.is3DActive, true);
+  assert.ok(mid.pitch > 0 && mid.pitch < 50);
+
+  const close = computeF4MapCameraForZoom(16.5);
+  assert.equal(close.is3DActive, true);
+  assert.equal(close.pitch, 50);
+});
+
+test("buildUrbanCommonsGeoJson genera zonas comunes y prados verdes en cada zona monitoreada", () => {
+  const commons = buildUrbanCommonsGeoJson(SAMPLE_ZONAS_MOCK);
+  assert.ok(commons.features.length > 0);
+  const tipos = new Set(commons.features.map((f) => f.properties.tipo));
+  assert.ok(tipos.has("prado_vecinal"));
+  assert.ok(tipos.has("cancha_multiple"));
+  assert.ok(tipos.has("plazoleta_comun"));
+  assert.ok(tipos.has("piscina_conjunto"));
+  assert.ok(tipos.has("pergola_punto_encuentro"));
+});
+
+test("fetchPublicSummary evita mostrar 0-0-0 si la BD local aún no tiene seed", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async () =>
+    new Response(
+      JSON.stringify({
+        totales: { zonas: 0, barrios: 0, inmuebles: 0, criticos: 0, altos: 0, moderados: 0, bajos: 0 },
+        zonas: [],
+        barrios: [],
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    )) as typeof fetch;
+
+  try {
+    const res = await fetchPublicSummary();
+    assert.equal(res.isLiveApi, false);
+    assert.equal(res.emptyDatabase, true);
+    assert.equal(res.summary.totales.zonas, 14);
+    assert.equal(res.summary.totales.inmuebles, 910);
+    assert.equal(res.summary.totales.criticos, 21);
   } finally {
     globalThis.fetch = originalFetch;
   }

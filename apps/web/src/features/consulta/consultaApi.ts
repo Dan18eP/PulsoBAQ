@@ -20,13 +20,25 @@ export type PublicAlertsFetchResult = {
 export async function fetchPublicSummary(): Promise<{
   summary: PublicSummaryResponse;
   isLiveApi: boolean;
+  emptyDatabase?: boolean;
 }> {
   try {
     const data = await apiFetch<PublicSummaryResponse>("/api/public/summary");
-    if (data && Array.isArray(data.zonas) && !hasForbiddenPiiKeys(data)) {
+    const hasSeededData =
+      Boolean(data) &&
+      Array.isArray(data.zonas) &&
+      data.zonas.length > 0 &&
+      (data.totales?.zonas ?? 0) > 0 &&
+      (data.totales?.inmuebles ?? 0) > 0;
+
+    if (hasSeededData && !hasForbiddenPiiKeys(data)) {
       return { summary: data, isLiveApi: true };
     }
-    return { summary: VERIFIED_PUBLIC_SUMMARY, isLiveApi: false };
+    return {
+      summary: VERIFIED_PUBLIC_SUMMARY,
+      isLiveApi: false,
+      emptyDatabase: Boolean(data && Array.isArray(data.zonas) && data.zonas.length === 0),
+    };
   } catch {
     return { summary: VERIFIED_PUBLIC_SUMMARY, isLiveApi: false };
   }

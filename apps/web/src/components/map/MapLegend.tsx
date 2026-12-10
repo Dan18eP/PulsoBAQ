@@ -10,6 +10,8 @@ interface MapLegendProps {
   onChangeBaseStyle: (style: Map25DBaseStyle) => void;
   showVegetation: boolean;
   onToggleVegetation: () => void;
+  showCommons: boolean;
+  onToggleCommons: () => void;
   showJurisdiction: boolean;
   onToggleJurisdiction: () => void;
   showMobility: boolean;
@@ -50,6 +52,8 @@ export function MapLegend({
   onChangeBaseStyle,
   showVegetation,
   onToggleVegetation,
+  showCommons,
+  onToggleCommons,
   showJurisdiction,
   onToggleJurisdiction,
   showMobility,
@@ -116,6 +120,23 @@ export function MapLegend({
                 }`}
               >
                 {showVegetation ? "Sí" : "No"}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onToggleCommons}
+              className="flex w-full items-center justify-between rounded-xl px-2 py-1 text-[11px] font-semibold transition hover:bg-navy-50"
+            >
+              <span>Zonas comunes y parques</span>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] ${
+                  showCommons
+                    ? "bg-emerald-100 text-emerald-700"
+                    : "bg-navy-50 text-ink-muted"
+                }`}
+              >
+                {showCommons ? "Sí" : "No"}
               </span>
             </button>
 

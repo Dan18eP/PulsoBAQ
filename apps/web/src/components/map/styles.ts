@@ -89,7 +89,7 @@ export const AFFECTED_BUILDING_COLOR_EXPR: ExpressionSpecification = [
   "#94a3b8",
 ];
 
-export const BARRANQUILLA_CENTER: [number, number] = [-74.8299, 10.976];
+export const BARRANQUILLA_CENTER: [number, number] = [-74.808, 10.982];
 
 /**
  * Límites suaves de navegación alrededor del Distrito Especial, Industrial y
@@ -109,11 +109,40 @@ export const MAX_VECTOR_ZOOM = 20;
  */
 export const MAX_SATELLITE_ZOOM = 18.2;
 
+export const F4_TRANSITION_START_ZOOM = 14.6;
+export const F4_FULL_3D_ZOOM = 15.8;
+export const F4_TARGET_PITCH = 50;
+
+/**
+ * Nivel de Detalle progresivo estilo demo.f4map.com:
+ * - zoom < 14.6: vista panorámica 2D (pitch 0°, sin terreno ni extrusiones = ahorro GPU/CPU)
+ * - zoom 14.6..15.8: transición progresiva 2D -> 2.5D
+ * - zoom >= 15.8: vista volumétrica 2.5D completa (pitch 50°)
+ */
+export function computeF4MapCameraForZoom(zoom: number): {
+  is3DActive: boolean;
+  pitch: number;
+  bearing: number;
+} {
+  if (!Number.isFinite(zoom) || zoom < F4_TRANSITION_START_ZOOM) {
+    return { is3DActive: false, pitch: 0, bearing: 0 };
+  }
+  const t = Math.min(
+    1,
+    (zoom - F4_TRANSITION_START_ZOOM) / (F4_FULL_3D_ZOOM - F4_TRANSITION_START_ZOOM),
+  );
+  return {
+    is3DActive: true,
+    pitch: Math.round(t * F4_TARGET_PITCH),
+    bearing: Math.round(t * -15),
+  };
+}
+
 export const DEFAULT_CAMERA = {
   center: BARRANQUILLA_CENTER,
-  zoom: 14.3,
-  pitch: 48,
-  bearing: -15,
+  zoom: 12.6,
+  pitch: 0,
+  bearing: 0,
 } as const;
 
 export const OPENFREEMAP_LIBERTY_STYLE = "https://tiles.openfreemap.org/styles/liberty";

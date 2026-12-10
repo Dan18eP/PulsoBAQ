@@ -17,14 +17,19 @@
    - Corrección del punto ciego responsive `lg` (`1024px–1279px`) en `AppShell.tsx` (`hidden lg:flex`).
    - Soporte de canal `MULTICANAL` y botón **Verificar entrega** (`POST /api/gestion/alerts/:id/refresh-status`) diferenciando `ENTREGADO`, `ACEPTADO`/`ENVIADO`, `SIMULADO_AUDITADO` y `FALLIDO`.
 
+6. **Zoom inteligente F4map (`2D → 2.5D`), zonas comunes y blindaje `0-0-0` (`styles.ts`, `urbanCommonsGenerator.ts`, `Map25D.tsx`, `consultaApi.ts`, `ConsultaPage.tsx`):**
+   - Modo `Auto` predeterminado estilo `demo.f4map.com`: vista panorámica 2D (`zoom 12.6`, `pitch 0°`) con terreno, extrusiones y animación apagados (0 consumo GPU/CPU en reposo), pasando progresivamente a 2.5D al acercarse (`zoom >= 14.6`) o al seleccionar una zona (`flyTo` a `15.6`).
+   - Nuevo generador `urbanCommonsGenerator.ts` con prados verdes vecinales, canchas múltiples, plazoletas, espejos de agua/piscinas de conjuntos y kioscos/puntos de encuentro comunitarios alrededor de las 14 zonas monitoreadas.
+   - Blindaje en `fetchPublicSummary()` para conservar el respaldo verificado (`14 / 910 / 21`) si una BD local responde `200 OK` con `0` filas, y encuadre inicial panorámico sin aislar `ZD-01` al abrir `/consulta`.
+
 ## Verificación ejecutada
 ```bash
 pnpm --filter @pulsobq/web typecheck
 # 0 errores
 
 pnpm --filter @pulsobq/web build
-# 282 modules transformed · built in 6.61s
+# 283 modules transformed · built in 7.28s
 
 node --test apps/web/tests/*.test.ts
-# ℹ tests 37 · ℹ pass 37 · ℹ fail 0
+# ℹ tests 40 · ℹ pass 40 · ℹ fail 0
 ```

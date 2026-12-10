@@ -340,8 +340,8 @@ export function ConsultaPage({
                 mode="consulta"
                 zonasGeoJson={enrichedZonasGeoJson}
                 filters={mapFilters}
-                selectedZonaId={selectedZonaId ?? activeZoneDetail.id_zona}
-                defaultIsolateZone
+                selectedZonaId={selectedZonaId}
+                defaultIsolateZone={false}
                 onSelectZona={handleMapSelectZona}
                 height="100%"
               />

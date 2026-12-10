@@ -27,11 +27,13 @@ import {
   BARRANQUILLA_MAX_BOUNDS,
   buildInmueblesFilter,
   buildZonasFilter,
+  computeF4MapCameraForZoom,
   createOfflineBarranquillaStyle,
   DEFAULT_CAMERA,
   DEFAULT_TERRAIN_EXAGGERATION,
   ESRI_SATELLITE_STYLE,
   EXTRUSION_HEIGHT_EXPR,
+  F4_TRANSITION_START_ZOOM,
   MAX_SATELLITE_ZOOM,
   MAX_VECTOR_ZOOM,
   OPENFREEMAP_LIBERTY_STYLE,
@@ -41,6 +43,7 @@ import {
   TERRAIN_SOURCE_ID,
 } from "./styles";
 import { buildThreatSimulationScene } from "./threatSimulationEngine";
+import { buildUrbanCommonsGeoJson } from "./urbanCommonsGenerator";
 import {
   buildMobilityState,
   MOBILITY_MIN_ZOOM,
@@ -60,6 +63,7 @@ import { BARRANQUILLA_VEGETATION_GEOJSON } from "./vegetationGeoJson";
 const ZONAS_SOURCE_ID = "pulsobq-zonas";
 const INMUEBLES_SOURCE_ID = "pulsobq-inmuebles";
 const VEGETATION_SOURCE_ID = "pulsobq-vegetation";
+const COMMONS_SOURCE_ID = "pulsobq-urban-commons";
 const JURISDICTION_SOURCE_ID = "pulsobq-jurisdiction";
 const EXTERIOR_MASK_SOURCE_ID = "pulsobq-exterior-mask";
 const LOCALITIES_SOURCE_ID = "pulsobq-localities";
@@ -87,6 +91,8 @@ const LAYER_IDS = {
   vegetationParkFill: "pulsobq-vegetation-park-fill",
   vegetationCanopy2d: "pulsobq-vegetation-canopy-2d",
   vegetationTrees3d: "pulsobq-vegetation-trees-3d",
+  commons2d: "pulsobq-urban-commons-2d",
+  commons3d: "pulsobq-urban-commons-3d",
   simFlood2d: "pulsobq-sim-flood-2d",
   simFlood3d: "pulsobq-sim-flood-3d",
   simFloodRipples: "pulsobq-sim-flood-ripples",
@@ -108,7 +114,7 @@ const LAYER_IDS = {
 
 const EMPTY_FC = { type: "FeatureCollection" as const, features: [] };
 
-type ViewDimension = "2.5d" | "2d";
+type ViewDimension = "auto" | "2.5d" | "2d";
 
 interface ContextLayerStatus {
   state: "loading" | "ready" | "error";
@@ -443,8 +449,12 @@ export function Map25D({
   const compassNeedleRef = useRef<SVGSVGElement | null>(null);
 
   const [baseStyle, setBaseStyle] = useState<Map25DBaseStyle>(defaultBaseStyle);
-  const [viewDimension, setViewDimension] = useState<ViewDimension>("2.5d");
+  const [viewDimension, setViewDimension] = useState<ViewDimension>("auto");
+  const [isAuto3DActive, setIsAuto3DActive] = useState<boolean>(
+    DEFAULT_CAMERA.zoom >= F4_TRANSITION_START_ZOOM,
+  );
   const [showVegetation, setShowVegetation] = useState(true);
+  const [showCommons, setShowCommons] = useState(true);
   const [showJurisdiction, setShowJurisdiction] = useState(true);
   const [showMobility, setShowMobility] = useState(true);
   const [showTerrain, setShowTerrain] = useState(true);
@@ -484,6 +494,11 @@ export function Map25D({
   const activeZonas = useMemo(
     () => zonasGeoJson ?? SAMPLE_ZONAS_MOCK,
     [zonasGeoJson],
+  );
+
+  const urbanCommonsGeoJson = useMemo(
+    () => buildUrbanCommonsGeoJson(activeZonas),
+    [activeZonas],
   );
 
   // Ley 1581 de 2012: en modo 'consulta' jamás cargamos predios individuales al mapa.
@@ -539,6 +554,11 @@ export function Map25D({
       const vegSrc = map.getSource(VEGETATION_SOURCE_ID) as GeoJSONSource | undefined;
       if (vegSrc) {
         vegSrc.setData(filterFeaturesInBounds(BARRANQUILLA_VEGETATION_GEOJSON, bounds));
+      }
+
+      const commonsSrc = map.getSource(COMMONS_SOURCE_ID) as GeoJSONSource | undefined;
+      if (commonsSrc) {
+        commonsSrc.setData(filterFeaturesInBounds(urbanCommonsGeoJson, bounds));
       }
 
       const visibleZonas = filterZonasForViewport(
@@ -607,7 +627,22 @@ export function Map25D({
         if (pedSrc) pedSrc.setData(frame.pedestrians);
       }
     },
-    [activeZonas, activeInmuebles, isolateSingleZone, mode, selectedZonaId, showMobility, simScene],
+    [
+      activeZonas,
+      activeInmuebles,
+      isolateSingleZone,
+      mode,
+      selectedZonaId,
+      showMobility,
+      simScene,
+      urbanCommonsGeoJson,
+    ],
+  );
+
+  const resolveEffectiveIs3D = useCallback(
+    (dim: ViewDimension, zoom: number) =>
+      dim === "2.5d" || (dim === "auto" && zoom >= F4_TRANSITION_START_ZOOM),
+    [],
   );
 
   const syncVisibilityForDimension = useCallback(
@@ -615,10 +650,11 @@ export function Map25D({
       map: MapLibreMap,
       dim: ViewDimension,
       vegVisible: boolean,
+      commonsVisible: boolean,
       jurisVisible: boolean,
       mobVisible: boolean,
     ) => {
-      const is2D = dim === "2d";
+      const is2D = !resolveEffectiveIs3D(dim, map.getZoom());
       const toggle = (id: string, visible: boolean) => {
         if (map.getLayer(id)) {
           map.setLayoutProperty(id, "visibility", visible ? "visible" : "none");
@@ -635,6 +671,8 @@ export function Map25D({
       toggle(LAYER_IDS.vegetationParkFill, vegVisible);
       toggle(LAYER_IDS.vegetationCanopy2d, vegVisible && is2D);
       toggle(LAYER_IDS.vegetationTrees3d, vegVisible && !is2D);
+      toggle(LAYER_IDS.commons2d, commonsVisible && is2D);
+      toggle(LAYER_IDS.commons3d, commonsVisible && !is2D);
       toggle(LAYER_IDS.simBuildings2d, is2D);
       toggle(LAYER_IDS.simBuildings3d, !is2D);
       toggle(LAYER_IDS.simFlood2d, is2D);
@@ -649,7 +687,7 @@ export function Map25D({
       toggle(LAYER_IDS.inmuebles2d, is2D && mode !== "consulta");
       toggle(LAYER_IDS.inmueblesExtrusion, !is2D && mode !== "consulta");
     },
-    [mode],
+    [mode, resolveEffectiveIs3D],
   );
 
   const applyDomainLayers = useCallback(
@@ -749,9 +787,12 @@ export function Map25D({
           );
         }
       }
+      const currentZoom = map.getZoom();
+      const effective3D = resolveEffectiveIs3D(viewDimension, currentZoom);
+      setIsAuto3DActive(effective3D);
       map.setTerrain(
         resolveTerrainSpec({
-          viewDimension,
+          viewDimension: effective3D ? "2.5d" : "2d",
           showTerrain,
           isOfflineFallback,
           exaggeration: terrainExaggeration,
@@ -1009,6 +1050,48 @@ export function Map25D({
               "fill-extrusion-height": ["coalesce", ["get", "altura_m"], 6],
               "fill-extrusion-vertical-gradient": true,
               "fill-extrusion-opacity": 0.96,
+            },
+          },
+          insertBeforeId,
+        );
+      }
+
+      // 2. Zonas comunes, prados vecinales, canchas, piscinas y puntos de encuentro en las 14 zonas
+      const visibleCommons = filterFeaturesInBounds(urbanCommonsGeoJson, bounds);
+      if (!map.getSource(COMMONS_SOURCE_ID)) {
+        map.addSource(COMMONS_SOURCE_ID, { type: "geojson", data: visibleCommons });
+      } else {
+        (map.getSource(COMMONS_SOURCE_ID) as GeoJSONSource).setData(visibleCommons);
+      }
+      if (!map.getLayer(LAYER_IDS.commons2d)) {
+        map.addLayer(
+          {
+            id: LAYER_IDS.commons2d,
+            type: "fill",
+            source: COMMONS_SOURCE_ID,
+            minzoom: 12.6,
+            paint: {
+              "fill-color": ["get", "color"],
+              "fill-outline-color": "#142334",
+              "fill-opacity": 0.85,
+            },
+          },
+          insertBeforeId,
+        );
+      }
+      if (!map.getLayer(LAYER_IDS.commons3d)) {
+        map.addLayer(
+          {
+            id: LAYER_IDS.commons3d,
+            type: "fill-extrusion",
+            source: COMMONS_SOURCE_ID,
+            minzoom: 12.6,
+            paint: {
+              "fill-extrusion-color": ["get", "color"],
+              "fill-extrusion-base": ["coalesce", ["get", "base_m"], 0],
+              "fill-extrusion-height": ["coalesce", ["get", "altura_m"], 0.4],
+              "fill-extrusion-vertical-gradient": true,
+              "fill-extrusion-opacity": 0.94,
             },
           },
           insertBeforeId,
@@ -1442,6 +1525,7 @@ export function Map25D({
         map,
         viewDimension,
         showVegetation,
+        showCommons,
         showJurisdiction,
         showMobility,
       );
@@ -1455,7 +1539,9 @@ export function Map25D({
       isOfflineFallback,
       isolateSingleZone,
       mode,
+      resolveEffectiveIs3D,
       selectedZonaId,
+      showCommons,
       showJurisdiction,
       showMobility,
       showTerrain,
@@ -1463,6 +1549,7 @@ export function Map25D({
       simScene,
       syncVisibilityForDimension,
       terrainExaggeration,
+      urbanCommonsGeoJson,
       viewDimension,
     ],
   );
@@ -1701,8 +1788,8 @@ export function Map25D({
       style: initialStyle,
       center: DEFAULT_CAMERA.center,
       zoom: DEFAULT_CAMERA.zoom,
-      pitch: viewDimension === "2d" ? 0 : DEFAULT_CAMERA.pitch,
-      bearing: viewDimension === "2d" ? 0 : DEFAULT_CAMERA.bearing,
+      pitch: DEFAULT_CAMERA.pitch,
+      bearing: DEFAULT_CAMERA.bearing,
       minZoom: 11,
       maxZoom: baseStyle === "satellite" ? MAX_SATELLITE_ZOOM : MAX_VECTOR_ZOOM,
       maxBounds: BARRANQUILLA_MAX_BOUNDS,
@@ -1829,6 +1916,36 @@ export function Map25D({
     map.on("click", LAYER_IDS.mobilityPedestrians, handleMobilityClick("pedestrian"));
     map.on("mouseenter", LAYER_IDS.mobilityPedestrians, setPointerCursor);
     map.on("mouseleave", LAYER_IDS.mobilityPedestrians, resetCursor);
+
+    const handleCommonClick = (e: MapLayerMouseEvent) => {
+      const feature = e.features?.[0];
+      if (!feature?.properties) return;
+      const props = feature.properties as Record<string, unknown>;
+      const html = `
+        <div class="pulsobq-popup-card">
+          <p class="pulsobq-popup-kicker">Espacio comunitario · ${escapeHtml(props.id_zona ?? "BAQ")}</p>
+          <p class="pulsobq-popup-title">${escapeHtml(props.nombre ?? "Zona común")}</p>
+          <dl class="pulsobq-popup-grid">
+            <dt>Detalle</dt><dd>${escapeHtml(props.resumen ?? "Equipamiento vecinal.")}</dd>
+          </dl>
+        </div>`;
+      popupRef.current?.remove();
+      popupRef.current = new Popup({
+        closeButton: true,
+        closeOnClick: true,
+        maxWidth: "300px",
+        className: "pulsobq-popup",
+      })
+        .setLngLat(e.lngLat)
+        .setHTML(html)
+        .addTo(map);
+    };
+
+    for (const lid of [LAYER_IDS.commons3d, LAYER_IDS.commons2d]) {
+      map.on("click", lid, handleCommonClick);
+      map.on("mouseenter", lid, setPointerCursor);
+      map.on("mouseleave", lid, resetCursor);
+    }
     for (const lid of [LAYER_IDS.inmueblesExtrusion, LAYER_IDS.inmuebles2d]) {
       map.on("click", lid, handleInmuebleClick);
       map.on("mouseenter", lid, setPointerCursor);
@@ -1901,9 +2018,43 @@ export function Map25D({
 
     const handleViewportChange = () => {
       isMovingRef.current = false;
+      const z = map.getZoom();
       setSatelliteZoomCapped(
-        baseStyleRef.current === "satellite" && map.getZoom() >= MAX_SATELLITE_ZOOM - 0.15,
+        baseStyleRef.current === "satellite" && z >= MAX_SATELLITE_ZOOM - 0.15,
       );
+
+      if (viewDimension === "auto") {
+        const lod = computeF4MapCameraForZoom(z);
+        setIsAuto3DActive((prev) => {
+          if (prev !== lod.is3DActive) {
+            map.setTerrain(
+              resolveTerrainSpec({
+                viewDimension: lod.is3DActive ? "2.5d" : "2d",
+                showTerrain,
+                isOfflineFallback,
+                exaggeration: terrainExaggeration,
+              }),
+            );
+            if (map.isStyleLoaded()) {
+              syncVisibilityForDimension(
+                map,
+                "auto",
+                showVegetation,
+                showCommons,
+                showJurisdiction,
+                showMobility,
+              );
+            }
+            map.easeTo({
+              pitch: lod.pitch,
+              bearing: lod.bearing,
+              duration: 420,
+            });
+          }
+          return lod.is3DActive;
+        });
+      }
+
       if (map.isStyleLoaded()) {
         syncViewportSources(map);
       }
@@ -1917,19 +2068,39 @@ export function Map25D({
       map.off("moveend", handleViewportChange);
       map.off("zoomend", handleViewportChange);
     };
-  }, [syncViewportSources]);
+  }, [
+    isOfflineFallback,
+    showCommons,
+    showJurisdiction,
+    showMobility,
+    showTerrain,
+    showVegetation,
+    syncViewportSources,
+    syncVisibilityForDimension,
+    terrainExaggeration,
+    viewDimension,
+  ]);
 
-  // Cambio real entre 2.5D y 2D (incluye activar o aplanar el relieve terrain DEM)
+  // Cambio entre Auto (F4map 2D->2.5D), 3D forzado y 2D plano
   const switchDimension = (next: ViewDimension) => {
     setViewDimension(next);
     const map = mapRef.current;
     if (!map) return;
 
-    if (next === "2d") {
+    const effective3D = resolveEffectiveIs3D(next, map.getZoom());
+    setIsAuto3DActive(effective3D);
+
+    if (!effective3D) {
       map.setTerrain(null);
-      map.setMaxPitch(0);
-      map.dragRotate.disable();
-      map.touchPitch.disable();
+      if (next === "2d") {
+        map.setMaxPitch(0);
+        map.dragRotate.disable();
+        map.touchPitch.disable();
+      } else {
+        map.setMaxPitch(70);
+        map.dragRotate.enable();
+        map.touchPitch.enable();
+      }
       map.easeTo({ pitch: 0, bearing: 0, duration: 380 });
     } else {
       map.setMaxPitch(70);
@@ -1943,21 +2114,35 @@ export function Map25D({
           exaggeration: terrainExaggeration,
         }),
       );
-      map.easeTo({ pitch: 48, bearing: -15, duration: 420 });
+      const lod = next === "auto" ? computeF4MapCameraForZoom(map.getZoom()) : null;
+      map.easeTo({
+        pitch: lod ? Math.max(42, lod.pitch) : 48,
+        bearing: lod ? lod.bearing : -15,
+        duration: 420,
+      });
     }
 
     if (map.isStyleLoaded()) {
-      syncVisibilityForDimension(map, next, showVegetation, showJurisdiction, showMobility);
+      syncVisibilityForDimension(
+        map,
+        next,
+        showVegetation,
+        showCommons,
+        showJurisdiction,
+        showMobility,
+      );
     }
   };
 
   // Loop unificado (~18-20 FPS): agua ascendente, fuego en cubiertas y tránsito de vehículos/peatones
-  // Pausado automáticamente si la pestaña está oculta, si la cámara se mueve o si prefers-reduced-motion está activo.
+  // En modo Auto 2D lejos (zoom < 14.6), no consume CPU/GPU en absoluto.
   useEffect(() => {
     const reduce =
       typeof window !== "undefined" &&
       window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    if (reduce || (!simPlaying && !showMobility)) return;
+    const effective3D =
+      viewDimension === "2.5d" || (viewDimension === "auto" && isAuto3DActive);
+    if (reduce || !effective3D || (!simPlaying && !showMobility)) return;
 
     let raf = 0;
     let lastTick = 0;
@@ -1971,7 +2156,7 @@ export function Map25D({
       const map = mapRef.current;
       if (!map || !map.isStyleLoaded()) return;
 
-      if (simPlaying && viewDimension === "2.5d") {
+      if (simPlaying) {
         const wave = 0.85 + 0.3 * Math.sin(ts * 0.0028);
         const flamePulse = 0.88 + 0.28 * Math.sin(ts * 0.0075);
 
@@ -2017,7 +2202,7 @@ export function Map25D({
 
     raf = requestAnimationFrame(animate);
     return () => cancelAnimationFrame(raf);
-  }, [simPlaying, showMobility, viewDimension]);
+  }, [simPlaying, showMobility, viewDimension, isAuto3DActive]);
 
   // Cambio de estilo base (Vectorial OpenFreeMap vs Satelital Esri con tope seguro anti-pantalla blanca)
   const isFirstStyleRender = useRef(true);
@@ -2088,7 +2273,7 @@ export function Map25D({
 
     map.flyTo({
       center,
-      zoom: Math.max(map.getZoom(), 14.3),
+      zoom: Math.max(map.getZoom(), 15.6),
       pitch: viewDimension === "2d" ? 0 : 48,
       bearing: viewDimension === "2d" ? 0 : -15,
       duration: 650,
@@ -2290,11 +2475,25 @@ export function Map25D({
         <div className="flex flex-col overflow-hidden rounded-xl border border-navy-100 bg-white/95 shadow-md backdrop-blur-md">
           <button
             type="button"
+            onClick={() => switchDimension("auto")}
+            aria-pressed={viewDimension === "auto"}
+            title="Auto F4map: 2D fluido de lejos y 2.5D al acercarse (zoom >= 14.6)"
+            aria-label="Activar modo automático 2D a 3D"
+            className={`flex min-h-[38px] min-w-[42px] items-center justify-center text-[10px] font-bold transition sm:min-h-[32px] sm:min-w-[36px] ${
+              viewDimension === "auto"
+                ? "bg-green-600 text-white"
+                : "text-navy-600 hover:bg-navy-50"
+            }`}
+          >
+            Auto
+          </button>
+          <button
+            type="button"
             onClick={() => switchDimension("2.5d")}
             aria-pressed={viewDimension === "2.5d"}
-            title="Vista volumétrica 2.5D / 3D"
+            title="Forzar vista volumétrica 2.5D / 3D"
             aria-label="Activar vista 3D"
-            className={`flex min-h-[42px] min-w-[42px] items-center justify-center text-xs font-bold transition sm:min-h-[34px] sm:min-w-[36px] ${
+            className={`flex min-h-[38px] min-w-[42px] items-center justify-center border-t border-navy-100 text-xs font-bold transition sm:min-h-[32px] sm:min-w-[36px] ${
               viewDimension === "2.5d"
                 ? "bg-navy-600 text-yellow-400"
                 : "text-navy-600 hover:bg-navy-50"
@@ -2306,9 +2505,9 @@ export function Map25D({
             type="button"
             onClick={() => switchDimension("2d")}
             aria-pressed={viewDimension === "2d"}
-            title="Vista plana ortogonal 2D (sin extrusiones)"
+            title="Forzar vista plana ortogonal 2D (sin extrusiones)"
             aria-label="Activar vista 2D"
-            className={`flex min-h-[42px] min-w-[42px] items-center justify-center border-t border-navy-100 text-xs font-bold transition sm:min-h-[34px] sm:min-w-[36px] ${
+            className={`flex min-h-[38px] min-w-[42px] items-center justify-center border-t border-navy-100 text-xs font-bold transition sm:min-h-[32px] sm:min-w-[36px] ${
               viewDimension === "2d"
                 ? "bg-navy-600 text-yellow-400"
                 : "text-navy-600 hover:bg-navy-50"
@@ -2372,6 +2571,8 @@ export function Map25D({
         onChangeBaseStyle={setBaseStyle}
         showVegetation={showVegetation}
         onToggleVegetation={() => setShowVegetation((prev) => !prev)}
+        showCommons={showCommons}
+        onToggleCommons={() => setShowCommons((prev) => !prev)}
         showJurisdiction={showJurisdiction}
         onToggleJurisdiction={() => setShowJurisdiction((prev) => !prev)}
         showMobility={showMobility}

@@ -402,9 +402,9 @@ export function buildMobilityState(options: {
         progress: rand(),
         direction: rand() > 0.5 ? 1 : -1,
         speedPerSec: Math.min(0.18, Math.max(0.015, effectiveSpeed)),
-        lengthDeg: kind === "transmetro" ? 0.000095 : 0.000044,
-        widthDeg: kind === "transmetro" ? 0.000028 : 0.00002,
-        heightM: kind === "transmetro" ? 2.8 : 1.55,
+        lengthDeg: kind === "transmetro" ? 0.00014 : 0.000078,
+        widthDeg: kind === "transmetro" ? 0.000044 : 0.000034,
+        heightM: kind === "transmetro" ? 3.2 : 1.9,
         roadName: slot.p.nombre,
         cautionArroyo: caution,
       });

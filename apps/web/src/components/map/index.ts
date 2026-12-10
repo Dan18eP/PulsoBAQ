@@ -6,10 +6,13 @@ export {
   BARRANQUILLA_MAX_BOUNDS,
   buildInmueblesFilter,
   buildZonasFilter,
+  computeF4MapCameraForZoom,
   createOfflineBarranquillaStyle,
   DEFAULT_CAMERA,
   ESRI_SATELLITE_STYLE,
   EXTRUSION_HEIGHT_EXPR,
+  F4_FULL_3D_ZOOM,
+  F4_TRANSITION_START_ZOOM,
   getRiskColorFromScore,
   getRiskLevelFromScore,
   MAX_SATELLITE_ZOOM,
@@ -21,6 +24,12 @@ export {
   THREAT_COLORS,
   VEGETATION_COLOR_EXPR,
 } from "./styles";
+export {
+  buildUrbanCommonsGeoJson,
+  type UrbanCommonKind,
+  type UrbanCommonProperties,
+  type UrbanCommonsCollection,
+} from "./urbanCommonsGenerator";
 export {
   BARRANQUILLA_DISTRICT_RING,
   BARRANQUILLA_EXTERIOR_MASK_GEOJSON,
