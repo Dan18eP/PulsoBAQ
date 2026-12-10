@@ -12,5 +12,11 @@
     "resolveJsonModule": true
   },
   "include": ["src/**/*.ts"],
-  "exclude": ["node_modules", "dist", "tests"]
+  "exclude": [
+    "node_modules",
+    "dist",
+    "tests",
+    "src/infrastructure/wdk",
+    "src/infrastructure/p2p"
+  ]
 }

@@ -4,7 +4,9 @@
  * Alineado con `docs/datos-contratos-y-flujo-demo.md` (§5.3) y `HU-06` / `HU-07`.
  */
 
-import type { OfficialMeasure, RiskLevel, ThreatType } from "./types";
+import type { OfficialMeasure, RiskLevel, ThreatType } from "./types.ts";
+
+export type MeasureCounts = Record<OfficialMeasure, number>;
 
 export type SimulationMode =
   | "baseline"
@@ -80,6 +82,7 @@ export interface ZonePreventionPlan {
   tipo_amenaza: ThreatType;
   medida_principal: OfficialMeasure;
   medidas_complementarias: OfficialMeasure[];
+  intervenciones_por_medida?: MeasureCounts;
   porque_explicable: string[];
   acciones_concretas: string[];
   inmuebles_total: number;
@@ -102,7 +105,10 @@ export interface ZonePreventionPlan {
   hogares_acepta_notificaciones: number;
   costo_mitigar_cop: number;
   costo_reubicar_cop: number;
+  costo_fase_48h_cop?: number;
+  costo_fase_estructural_cop?: number;
   costo_plan_recomendado_cop: number;
+  supuestos_costeo?: string[];
   umbral_lluvia_mm_h: number | null;
 }
 
@@ -122,14 +128,19 @@ export interface MitigationSimulationResult {
   zonas_activas: string[];
   antes: SimulationSnapshot;
   despues: SimulationSnapshot;
+  desglose_intervenciones?: MeasureCounts;
   inmuebles_criticos_bajan_nivel: number;
   personas_salen_de_critico: number;
   menores_5_protegidos: number;
   adultos_mayores_protegidos: number;
   discapacidad_protegidos: number;
   costo_total_plan_cop: number;
+  costo_fase_48h_cop?: number;
+  costo_fase_estructural_cop?: number;
   costo_mitigar_alternativo_cop: number;
   costo_reubicar_alternativo_cop: number;
+  supuestos_costeo?: string[];
+  limitaciones?: string[];
 }
 
 export interface ReferenceCostItem {
