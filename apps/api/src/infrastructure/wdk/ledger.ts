@@ -3,6 +3,7 @@ import type { Batch, LedgerState, PolicyConfig, RiskEvent, StoredEvent, Transfer
 export type { VigilanteNode, RiskEvent } from './types.js';
 
 export const HOUR = 3_600_000;
+const REPORT_WINDOW = 300_000;
 export const hourOf = (time: number) => Math.floor(time / HOUR) * HOUR;
 export const emptyState = (): LedgerState => ({ version: 1, nodes: [], events: [], batches: [] });
 export const usdt = (units: bigint) => Number(units) / 1_000_000;
@@ -19,7 +20,7 @@ export function distance(a: { lat: number; lng: number }, b: { lat: number; lng:
   return 6_371_000 * 2 * Math.asin(Math.sqrt(Math.min(1, h)));
 }
 export interface StateStore { save(state: LedgerState): Promise<void> }
-type Report = Omit<RiskEvent, 'reward_usdt' | 'status' | 'tx_hash'>;
+export type Report = Omit<RiskEvent, 'reward_usdt' | 'status' | 'tx_hash'>;
 
 /** Entrada exclusiva para un adaptador autenticado; device_uuid no es autenticación. */
 export class Ledger {
@@ -63,9 +64,19 @@ export class Ledger {
       const now = this.clock();
       if (!this.state.nodes.some(n => n.device_uuid === input.device_uuid)) throw Error('UNKNOWN_NODE');
       if (!/^[A-Za-z0-9_-]{1,100}$/.test(input.event_id) || !/^[A-Za-z0-9_-]{1,100}$/.test(input.zone_id) || !/^[a-f0-9]{64}$/i.test(input.sensor_hash) || !['inundacion', 'deslizamiento', 'incendio'].includes(input.threat_type)) throw Error('INVALID_EVENT');
-      if (!Number.isFinite(input.lat) || Math.abs(input.lat) > 90 || !Number.isFinite(input.lng) || Math.abs(input.lng) > 180 || !Number.isFinite(input.confidence) || input.confidence < 0 || input.confidence > 1 || !Number.isSafeInteger(input.timestamp) || input.timestamp > now || now - input.timestamp >= 300_000 || hourOf(input.timestamp) !== hourOf(now)) throw Error('INVALID_EVENT');
-      if (!input.exposure_count || ![input.exposure_count.pedestrians, input.exposure_count.vehicles].every(n => Number.isSafeInteger(n) && n >= 0 && n <= 1_000_000)) throw Error('INVALID_EXPOSURE');
       const prior = this.state.events.find(e => e.event_id === input.event_id);
+      const strict = this.state.mode === 'vigia-demo';
+      const fingerprint = strict ? JSON.stringify([
+        input.device_uuid, input.zone_id, input.threat_type, input.lat, input.lng,
+        input.confidence, input.timestamp, input.sensor_hash,
+        input.exposure_count?.pedestrians, input.exposure_count?.vehicles,
+      ]) : undefined;
+      if (strict && prior) {
+        if (prior.input_fingerprint !== fingerprint) throw Error('EVENT_ID_CONFLICT');
+        return structuredClone(prior);
+      }
+      if (!Number.isFinite(input.lat) || Math.abs(input.lat) > 90 || !Number.isFinite(input.lng) || Math.abs(input.lng) > 180 || !Number.isFinite(input.confidence) || input.confidence < 0 || input.confidence > 1 || !Number.isSafeInteger(input.timestamp) || input.timestamp > now || now - input.timestamp >= REPORT_WINDOW || (!strict && hourOf(input.timestamp) !== hourOf(now))) throw Error('INVALID_EVENT');
+      if (!input.exposure_count || ![input.exposure_count.pedestrians, input.exposure_count.vehicles].every(n => Number.isSafeInteger(n) && n >= 0 && n <= 1_000_000)) throw Error('INVALID_EXPOSURE');
       if (prior) {
         if (prior.device_uuid !== input.device_uuid || prior.sensor_hash !== input.sensor_hash) throw Error('EVENT_ID_CONFLICT');
         return structuredClone(prior);
@@ -73,7 +84,7 @@ export class Ledger {
       const next = this.snapshot();
       // Toda repetición cuenta en la ventana, para que un flujo continuo de spam
       // no vuelva a cobrar al cumplir cinco minutos desde el primer reporte.
-      const recent = [...next.events].reverse().find(e => e.device_uuid === input.device_uuid && e.threat_type === input.threat_type && Math.abs(input.timestamp - e.timestamp) < 300_000 && distance(e, input) < 50);
+      const recent = [...next.events].reverse().find(e => e.device_uuid === input.device_uuid && e.threat_type === input.threat_type && Math.abs(input.timestamp - e.timestamp) < REPORT_WINDOW && distance(e, input) < 50);
       const original = recent?.duplicate_of ? next.events.find(e => e.event_id === recent.duplicate_of)! : recent;
       // No se guarda URL de evidencia ni propiedades arbitrarias: sólo metadatos.
       const event: StoredEvent = {
@@ -83,17 +94,18 @@ export class Ledger {
         exposure_count: { pedestrians: input.exposure_count.pedestrians, vehicles: input.exposure_count.vehicles },
         reward_usdt: 0, status: original ? 'DEDUPLICATED' : 'PENDING', consensus: false,
       };
+      if (fingerprint) event.input_fingerprint = fingerprint;
       if (original) {
         event.duplicate_of = original.event_id;
         // Conservar la mayor confianza observada; no sumar créditos ni crear consenso.
-        original.confidence = Math.max(original.confidence, input.confidence);
+        if (!strict) original.confidence = Math.max(original.confidence, input.confidence);
       } else if (input.confidence >= this.policy.min_confidence) {
         const allocated = next.events.filter(e => e.device_uuid === input.device_uuid && hourOf(e.timestamp) === hourOf(input.timestamp)).reduce((sum, e) => sum + units(e.reward_usdt), 0n);
         if (allocated + this.policy.reward_units <= this.policy.hourly_cap_units) event.reward_usdt = usdt(this.policy.reward_units);
       }
       next.events.push(event);
       if (!original && input.confidence >= this.policy.min_confidence) {
-        const peers = next.events.filter(e => e.status !== 'DEDUPLICATED' && e.device_uuid !== input.device_uuid && e.zone_id === input.zone_id && e.threat_type === input.threat_type && e.confidence >= this.policy.min_confidence && Math.abs(e.timestamp - input.timestamp) < 300_000 && distance(e, input) < 50);
+        const peers = next.events.filter(e => e.status !== 'DEDUPLICATED' && e.device_uuid !== input.device_uuid && e.zone_id === input.zone_id && e.threat_type === input.threat_type && e.confidence >= this.policy.min_confidence && Math.abs(e.timestamp - input.timestamp) < REPORT_WINDOW && distance(e, input) < 50);
         if (peers.length) { event.consensus = true; peers.forEach(e => { e.consensus = true; }); }
       }
       const node = next.nodes.find(n => n.device_uuid === input.device_uuid)!;
@@ -107,7 +119,7 @@ export class Ledger {
 
   settle(gateway: TransferGateway) {
     return this.serial(async () => {
-      const cutoff = hourOf(this.clock());
+      const cutoff = hourOf(this.clock() - (this.state.mode === 'vigia-demo' ? REPORT_WINDOW : 0));
       let next = this.snapshot();
       const groups = new Map<string, StoredEvent[]>();
       for (const event of next.events.filter(e => e.status === 'PENDING' && !e.batch_id && e.timestamp < cutoff)) {
@@ -115,11 +127,18 @@ export class Ledger {
         groups.set(key, [...(groups.get(key) ?? []), event]);
       }
       for (const [id, events] of groups) {
+        const node = next.nodes.find(n => n.device_uuid === events[0].device_uuid)!;
+        if (next.mode === 'vigia-demo') {
+          for (const event of events.filter(e => !e.consensus && e.reward_usdt > 0)) {
+            node.pending_usdt = usdt(units(node.pending_usdt) - units(event.reward_usdt));
+            event.reward_usdt = 0;
+          }
+        }
         const amount = events.reduce((sum, e) => sum + units(e.reward_usdt), 0n);
         const approved = events.filter(e => e.reward_usdt > 0);
         const batch: Batch = {
           id, device_uuid: events[0].device_uuid, hour: hourOf(events[0].timestamp),
-          recipient: next.nodes.find(n => n.device_uuid === events[0].device_uuid)!.wallet_address,
+          recipient: node.wallet_address,
           amount_units: amount.toString(), confidence: approved.length ? Math.min(...approved.map(e => e.confidence)) : 0,
           event_ids: events.map(e => e.event_id), status: 'HELD', reason: amount > 0n ? 'AWAITING_SIGNATURE' : 'NO_ELIGIBLE_REWARD',
         };

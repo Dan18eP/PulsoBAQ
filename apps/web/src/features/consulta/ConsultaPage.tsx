@@ -9,6 +9,7 @@ import { PulsoIconBadge } from "../../components/ui/PulsoIconBadge";
 import type { BadgeTone } from "../../components/ui/iconBadgeTokens.ts";
 import { useCountUp } from "../../components/ui/useCountUp";
 import { ActiveAlertsBanner } from "./components/ActiveAlertsBanner";
+import { AssistantDrawer } from "./components/AssistantDrawer";
 import { FichaControladaCard } from "./components/FichaControladaCard";
 import { PreventionGuidePanel } from "./components/PreventionGuidePanel";
 import { ZoneAggregateCards } from "./components/ZoneAggregateCards";
@@ -431,6 +432,16 @@ export function ConsultaPage({
           <FichaControladaCard initialCodigo={initialFichaCode} />
         </div>
       )}
+
+      <AssistantDrawer
+        zones={summary.zonas}
+        selectedZonaId={activeZoneDetail.id_zona}
+        onSelectZona={(idZona) => {
+          onSelectZonaId(idZona);
+          onNavigate("/consulta");
+        }}
+        onNavigate={onNavigate}
+      />
     </div>
   );
 }
