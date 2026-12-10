@@ -20,6 +20,7 @@ import {
 } from "../../infrastructure/ai/tools.js";
 import {
   createQvacClient,
+  isLoopbackQvacUrl,
   type QvacMessage,
   type QvacTool,
 } from "../../infrastructure/ai/qvacClient.js";
@@ -353,6 +354,7 @@ export function createAssistantRoutes(deps: AssistantRoutesDeps = {}) {
         reply: final.content,
         model: env.qvacModel,
         verified_plan: plan,
+        processing: isLoopbackQvacUrl(env.qvacApiUrl) ? "local" : "remote",
       });
     } catch (error) {
       if (error instanceof InvalidAssistantQuery) {

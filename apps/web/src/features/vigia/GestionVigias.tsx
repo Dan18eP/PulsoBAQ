@@ -18,7 +18,7 @@ export function GestionVigias({ onFocusZoneOnMap, onPendingCountChange }: Gestio
   const [applications, setApplications] = useState<Application[]>();
   const [reports, setReports] = useState<Report[]>();
   const [revision, setRevision] = useState(0);
-  const [loadError, setLoadError] = useState("");
+  const [loadErrors, setLoadErrors] = useState({ applications: false, reports: false });
   const [invitation, setInvitation] = useState<{ url: string; email: string; expiresAt?: string | null }>();
   const [selectedReport, setSelectedReport] = useState<string>();
   const [copied, setCopied] = useState(false);
@@ -28,12 +28,12 @@ export function GestionVigias({ onFocusZoneOnMap, onPendingCountChange }: Gestio
   const refresh = () => setRevision((value) => value + 1);
   useEffect(() => {
     let current = true;
-    setLoadError("");
+    setLoadErrors({ applications: false, reports: false });
     void Promise.allSettled([vigiaApi.applications(), vigiaApi.queue()]).then(([requests, queue]) => {
       if (!current) return;
       if (requests.status === "fulfilled") setApplications(requests.value.items);
       if (queue.status === "fulfilled") setReports(queue.value.items);
-      if (requests.status === "rejected" || queue.status === "rejected") setLoadError("No se pudieron cargar todas las bandejas.");
+      setLoadErrors({ applications: requests.status === "rejected", reports: queue.status === "rejected" });
     });
     return () => { current = false; };
   }, [revision]);
@@ -122,12 +122,11 @@ export function GestionVigias({ onFocusZoneOnMap, onPendingCountChange }: Gestio
       </div>
     </div>
 
-    {loadError && <Problem message={loadError} />}
     {action.error && <Problem message={action.error} />}
     <div className="grid items-start gap-5 lg:grid-cols-2">
       <Card title="Solicitudes de ingreso">
         {invitation && <div className="space-y-2 rounded-xl bg-green-50 p-3">
-          <p className="text-sm break-words">Enlace para {invitation.email}. Vence el {dateLabel(invitation.expiresAt)}. Comparte el enlace en la simulación de contacto.</p>
+          <p className="text-sm break-words">Enlace para {invitation.email}. Vence el {dateLabel(invitation.expiresAt)}. Comparte el enlace con la persona solicitante.</p>
           <label className="block text-sm">Enlace de alta<input className={field} readOnly value={invitation.url} onFocus={(event) => event.currentTarget.select()} /></label>
           <button className={secondary} disabled={action.pending} onClick={() => void action.run(async () => {
             await navigator.clipboard.writeText(invitation.url);
@@ -136,8 +135,9 @@ export function GestionVigias({ onFocusZoneOnMap, onPendingCountChange }: Gestio
           <button className={secondary} onClick={() => setInvitation(undefined)}>Ocultar enlace</button>
           {copied && <p role="status">Enlace copiado.</p>}
         </div>}
-        {applications?.length === 0 && <p className="text-sm text-ink-soft">Sin solicitudes.</p>}
-        {!applications && !loadError && <p role="status">Cargando solicitudes…</p>}
+        {loadErrors.applications && <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">No se pudieron consultar las solicitudes. Usa Actualizar para volver a intentar.</p>}
+        {!loadErrors.applications && applications?.length === 0 && <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-600">No hay solicitudes de ingreso pendientes.</p>}
+        {!applications && !loadErrors.applications && <p role="status">Cargando solicitudes…</p>}
         <ul className="divide-y divide-navy-100">
           {applications?.map((item) => <li key={item.id} className="space-y-2 py-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -182,7 +182,7 @@ export function GestionVigias({ onFocusZoneOnMap, onPendingCountChange }: Gestio
               <button className={button} disabled={action.pending} onClick={() => decide(item, "approved")}>Aprobar</button>
               <button className={secondary} disabled={action.pending} onClick={() => decide(item, "rejected")}>Rechazar</button>
             </div>}
-            {item.status === "approved" && !item.userId && <button className={secondary} disabled={action.pending} onClick={() => decide(item, "approved")}>Regenerar enlace</button>}
+            {item.status === "approved" && !item.enrolled && <button className={secondary} disabled={action.pending} onClick={() => decide(item, "approved")}>Regenerar enlace</button>}
           </li>)}
         </ul>
       </Card>
@@ -212,8 +212,9 @@ export function GestionVigias({ onFocusZoneOnMap, onPendingCountChange }: Gestio
           </select>
         </div>
 
-        {filteredReports?.length === 0 && <p className="text-sm text-ink-soft">Sin reportes para el filtro actual.</p>}
-        {!reports && !loadError && <p role="status">Cargando reportes…</p>}
+        {loadErrors.reports && <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">No se pudo consultar la cola operativa. Usa Actualizar para volver a intentar.</p>}
+        {!loadErrors.reports && filteredReports?.length === 0 && <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-600">No hay reportes para el filtro actual.</p>}
+        {!reports && !loadErrors.reports && <p role="status">Cargando reportes…</p>}
         <ul className="divide-y divide-navy-100">
           {filteredReports?.map((item) => {
             const tv = threatVisual(item.threatType);

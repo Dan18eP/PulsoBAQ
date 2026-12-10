@@ -246,7 +246,7 @@ export function createOfflineBarranquillaStyle(isDark: boolean): StyleSpecificat
 
 export const RISK_COLORS: Record<RiskLevel, string> = {
   BAJO: "#22c55e",
-  MODERADO: "#eab308",
+  MODERADO: "#FACC15",
   ALTO: "#f97316",
   CRITICO: "#ef4444",
 };
@@ -367,6 +367,9 @@ export function buildInmueblesFilter(
   }
   if (filters?.tipoAmenaza) {
     conditions.push(["==", ["get", "tipo_amenaza"], filters.tipoAmenaza]);
+  }
+  if (filters?.nivelRiesgo) {
+    conditions.push(["==", ["get", "nivel_riesgo"], filters.nivelRiesgo]);
   }
   if (filters?.soloObras2026SinVisita || mode === "campo") {
     if (filters?.soloObras2026SinVisita) {

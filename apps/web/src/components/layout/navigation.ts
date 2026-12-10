@@ -20,7 +20,7 @@ const NAV_EVENT = "pulsobq:navigate";
 export function normalizePathname(rawPath: string): AppRoutePath {
   const clean = rawPath.split("?")[0]?.replace(/\/+$/, "") || "/";
   if (clean === "" || clean === "/") return "/";
-  if (clean === "/consulta") return "/consulta";
+  if (clean === "/consulta" || clean === "/mapa") return "/consulta";
   if (clean === "/zonas") return "/zonas";
   if (clean === "/guia") return "/guia";
   if (clean === "/ficha") return "/ficha";

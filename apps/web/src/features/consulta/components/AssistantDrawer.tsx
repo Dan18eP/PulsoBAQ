@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Sparkles } from "lucide-react";
+import { useSession } from "../../../lib/auth-client";
+import { extractUserRole } from "../../auth/authHelpers";
 import { createPortal } from 'react-dom';
 import type { TipoAmenaza } from "../../../components/map/types";
 import { PulsoIcon } from "../../../components/ui/PulsoIcon";
@@ -84,6 +87,10 @@ export function AssistantDrawer({
   onSelectZona,
   onNavigate,
 }: AssistantDrawerProps) {
+  const { data: sessionData } = useSession();
+  const userRole = extractUserRole(sessionData?.user);
+  const assistantLabel =
+    userRole === "gestor_riesgo" ? "Asistente Técnico" : "Asistente Ciudadano";
   const [open, setOpen] = useState(false);
   const [largeText, setLargeText] = useState(true);
   const [showBarrioPicker, setShowBarrioPicker] = useState(false);
@@ -453,11 +460,11 @@ export function AssistantDrawer({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        aria-label="Abrir Asistente Ciudadano"
-        className="no-print fixed bottom-[5.25rem] right-4 z-40 inline-flex min-h-[52px] items-center gap-2.5 rounded-full bg-navy-600 px-4 py-3 text-sm font-bold text-white shadow-xl ring-2 ring-yellow-400 transition hover:bg-navy-500 active:scale-95 lg:bottom-6 lg:right-6"
+        aria-label={`Abrir ${assistantLabel}`}
+        className="no-print fixed bottom-24 right-8 z-40 inline-flex items-center gap-2 rounded-full bg-[#16A34A] px-4 py-2.5 text-xs font-semibold text-white shadow-xl ring-2 ring-white/80 transition-all hover:-translate-y-0.5 hover:bg-[#15803D] active:scale-95"
       >
-        <PulsoIcon name="message" className="h-5 w-5 text-yellow-400" />
-        <span>Asistente Ciudadano</span>
+        <Sparkles className="h-4 w-4 text-white" />
+        <span>{assistantLabel}</span>
       </button>
 
       {open && createPortal(

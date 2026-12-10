@@ -76,6 +76,7 @@ export type {
   NivelAmenaza,
   OfficialMeasure,
   RiskLevel,
+  SelectedMapFeature,
   TipoAmenaza,
   ZonaAmenazaCollection,
   ZonaAmenazaFeature,

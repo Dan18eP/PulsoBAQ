@@ -591,6 +591,21 @@ export async function fetchAllMapInmuebles(): Promise<{
   }
 }
 
+export function matchesInmuebleFilters(
+  item: InmueblePriorizadoDto,
+  filters: Partial<GestionFiltersState>,
+): boolean {
+  return (
+    (!filters.localidad || item.localidad === filters.localidad) &&
+    (!filters.barrio || item.barrio === filters.barrio) &&
+    (!filters.id_zona || item.id_zona === filters.id_zona) &&
+    (!filters.tipo_amenaza || item.tipo_amenaza === filters.tipo_amenaza) &&
+    (!filters.nivel_riesgo || item.nivel_riesgo === filters.nivel_riesgo) &&
+    (!filters.solo_2026_sin_visita ||
+      (item.construccion_nueva_2026 && item.sin_visita_tecnica))
+  );
+}
+
 export async function fetchPrioritizedInmuebles(
   filters: Partial<GestionFiltersState>,
 ): Promise<{ data: ListInmueblesResult; isFallback: boolean; reason?: string }> {
@@ -602,37 +617,18 @@ export async function fetchPrioritizedInmuebles(
     return { data, isFallback: false };
   } catch (err) {
     if (isAuthError(err)) throw err;
-    const filtered = FALLBACK_INMUEBLES_SAMPLE.filter((item) => {
-      if (filters.localidad && item.localidad !== filters.localidad) {
-        return false;
-      }
-      if (filters.barrio && item.barrio !== filters.barrio) {
-        return false;
-      }
-      if (filters.id_zona && item.id_zona !== filters.id_zona) {
-        return false;
-      }
-      if (filters.tipo_amenaza && item.tipo_amenaza !== filters.tipo_amenaza) {
-        return false;
-      }
-      if (filters.nivel_riesgo && item.nivel_riesgo !== filters.nivel_riesgo) {
-        return false;
-      }
-      if (
-        filters.solo_2026_sin_visita &&
-        !(item.construccion_nueva_2026 && item.sin_visita_tecnica)
-      ) {
-        return false;
-      }
-      return true;
-    });
-
+    const filtered = FALLBACK_INMUEBLES_SAMPLE.filter((item) =>
+      matchesInmuebleFilters(item, filters),
+    );
+    const page = filters.page ?? 1;
+    const pageSize = filters.pageSize ?? 100;
+    const offset = (page - 1) * pageSize;
     return {
       data: {
-        items: filtered,
+        items: filtered.slice(offset, offset + pageSize),
         total: filtered.length,
-        page: 1,
-        pageSize: filters.pageSize ?? 100,
+        page,
+        pageSize,
       },
       isFallback: true,
       reason: err instanceof Error ? err.message : "API /api/gestion no activa",
@@ -720,25 +716,25 @@ export function formatThreatLabel(tipoAmenaza: string): string {
 export function getRiskBadgeClasses(nivel: RiskLevel): string {
   switch (nivel) {
     case "CRITICO":
-      return "border-red-500/40 bg-red-500/15 text-red-300";
+      return "border-red-200 bg-red-50 text-red-800";
     case "ALTO":
-      return "border-orange-500/40 bg-orange-500/15 text-orange-300";
+      return "border-orange-200 bg-orange-50 text-orange-800";
     case "MODERADO":
-      return "border-amber-500/40 bg-amber-500/15 text-amber-300";
+      return "border-amber-200 bg-amber-50 text-amber-800";
     case "BAJO":
-      return "border-emerald-500/40 bg-emerald-500/15 text-emerald-300";
+      return "border-emerald-200 bg-emerald-50 text-emerald-800";
   }
 }
 
 export function getMeasureBadgeClasses(medida: string): string {
   switch (medida) {
     case "REUBICAR":
-      return "border-rose-400/40 bg-rose-500/15 text-rose-200";
+      return "border-rose-200 bg-rose-50 text-rose-800";
     case "MITIGAR":
-      return "border-sky-400/40 bg-sky-500/15 text-sky-200";
+      return "border-sky-200 bg-sky-50 text-sky-800";
     case "VIGILAR":
-      return "border-amber-400/40 bg-amber-500/15 text-amber-200";
+      return "border-amber-200 bg-amber-50 text-amber-800";
     default:
-      return "border-emerald-400/40 bg-emerald-500/15 text-emerald-200";
+      return "border-emerald-200 bg-emerald-50 text-emerald-800";
   }
 }

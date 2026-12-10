@@ -110,6 +110,16 @@ test("QvacZoneBriefCard renderiza residual != 0, k-anonimato y respaldo determin
   assert.ok(htmlSuppressed.includes("dato suprimido por k-anonimato"));
 
   const deterministicBrief = buildDeterministicZoneBrief(zoneResidual);
+  const localResponse = await resolveQvacZoneBrief({
+    activeZone: zoneResidual,
+    zones: [zoneResidual],
+    deterministicBrief,
+    fetcher: async () => ({ reply: "Resumen ejecutivo local verificado.", model: "qvac-local", processing: "local" }) as never,
+  });
+  assert.equal(localResponse.mode, "qvac_live");
+  assert.equal(localResponse.processing, "local");
+  assert.equal(localResponse.modelLabel, "qvac-local");
+
   const insufficientFallback = await resolveQvacZoneBrief({
     activeZone: zoneResidual,
     zones: [zoneResidual],

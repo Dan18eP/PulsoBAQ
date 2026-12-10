@@ -34,7 +34,7 @@ const PUBLIC_NAV_ITEMS: Array<{
   {
     path: "/consulta",
     match: ["/", "/consulta"],
-    label: "Mapa 2.5D",
+    label: "Mapa",
     icon: "mapPin",
   },
   {
@@ -75,6 +75,7 @@ export function AppShell({
   const user = sessionData?.user ?? null;
   const userRole = extractUserRole(user);
   const [etlModalOpen, setEtlModalOpen] = useState(false);
+  const [alertsPopoverOpen, setAlertsPopoverOpen] = useState(false);
 
   const handleSignOut = async () => {
     try {
@@ -88,7 +89,7 @@ export function AppShell({
     <div className="relative isolate flex min-h-dvh flex-col text-navy-600">
       <AmbientBackdrop />
       {/* Cabecera Institucional Alcaldía de Barranquilla */}
-      <header className="no-print sticky top-0 z-30">
+      <header className="no-print sticky top-0 z-40">
         {/* Franja tricolor bandera de Barranquilla */}
         <div className="flex h-1 w-full" aria-hidden="true">
           <span className="flex-1 bg-red-500" />
@@ -105,7 +106,7 @@ export function AppShell({
               className="flex min-h-[44px] shrink-0 items-center gap-2.5 rounded-xl px-1.5 text-left transition hover:bg-navy-50"
             >
               <PulsoBrand variant="full" />
-              <span className="hidden border-l border-navy-100 pl-2.5 text-[10px] font-semibold leading-tight text-ink-soft 2xl:block">
+              <span className="hidden border-l border-navy-100 pl-2.5 text-[10px] font-semibold leading-tight text-ink-soft xl:block">
                 Alcaldía de Barranquilla
                 <span className="block text-green-700">Gestión del Riesgo</span>
               </span>
@@ -115,18 +116,22 @@ export function AppShell({
             {pathname !== "/login" && (
               <nav
                 aria-label="Vistas principales"
-                className="hidden items-center gap-1 lg:flex"
+                className="hidden items-center gap-1 xl:flex"
               >
-              {PUBLIC_NAV_ITEMS.map((item) => {
+              {PUBLIC_NAV_ITEMS.filter((item) =>
+                userRole === "gestor_riesgo"
+                  ? item.path === "/consulta" || item.path === "/zonas"
+                  : true,
+              ).map((item) => {
                 const active = item.match.includes(pathname);
                 return (
                   <button
                     key={item.path}
                     type="button"
                     onClick={() => onNavigate(item.path)}
-                    className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-semibold transition-all duration-200 active:scale-95 2xl:gap-2 2xl:px-3.5 ${
+                    className={`inline-flex min-h-[40px] shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-semibold transition-all duration-200 active:scale-95 ${
                       active
-                        ? "bg-navy-600 text-white shadow-md shadow-navy-600/20"
+                        ? "bg-slate-900 text-white shadow-sm"
                         : "text-ink-soft hover:-translate-y-px hover:bg-navy-50 hover:text-navy-600"
                     }`}
                   >
@@ -143,25 +148,28 @@ export function AppShell({
                 <button
                   type="button"
                   onClick={() => onNavigate("/gestion")}
+                  aria-current={pathname === "/gestion" ? "page" : undefined}
                   className={`inline-flex min-h-[40px] shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
                     pathname === "/gestion"
-                      ? "bg-green-600 text-white shadow-sm"
-                      : "text-green-700 hover:bg-green-50"
+                      ? "bg-slate-900 text-white shadow-sm"
+                      : "text-ink-soft hover:bg-navy-50 hover:text-navy-600"
                   }`}
                 >
                   <PulsoIcon name="layers" className="h-4 w-4" />
-                  <span>Gestión</span>
+                  <span>Gestión y Simulador</span>
                 </button>
               )}
 
-              <button
-                type="button"
-                onClick={() => onNavigate(userRole === "colaborador_vigia" ? "/vigia" : "/vigia/unete")}
-                className="btn-pulso btn-pulso-tonal"
-                aria-current={pathname.startsWith("/vigia") ? "page" : undefined}
-              >
-                {userRole === "colaborador_vigia" ? "Vigía" : "Únete como vigía"}
-              </button>
+              {userRole !== "gestor_riesgo" && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate(userRole === "colaborador_vigia" ? "/vigia" : "/vigia/unete")}
+                  className="btn-pulso btn-pulso-tonal"
+                  aria-current={pathname.startsWith("/vigia") ? "page" : undefined}
+                >
+                  {userRole === "colaborador_vigia" ? "Vigía" : "Únete como vigía"}
+                </button>
+              )}
 
               {userRole === "funcionario_campo" && (
                 <button
@@ -181,51 +189,91 @@ export function AppShell({
             )}
 
             {/* Auditoría ETL 5/5 + Campana + Control de sesión */}
-            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <div className="flex shrink-0 items-center gap-2">
               {pathname !== "/login" && (
                 <>
                   <button
                     type="button"
                     onClick={() => setEtlModalOpen(true)}
                     title="Ver 5 verificaciones de integridad ETL y Ley 1581"
-                className="hidden min-h-[36px] items-center gap-1.5 rounded-full bg-green-500 px-3 py-1.5 text-[11px] font-bold text-white shadow-xs transition hover:bg-green-600 active:scale-95 2xl:inline-flex"
+                className="hidden min-h-[36px] items-center gap-1.5 rounded-full border border-emerald-200/80 bg-emerald-50 px-3 py-1.5 text-[11px] font-bold text-emerald-700 transition hover:bg-emerald-100 active:scale-95 sm:inline-flex"
               >
-                <PulsoIcon name="checkCircle" className="h-3.5 w-3.5" />
-                <span>Auditoría ETL 5/5</span>
+                <PulsoIcon name="checkCircle" className="h-3.5 w-3.5 text-emerald-600" />
+                <span>Auditoría</span>
               </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  if (onClickAlertsBell) {
-                    onClickAlertsBell();
-                  } else {
-                    onNavigate("/consulta");
-                  }
-                }}
-                aria-label="Ver alertas vigentes"
-                title={
-                  alertsStatus === "unavailable"
-                    ? "Servicio de alertas en espera de conexión"
-                    : activeAlertsCount > 0
-                      ? `${activeAlertsCount} alertas vigentes`
-                      : "Sin alertas vigentes"
-                }
-                className="relative inline-flex h-10 w-10 items-center justify-center rounded-xl border border-navy-100 bg-white text-navy-600 transition hover:bg-navy-50"
-              >
-                <PulsoIcon name="bell" className="h-4 w-4" />
-                {activeAlertsCount > 0 ? (
-                  <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">
-                    {activeAlertsCount}
-                  </span>
-                ) : (
-                  <span
-                    className={`absolute right-2 top-2 h-2 w-2 rounded-full ${
-                      alertsStatus === "unavailable" ? "bg-amber-400" : "bg-green-500"
-                    }`}
-                  />
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setAlertsPopoverOpen((prev) => !prev)}
+                  aria-label="Ver alertas vigentes"
+                  aria-expanded={alertsPopoverOpen}
+                  className="relative inline-flex h-10 w-10 items-center justify-center rounded-xl border border-navy-100 bg-white text-navy-600 transition hover:bg-navy-50"
+                >
+                  <PulsoIcon name="bell" className="h-4 w-4" />
+                  {activeAlertsCount > 0 ? (
+                    <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">
+                      {activeAlertsCount}
+                    </span>
+                  ) : (
+                    <span
+                      className={`absolute right-2 top-2 h-2 w-2 rounded-full ${
+                        alertsStatus === "unavailable" ? "bg-amber-400" : "bg-emerald-500"
+                      }`}
+                    />
+                  )}
+                </button>
+
+                {alertsPopoverOpen && (
+                  <div className="absolute right-0 top-12 z-50 w-72 rounded-2xl border border-slate-200 bg-white p-4 shadow-xl">
+                    <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                      <span className="text-xs font-bold text-slate-900">
+                        Alertas vigentes
+                      </span>
+                      <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                        {activeAlertsCount > 0 ? `${activeAlertsCount} activas` : "Monitoreo activo"}
+                      </span>
+                    </div>
+                    <p className="mt-3 text-xs leading-relaxed text-slate-600">
+                      {activeAlertsCount > 0
+                        ? `Hay ${activeAlertsCount} alertas vigentes en monitoreo territorial.`
+                        : "Sin alertas críticas nuevas · Monitoreo activo."}
+                    </p>
+                    <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
+                      {userRole === "gestor_riesgo" ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAlertsPopoverOpen(false);
+                            onNavigate("/gestion");
+                          }}
+                          className="text-xs font-semibold text-emerald-700 hover:underline"
+                        >
+                          Ir a Gestión y Simulador →
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAlertsPopoverOpen(false);
+                            if (onClickAlertsBell) onClickAlertsBell();
+                          }}
+                          className="text-xs font-semibold text-navy-600 hover:underline"
+                        >
+                          Ver detalles →
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setAlertsPopoverOpen(false)}
+                        className="text-[11px] font-medium text-slate-400 hover:text-slate-600"
+                      >
+                        Cerrar
+                      </button>
+                    </div>
+                  </div>
                 )}
-              </button>
+              </div>
                 </>
               )}
 
@@ -234,10 +282,12 @@ export function AppShell({
                   Verificando...
                 </span>
               ) : user ? (
-                <div className="flex items-center gap-2">
-                  <div className="hidden text-right xl:block">
-                    <p className="max-w-[130px] truncate text-xs font-semibold text-navy-600">
-                      {user.name || user.email}
+                <div className="flex items-center gap-2.5">
+                  <div className="hidden text-right sm:block">
+                    <p className="text-xs font-semibold whitespace-nowrap text-navy-600">
+                      {userRole === "gestor_riesgo"
+                        ? "Coordinación GRD"
+                        : user.name || user.email}
                     </p>
                     <p className="text-[11px] font-medium text-green-600">
                       {userRole ? ROLE_BADGE_LABELS[userRole] : "Autenticado"}

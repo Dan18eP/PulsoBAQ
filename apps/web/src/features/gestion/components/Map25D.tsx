@@ -1,22 +1,19 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import {
   Map25D as SharedMapLibre25D,
-  type Inmueble25DCollection,
-  type Inmueble25DFeature,
   type Inmueble25DProperties,
   type InmuebleSimulationMap,
   type Map25DFilters,
-  type NivelAmenaza,
-  type OfficialMeasure,
-  type TipoAmenaza,
   type ZonaAmenazaCollection,
 } from "../../../components/map";
+import { RiskMapHud, riskMapScopeData, type RiskMapScope } from "../../../components/map/RiskMapHud";
 import {
   formatThreatLabel,
   type GestionFiltersState,
   type InmueblePriorizadoDto,
   type OpenDataLayerOption,
 } from "../types";
+import { buildInmuebleMapGeoJson, normalizeThreat } from "../inmuebleMapGeoJson";
 import rawZonasClean from "../zonasAmenazaClean.json";
 import arroyosUrl from "../../../../../../data/open_data/arroyos.geojson?url";
 import bomberosUrl from "../../../../../../data/open_data/bomberos.geojson?url";
@@ -45,68 +42,6 @@ export interface GestionMap25DProps {
   openDataLayers: OpenDataLayerOption[];
 }
 
-interface RawPolygonGeometry {
-  type: "Polygon" | "MultiPolygon";
-  coordinates: number[][][] | number[][][][];
-}
-
-function isValidPolygonGeometry(geom: unknown): geom is RawPolygonGeometry {
-  if (!geom || typeof geom !== "object") return false;
-  const g = geom as { type?: unknown; coordinates?: unknown };
-  return (
-    (g.type === "Polygon" || g.type === "MultiPolygon") &&
-    Array.isArray(g.coordinates)
-  );
-}
-
-/**
- * Construye una huella rectangular WGS84 proporcional a `area_construida_m2 / num_pisos`
- * si el registro en BD aún no trae `geometry_geojson` precalculado.
- */
-function buildFootprintPolygon(
-  lat: number,
-  lng: number,
-  areaConstruidaM2: number,
-  numPisos: number,
-): { type: "Polygon"; coordinates: number[][][] } {
-  const footprintM2 = Math.max(24, areaConstruidaM2 / Math.max(1, numPisos));
-  const halfSideM = Math.sqrt(footprintM2) / 2;
-  const dLat = halfSideM / 110_574;
-  const dLng = halfSideM / (111_320 * Math.cos((lat * Math.PI) / 180));
-
-  return {
-    type: "Polygon",
-    coordinates: [
-      [
-        [lng - dLng, lat - dLat],
-        [lng + dLng, lat - dLat],
-        [lng + dLng, lat + dLat],
-        [lng - dLng, lat + dLat],
-        [lng - dLng, lat - dLat],
-      ],
-    ],
-  };
-}
-
-function normalizeThreat(tipo: string): TipoAmenaza {
-  if (
-    tipo === "inundacion" ||
-    tipo === "deslizamiento" ||
-    tipo === "incendio_forestal"
-  ) {
-    return tipo;
-  }
-  return "inundacion";
-}
-
-function normalizeNivelAmenaza(nivel: string): NivelAmenaza {
-  const clean = nivel.trim().toLowerCase();
-  if (clean === "alta" || clean === "media" || clean === "baja") {
-    return clean;
-  }
-  return "media";
-}
-
 export function Map25D({
   baseItems,
   simulatedItems,
@@ -118,6 +53,7 @@ export function Map25D({
   openDataEnabled,
   openDataLayers,
 }: GestionMap25DProps) {
+  const [scope, setScope] = useState<RiskMapScope>("predios");
   const zonasGeoJson = useMemo(
     () => rawZonasClean as unknown as ZonaAmenazaCollection,
     [],
@@ -131,61 +67,18 @@ export function Map25D({
     return map;
   }, [simulatedItems]);
 
-  const inmueblesGeoJson = useMemo<Inmueble25DCollection>(() => {
-    const features: Inmueble25DFeature[] = baseItems.map((item) => {
-      const geometry = isValidPolygonGeometry(item.geometry_geojson)
-        ? (item.geometry_geojson as Inmueble25DFeature["geometry"])
-        : buildFootprintPolygon(
-            item.latitud,
-            item.longitud,
-            item.area_construida_m2,
-            item.num_pisos,
-          );
-
-      const altura = Math.max(3.2, Number((item.num_pisos * 3.2).toFixed(1)));
-
-      return {
-        type: "Feature",
-        id: item.id_inmueble,
-        properties: {
-          id_inmueble: item.id_inmueble,
-          id_zona: item.id_zona,
-          barrio: item.barrio,
-          localidad: item.localidad,
-          tipo_amenaza: normalizeThreat(item.tipo_amenaza),
-          nivel_amenaza: normalizeNivelAmenaza(item.nivel_amenaza),
-          altura,
-          num_pisos: item.num_pisos,
-          anio_construccion_aprox: item.anio_construccion_aprox ?? undefined,
-          construccion_nueva_2026: item.construccion_nueva_2026,
-          sin_visita_tecnica: item.sin_visita_tecnica,
-          tipo_ocupacion: item.tipo_ocupacion,
-          estado_estructural: item.estado_estructural,
-          material_predominante: item.material_predominante,
-          num_hogares: item.num_hogares,
-          num_personas: item.num_personas,
-          personas_vulnerables: item.personas_vulnerables,
-          score_amenaza: item.score_amenaza,
-          vuln_fisica: item.vuln_fisica,
-          vuln_social: item.vuln_social,
-          exposicion_factor: item.exposicion_factor,
-          puntaje_riesgo: item.puntaje_riesgo,
-          nivel_riesgo: item.nivel_riesgo,
-          medida_recomendada: item.medida_recomendada as OfficialMeasure,
-          posicion_priorizacion: item.posicion_priorizacion,
-        },
-        geometry,
-      };
-    });
-
-    return {
-      type: "FeatureCollection",
-      features,
-    };
-  }, [baseItems]);
+  const inmueblesGeoJson = useMemo(() => buildInmuebleMapGeoJson(simulatedItems), [simulatedItems]);
+  const scopeData = useMemo(() => riskMapScopeData(inmueblesGeoJson), [inmueblesGeoJson]);
+  const displayedInmuebles = useMemo(() => {
+    if (scope === "zonas") return { ...inmueblesGeoJson, features: [] };
+    if (scope === "criticos") return { ...inmueblesGeoJson, features: scopeData.critical };
+    if (scope === "vulnerables") return { ...inmueblesGeoJson, features: scopeData.vulnerable };
+    return inmueblesGeoJson;
+  }, [scope, inmueblesGeoJson, scopeData]);
 
   // Mapa `feature-state` en vivo para recolorear las extrusiones 3D de MapLibre al simular Antes vs. Después
   const simulationState = useMemo<InmuebleSimulationMap | undefined>(() => {
+    if (baseItems === simulatedItems) return undefined;
     const overrides: InmuebleSimulationMap = {};
     let hasChanges = false;
 
@@ -198,7 +91,7 @@ export function Map25D({
     }
 
     return hasChanges ? overrides : undefined;
-  }, [simulatedItems]);
+  }, [baseItems, simulatedItems]);
 
   const mapFilters = useMemo<Map25DFilters>(
     () => ({
@@ -209,6 +102,7 @@ export function Map25D({
         ? normalizeThreat(filters.tipo_amenaza)
         : undefined,
       soloObras2026SinVisita: filters.solo_2026_sin_visita || undefined,
+      nivelRiesgo: filters.nivel_riesgo || undefined,
     }),
     [
       filters.localidad,
@@ -216,6 +110,7 @@ export function Map25D({
       filters.id_zona,
       filters.tipo_amenaza,
       filters.solo_2026_sin_visita,
+      filters.nivel_riesgo,
     ],
   );
 
@@ -251,59 +146,73 @@ export function Map25D({
 
   return (
     <section
-      aria-label="Gemelo Digital 2.5D MapLibre GL JS de zonas de amenaza e inmuebles"
-      className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-lg"
+      aria-labelledby="gestion-map-heading"
+      className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white/95 shadow-sm"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-950/70 px-4 py-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-2.5">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-block h-2.5 w-2.5 rounded-full bg-emerald-400" />
-          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-200">
-            Gemelo Digital 2.5D (MapLibre GL JS) · 14 Zonas + {baseItems.length}{" "}
-            Inmuebles
+          <h2 id="gestion-map-heading" className="text-sm font-bold text-slate-900">
+            Mapa territorial de inmuebles priorizados
           </h2>
           {filters.tipo_amenaza && (
-            <span className="rounded-md border border-sky-500/40 bg-sky-500/15 px-2 py-0.5 text-[10px] font-semibold text-sky-200">
+            <span className="rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-800">
               Amenaza: {formatThreatLabel(filters.tipo_amenaza)}
             </span>
           )}
           {openDataEnabled && activeOpenLayers.length > 0 && (
-            <span className="rounded-md border border-sky-500/40 bg-sky-950 px-2 py-0.5 text-[10px] text-sky-200">
+            <span className="rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] text-sky-800">
               Contexto abierto: {activeOpenLayers.map((l) => l.label).join(" · ")}
             </span>
           )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 text-[11px]">
-          <span className="inline-flex items-center gap-1 text-red-300">
+          <span className="inline-flex items-center gap-1 text-red-800">
             <span className="h-2.5 w-2.5 rounded-sm bg-red-500" />
             Crítico ({counts.CRITICO})
           </span>
-          <span className="inline-flex items-center gap-1 text-orange-300">
+          <span className="inline-flex items-center gap-1 text-orange-800">
             <span className="h-2.5 w-2.5 rounded-sm bg-orange-500" />
             Alto ({counts.ALTO})
           </span>
-          <span className="inline-flex items-center gap-1 text-amber-300">
+          <span className="inline-flex items-center gap-1 text-amber-800">
             <span className="h-2.5 w-2.5 rounded-sm bg-amber-400" />
             Moderado ({counts.MODERADO})
           </span>
-          <span className="inline-flex items-center gap-1 text-emerald-300">
+          <span className="inline-flex items-center gap-1 text-emerald-800">
             <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" />
             Bajo ({counts.BAJO})
           </span>
         </div>
       </div>
 
+      <div className="border-b border-slate-200 bg-white px-4 py-2">
+        <RiskMapHud
+          scope={scope}
+          onChange={setScope}
+          zones={new Set(zonasGeoJson.features
+            .filter(({ properties }) => properties.elemento === "zona")
+            .map(({ properties }) => properties.id_zona)).size}
+          properties={baseItems.length}
+          critical={scopeData.critical.length}
+          vulnerable={scopeData.vulnerablePeople}
+          criticalPeople={scopeData.criticalPeople}
+          loaded={baseItems.length > 0}
+        />
+      </div>
       <SharedMapLibre25D
         mode="gestion"
+        defaultIsolateZone={false}
+        fitManagedTerritory
         zonasGeoJson={zonasGeoJson}
-        inmueblesGeoJson={inmueblesGeoJson}
+        inmueblesGeoJson={displayedInmuebles}
         filters={mapFilters}
         simulationState={simulationState}
         contextLayers={mapContextLayers}
         selectedInmuebleId={selectedId}
         selectedZonaId={selectedZonaId}
-        height="460px"
-        className="rounded-none border-0"
+        height="clamp(600px, 72vh, 760px)"
+        className="rounded-none border-0 [&_.maplibregl-ctrl-attrib]:hidden"
         onSelectInmueble={handleMapSelectInmueble}
         onSelectZona={(zona) => onSelectZonaId?.(zona.id_zona)}
       />

@@ -18,7 +18,7 @@ export interface Application {
   priorityTier?: PriorityTier;
   priorityRationale?: string | null;
   status: "pending" | Decision;
-  userId?: string | null;
+  enrolled: boolean;
 }
 export interface Device { id: string; name: string; zoneId: string; status: DeviceStatus | "pending"; lastSeenAt?: string | null; lastDetectionAt?: string | null; }
 export interface Report { id?: string; eventId: string; threatType: Threat; zoneId: string; occurredAt: string; origin: "manual" | "edge"; status: "pending" | Review; description?: string; }

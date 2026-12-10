@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import type {
   Map25DBaseStyle,
   Map25DMode,
@@ -29,6 +30,7 @@ interface MapLegendProps {
   focusedZonaId: string | null;
   layersMenuOpen: boolean;
   isOfflineFallback?: boolean;
+  hideLegendButton?: boolean;
 }
 
 const DISASTER_LEGEND = [
@@ -75,11 +77,29 @@ export function MapLegend({
   focusedZonaId,
   layersMenuOpen,
   isOfflineFallback = false,
+  hideLegendButton = false,
 }: MapLegendProps) {
+  const [legendOpen, setLegendOpen] = useState(true);
+  const [pulseHint, setPulseHint] = useState(false);
+
+  useEffect(() => {
+    const collapseTimer = setTimeout(() => {
+      setLegendOpen(false);
+      setPulseHint(true);
+    }, 4500);
+    const stopPulseTimer = setTimeout(() => {
+      setPulseHint(false);
+    }, 6200);
+    return () => {
+      clearTimeout(collapseTimer);
+      clearTimeout(stopPulseTimer);
+    };
+  }, []);
+
   return (
     <>
       {layersMenuOpen && (
-        <div className="animate-gentle-enter pointer-events-auto absolute right-14 top-3 z-20 w-64 rounded-2xl border border-navy-100 bg-white/95 p-3 text-xs text-navy-600 shadow-xl backdrop-blur-md">
+        <div className="animate-gentle-enter pointer-events-auto absolute right-14 top-3 z-20 w-64 rounded-2xl border border-navy-100 bg-white/95 p-3 text-xs text-navy-600 shadow-xl">
           <p className="font-display text-xs font-bold text-navy-600">
             Capas, Relieve 3D y Simulador
           </p>
@@ -253,8 +273,8 @@ export function MapLegend({
                   onClick={() => onChangeSimIntensity(lvl)}
                   className={`flex-1 rounded-lg py-1 text-[10px] font-bold capitalize transition ${
                     simIntensity === lvl
-                      ? "bg-red-600 text-white"
-                      : "bg-navy-50 text-ink-soft hover:bg-navy-100"
+                      ? { moderado: "bg-yellow-100 text-yellow-900", alerta: "bg-orange-100 text-orange-900", critico: "bg-red-100 text-red-900" }[lvl]
+                      : "bg-slate-50 text-slate-700 hover:bg-slate-100"
                   }`}
                 >
                   {lvl}
@@ -277,21 +297,48 @@ export function MapLegend({
         </div>
       )}
 
-      {/* Leyenda pill inferior centrada: gradiente directo sobre viviendas */}
-      <div className="pointer-events-auto absolute bottom-3 left-1/2 z-10 flex max-w-[94%] -translate-x-1/2 flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-full border border-navy-100 bg-white/95 px-4 py-1.5 text-[11px] font-medium text-navy-600 shadow-md backdrop-blur-md">
-        <span className="font-semibold text-navy-600">
-          {mode === "consulta" ? "Simulación ilustrativa sobre edificios:" : "Simulación 2.5D:"}
-        </span>
-        {DISASTER_LEGEND.map((item) => (
-          <span key={item.label} className="inline-flex items-center gap-1.5 whitespace-nowrap">
-            <span
-              className="h-2.5 w-5 shrink-0 rounded-full"
-              style={{ background: item.gradient }}
-            />
-            <span>{item.label}</span>
-          </span>
-        ))}
+      {!hideLegendButton && (
+      <div className="pointer-events-none absolute bottom-4 left-4 z-20 flex flex-col items-start gap-2">
+        <div
+          className={`origin-bottom-left rounded-2xl border border-slate-200/90 bg-white/95 px-3.5 py-2.5 text-[11px] font-medium text-navy-600 shadow-lg transition-all duration-500 ease-in-out ${
+            legendOpen
+              ? "pointer-events-auto translate-y-0 scale-100 opacity-100"
+              : "pointer-events-none translate-y-2 scale-75 opacity-0"
+          }`}
+        >
+          <p className="mb-1.5 font-bold text-navy-600">
+            {mode === "consulta" ? "Simulación ilustrativa sobre edificios" : "Simulación 2.5D"}
+          </p>
+          <div className="flex flex-col gap-1.5">
+            {DISASTER_LEGEND.map((item) => (
+              <span key={item.label} className="inline-flex items-center gap-2 whitespace-nowrap">
+                <span
+                  className="h-2.5 w-5 shrink-0 rounded-full"
+                  style={{ background: item.gradient }}
+                />
+                <span>{item.label}</span>
+              </span>
+            ))}
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            setPulseHint(false);
+            setLegendOpen((prev) => !prev);
+          }}
+          aria-label={legendOpen ? "Ocultar leyenda de colores" : "Mostrar leyenda de colores"}
+          aria-expanded={legendOpen}
+          className="pointer-events-auto relative flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-xs font-bold text-navy-600 shadow-md transition hover:bg-navy-50 active:scale-95"
+        >
+          {pulseHint && (
+            <span className="absolute inset-0 animate-ping rounded-full bg-emerald-400/50" />
+          )}
+          <span className="relative">i</span>
+        </button>
       </div>
+      )}
     </>
   );
 }

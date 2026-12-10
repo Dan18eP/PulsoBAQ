@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Map as MapLibreMap,
+  LngLatBounds,
   Popup,
   type GeoJSONSource,
   type GeoJSONSourceSpecification,
@@ -61,12 +62,14 @@ import type {
   Map25DBaseStyle,
   Map25DProps,
   SimulatorIntensity,
+  TipoAmenaza,
   ZonaAmenazaProperties,
 } from "./types";
 import { BARRANQUILLA_VEGETATION_GEOJSON } from "./vegetationGeoJson";
 
 const ZONAS_SOURCE_ID = "pulsobq-zonas";
 const INMUEBLES_SOURCE_ID = "pulsobq-inmuebles";
+const INMUEBLES_OVERVIEW_SOURCE_ID = "pulsobq-inmuebles-overview";
 const VEGETATION_SOURCE_ID = "pulsobq-vegetation";
 const COMMONS_SOURCE_ID = "pulsobq-urban-commons";
 const JURISDICTION_SOURCE_ID = "pulsobq-jurisdiction";
@@ -122,11 +125,13 @@ const LAYER_IDS = {
   mobilityPedestrians: "pulsobq-mobility-pedestrians",
   caucesLine: "pulsobq-cauces-line",
   inmuebles2d: "pulsobq-inmuebles-2d",
+  inmueblesOverview: "pulsobq-inmuebles-overview",
   inmueblesExtrusion: "pulsobq-inmuebles-extrusion",
   inmuebles2026Highlight: "pulsobq-inmuebles-2026-highlight",
 } as const;
 
 const EMPTY_FC = { type: "FeatureCollection" as const, features: [] };
+const EMPTY_ZONE_IDS = new Set<string>();
 
 type ViewDimension = "auto" | "2.5d" | "2d";
 
@@ -512,7 +517,10 @@ export function Map25D({
   className = "",
   onSelectZona,
   onSelectInmueble,
+  onSelectFeature,
   defaultIsolateZone,
+  hideTopControls = false,
+  fitManagedTerritory = false,
 }: Map25DProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -566,8 +574,10 @@ export function Map25D({
 
   const onSelectZonaRef = useRef(onSelectZona);
   const onSelectInmuebleRef = useRef(onSelectInmueble);
+  const onSelectFeatureRef = useRef(onSelectFeature);
   onSelectZonaRef.current = onSelectZona;
   onSelectInmuebleRef.current = onSelectInmueble;
+  onSelectFeatureRef.current = onSelectFeature;
 
   const activeZonas = useMemo(
     () => zonasGeoJson ?? SAMPLE_ZONAS_MOCK,
@@ -585,10 +595,37 @@ export function Map25D({
     [mode, inmueblesGeoJson],
   );
 
+  const overviewInmuebles = useMemo(() => ({
+    type: "FeatureCollection" as const,
+    features: activeInmuebles?.features.flatMap((feature) => {
+      const center = computeFeatureCenter(feature.geometry.coordinates);
+      return center ? [{ ...feature, geometry: { type: "Point" as const, coordinates: center } }] : [];
+    }) ?? [],
+  }), [activeInmuebles]);
+
+  const managedTerritoryBounds = useMemo(() => {
+    if (!fitManagedTerritory) return null;
+    const bounds = new LngLatBounds();
+    for (const feature of activeZonas.features) {
+      if (feature.properties.elemento !== "zona") continue;
+      const rings = feature.geometry.type === "Polygon"
+        ? feature.geometry.coordinates
+        : feature.geometry.type === "MultiPolygon"
+          ? feature.geometry.coordinates.flat()
+          : [];
+      for (const ring of rings) {
+        for (const [longitude, latitude] of ring) bounds.extend([longitude, latitude]);
+      }
+    }
+    return bounds.isEmpty() ? null : bounds;
+  }, [activeZonas, fitManagedTerritory]);
+
+  const fittedManagedTerritory = useRef(false);
+
   // Detecta zonas con reducción activa en el simulador Antes/Después para atenuar el desastre en el mapa
   const mitigatedZoneIds = useMemo(() => {
+    if (!simulationState || !activeInmuebles) return EMPTY_ZONE_IDS;
     const ids = new Set<string>();
-    if (!simulationState || !activeInmuebles) return ids;
     for (const feat of activeInmuebles.features) {
       const ov = simulationState[feat.properties.id_inmueble];
       if (
@@ -807,14 +844,11 @@ export function Map25D({
         commonsSrc.setData(filterFeaturesInBounds(urbanCommonsGeoJson, bounds));
       }
 
-      const visibleZonas = filterZonasForViewport(
-        activeZonas,
-        bounds,
-        targetZonaId,
-        isolateSingleZone,
-      );
+      const visibleZonas = fitManagedTerritory && !isolateSingleZone
+        ? activeZonas
+        : filterZonasForViewport(activeZonas, bounds, targetZonaId, isolateSingleZone);
       const zonasSrc = map.getSource(ZONAS_SOURCE_ID) as GeoJSONSource | undefined;
-      if (zonasSrc) {
+      if (zonasSrc && (!fitManagedTerritory || isolateSingleZone)) {
         zonasSrc.setData(visibleZonas);
       }
 
@@ -844,20 +878,20 @@ export function Map25D({
       if (simCracks) simCracks.setData(filterByFocus(simScene.landslideCracks) as Parameters<GeoJSONSource["setData"]>[0]);
 
       const simFloodSpots = map.getSource(SIM_FLOOD_HOTSPOTS_SOURCE_ID) as GeoJSONSource | undefined;
-      if (simFloodSpots) simFloodSpots.setData(filterByFocus(simScene.floodHotspots));
+      if (simFloodSpots) simFloodSpots.setData(filterByFocus(simScene.floodHotspots) as Parameters<GeoJSONSource["setData"]>[0]);
 
       const simFireSpots = map.getSource(SIM_FIRE_HOTSPOTS_SOURCE_ID) as GeoJSONSource | undefined;
-      if (simFireSpots) simFireSpots.setData(filterByFocus(simScene.fireHotspots));
+      if (simFireSpots) simFireSpots.setData(filterByFocus(simScene.fireHotspots) as Parameters<GeoJSONSource["setData"]>[0]);
 
       const simSlideSpots = map.getSource(SIM_SLIDE_HOTSPOTS_SOURCE_ID) as GeoJSONSource | undefined;
-      if (simSlideSpots) simSlideSpots.setData(filterByFocus(simScene.landslideHotspots));
+      if (simSlideSpots) simSlideSpots.setData(filterByFocus(simScene.landslideHotspots) as Parameters<GeoJSONSource["setData"]>[0]);
 
       syncRealAffectedBuildings(map, targetZonaId);
 
-      if (mode !== "consulta" && activeInmuebles) {
+      if (!fitManagedTerritory && mode !== "consulta" && activeInmuebles) {
         const inmSrc = map.getSource(INMUEBLES_SOURCE_ID) as GeoJSONSource | undefined;
         if (inmSrc) {
-          inmSrc.setData(filterFeaturesInBounds(activeInmuebles, bounds));
+          inmSrc.setData(fitManagedTerritory ? activeInmuebles : filterFeaturesInBounds(activeInmuebles, bounds));
         }
       }
 
@@ -884,6 +918,7 @@ export function Map25D({
     [
       activeZonas,
       activeInmuebles,
+      fitManagedTerritory,
       isolateSingleZone,
       mode,
       selectedZonaId,
@@ -955,11 +990,137 @@ export function Map25D({
       toggle(LAYER_IDS.mobilityVehicles2d, !isSat && mobVisible && is2D);
       toggle(LAYER_IDS.mobilityVehicles3d, !isSat && mobVisible && !is2D);
       toggle(LAYER_IDS.mobilityPedestrians, !isSat && mobVisible);
+      toggle(LAYER_IDS.inmueblesOverview, mode !== "consulta");
       toggle(LAYER_IDS.inmuebles2d, (isSat || is2D) && mode !== "consulta");
       toggle(LAYER_IDS.inmueblesExtrusion, !isSat && !is2D && mode !== "consulta");
     },
     [mode, resolveEffectiveIs3D],
   );
+
+  const syncInmuebleLayers = useCallback((map: MapLibreMap) => {
+      if (!map.getStyle()) return;
+      const bounds = getMapViewportBounds(map);
+      // 4. Inmuebles (solo en 'gestion' y 'campo', nunca en 'consulta' por Ley 1581)
+      if (mode !== "consulta" && activeInmuebles) {
+        const visibleInmuebles = fitManagedTerritory ? activeInmuebles : filterFeaturesInBounds(activeInmuebles, bounds);
+        if (!map.getSource(INMUEBLES_SOURCE_ID)) {
+          map.addSource(INMUEBLES_SOURCE_ID, {
+            type: "geojson",
+            data: visibleInmuebles,
+            promoteId: "id_inmueble",
+          });
+        } else {
+          (map.getSource(INMUEBLES_SOURCE_ID) as GeoJSONSource).setData(visibleInmuebles);
+        }
+
+        const inmuebleFilter = buildInmueblesFilter(filters, mode);
+
+        if (fitManagedTerritory) {
+          const overviewSource = map.getSource(INMUEBLES_OVERVIEW_SOURCE_ID) as GeoJSONSource | undefined;
+          if (overviewSource) {
+            overviewSource.setData(overviewInmuebles);
+          } else {
+            map.addSource(INMUEBLES_OVERVIEW_SOURCE_ID, {
+              type: "geojson",
+              data: overviewInmuebles,
+              promoteId: "id_inmueble",
+            });
+          }
+          if (!map.getLayer(LAYER_IDS.inmueblesOverview)) {
+            map.addLayer({
+              id: LAYER_IDS.inmueblesOverview,
+              type: "circle",
+              source: INMUEBLES_OVERVIEW_SOURCE_ID,
+              maxzoom: 15,
+              ...(inmuebleFilter ? { filter: inmuebleFilter } : {}),
+              paint: {
+                "circle-color": RISK_COLOR_EXPR,
+                "circle-radius": ["interpolate", ["linear"], ["zoom"], 11, 2.4, 15, 1.8],
+                "circle-stroke-color": "#fff",
+                "circle-stroke-width": 0.45,
+              },
+            });
+          }
+        }
+
+        if (!map.getLayer(LAYER_IDS.inmuebles2d)) {
+          map.addLayer({
+            id: LAYER_IDS.inmuebles2d,
+            type: "fill",
+            source: INMUEBLES_SOURCE_ID,
+            ...(inmuebleFilter ? { filter: inmuebleFilter } : {}),
+            paint: {
+              "fill-color": RISK_COLOR_EXPR,
+              "fill-outline-color": "#142334",
+              "fill-opacity": 0.85,
+            },
+          });
+        }
+
+        if (!map.getLayer(LAYER_IDS.inmueblesExtrusion)) {
+          map.addLayer({
+            id: LAYER_IDS.inmueblesExtrusion,
+            type: "fill-extrusion",
+            source: INMUEBLES_SOURCE_ID,
+            ...(inmuebleFilter ? { filter: inmuebleFilter } : {}),
+            paint: {
+              "fill-extrusion-color": RISK_COLOR_EXPR,
+              "fill-extrusion-height": EXTRUSION_HEIGHT_EXPR,
+              "fill-extrusion-base": 0,
+              "fill-extrusion-vertical-gradient": true,
+              "fill-extrusion-opacity": 0.92,
+            },
+          });
+        }
+
+        if (mode === "campo" && !map.getLayer(LAYER_IDS.inmuebles2026Highlight)) {
+          map.addLayer({
+            id: LAYER_IDS.inmuebles2026Highlight,
+            type: "line",
+            source: INMUEBLES_SOURCE_ID,
+            filter: [
+              "all",
+              ["==", ["get", "construccion_nueva_2026"], true],
+              ["==", ["get", "sin_visita_tecnica"], true],
+            ],
+            paint: { "line-color": "#eab308", "line-width": 2.5 },
+          });
+        }
+      } else {
+        if (map.getLayer(LAYER_IDS.inmueblesOverview)) map.removeLayer(LAYER_IDS.inmueblesOverview);
+        if (map.getSource(INMUEBLES_OVERVIEW_SOURCE_ID)) map.removeSource(INMUEBLES_OVERVIEW_SOURCE_ID);
+        if (map.getLayer(LAYER_IDS.inmuebles2026Highlight)) {
+          map.removeLayer(LAYER_IDS.inmuebles2026Highlight);
+        }
+        if (map.getLayer(LAYER_IDS.inmueblesExtrusion)) {
+          map.removeLayer(LAYER_IDS.inmueblesExtrusion);
+        }
+        if (map.getLayer(LAYER_IDS.inmuebles2d)) {
+          map.removeLayer(LAYER_IDS.inmuebles2d);
+        }
+        if (map.getSource(INMUEBLES_SOURCE_ID)) {
+          map.removeSource(INMUEBLES_SOURCE_ID);
+        }
+      }
+
+      syncVisibilityForDimension(map, viewDimension, showVegetation, showCommons, showJurisdiction, showMobility);
+  }, [
+    activeInmuebles, filters, fitManagedTerritory, mode, overviewInmuebles,
+    showCommons, showJurisdiction, showMobility, showVegetation, syncVisibilityForDimension, viewDimension,
+  ]);
+  const syncInmuebleLayersRef = useRef(syncInmuebleLayers);
+  syncInmuebleLayersRef.current = syncInmuebleLayers;
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (map?.getStyle()) {
+      syncInmuebleLayers(map);
+    } else if (map) {
+      const syncWhenReady = () => syncInmuebleLayersRef.current(map);
+      map.once("style.load", syncWhenReady);
+      return () => { map.off("style.load", syncWhenReady); };
+    }
+  }, [syncInmuebleLayers]);
 
   const applyDomainLayers = useCallback(
     (map: MapLibreMap) => {
@@ -1188,12 +1349,9 @@ export function Map25D({
         (map.getSource(COMMONS_SOURCE_ID) as GeoJSONSource).setData(visibleCommons);
       }
 
-      const visibleZonas = filterZonasForViewport(
-        activeZonas,
-        bounds,
-        targetZonaId,
-        isolateSingleZone,
-      );
+      const visibleZonas = fitManagedTerritory && !isolateSingleZone
+        ? activeZonas
+        : filterZonasForViewport(activeZonas, bounds, targetZonaId, isolateSingleZone);
       if (!map.getSource(ZONAS_SOURCE_ID)) {
         map.addSource(ZONAS_SOURCE_ID, {
           type: "geojson",
@@ -1827,7 +1985,7 @@ export function Map25D({
               "fill-extrusion-color": ["get", "color"],
               "fill-extrusion-base": 0,
               "fill-extrusion-height": ["coalesce", ["get", "altura_m"], 0.7],
-              "fill-extrusion-opacity": ["case", ["==", ["get", "capa"], "agua_nucleo"], 0.68, 0.42],
+              "fill-extrusion-opacity": 0.62,
             },
           },
           insertBeforeId,
@@ -1880,84 +2038,6 @@ export function Map25D({
             "line-opacity": 0.92,
           },
         });
-      }
-
-      // 4. Inmuebles (solo en 'gestion' y 'campo', nunca en 'consulta' por Ley 1581)
-      if (mode !== "consulta" && activeInmuebles) {
-        const visibleInmuebles = filterFeaturesInBounds(activeInmuebles, bounds);
-        if (!map.getSource(INMUEBLES_SOURCE_ID)) {
-          map.addSource(INMUEBLES_SOURCE_ID, {
-            type: "geojson",
-            data: visibleInmuebles,
-            promoteId: "id_inmueble",
-          });
-        } else {
-          (map.getSource(INMUEBLES_SOURCE_ID) as GeoJSONSource).setData(visibleInmuebles);
-        }
-
-        const inmuebleFilter = buildInmueblesFilter(filters, mode);
-
-        if (!map.getLayer(LAYER_IDS.inmuebles2d)) {
-          map.addLayer({
-            id: LAYER_IDS.inmuebles2d,
-            type: "fill",
-            source: INMUEBLES_SOURCE_ID,
-            ...(inmuebleFilter ? { filter: inmuebleFilter } : {}),
-            paint: {
-              "fill-color": RISK_COLOR_EXPR,
-              "fill-outline-color": "#142334",
-              "fill-opacity": 0.85,
-            },
-          });
-        }
-
-        if (!map.getLayer(LAYER_IDS.inmueblesExtrusion)) {
-          map.addLayer({
-            id: LAYER_IDS.inmueblesExtrusion,
-            type: "fill-extrusion",
-            source: INMUEBLES_SOURCE_ID,
-            ...(inmuebleFilter ? { filter: inmuebleFilter } : {}),
-            paint: {
-              "fill-extrusion-color": RISK_COLOR_EXPR,
-              "fill-extrusion-height": EXTRUSION_HEIGHT_EXPR,
-              "fill-extrusion-base": 0,
-              "fill-extrusion-vertical-gradient": true,
-              "fill-extrusion-opacity": [
-                "case",
-                ["boolean", ["feature-state", "selected"], false],
-                1.0,
-                0.92,
-              ],
-            },
-          });
-        }
-
-        if (mode === "campo" && !map.getLayer(LAYER_IDS.inmuebles2026Highlight)) {
-          map.addLayer({
-            id: LAYER_IDS.inmuebles2026Highlight,
-            type: "line",
-            source: INMUEBLES_SOURCE_ID,
-            filter: [
-              "all",
-              ["==", ["get", "construccion_nueva_2026"], true],
-              ["==", ["get", "sin_visita_tecnica"], true],
-            ],
-            paint: { "line-color": "#eab308", "line-width": 2.5 },
-          });
-        }
-      } else {
-        if (map.getLayer(LAYER_IDS.inmuebles2026Highlight)) {
-          map.removeLayer(LAYER_IDS.inmuebles2026Highlight);
-        }
-        if (map.getLayer(LAYER_IDS.inmueblesExtrusion)) {
-          map.removeLayer(LAYER_IDS.inmueblesExtrusion);
-        }
-        if (map.getLayer(LAYER_IDS.inmuebles2d)) {
-          map.removeLayer(LAYER_IDS.inmuebles2d);
-        }
-        if (map.getSource(INMUEBLES_SOURCE_ID)) {
-          map.removeSource(INMUEBLES_SOURCE_ID);
-        }
       }
 
       // 4.5 Movilidad urbana viva (vehículos en vías reales + peatones en andenes, zoom >= 14.2)
@@ -2040,7 +2120,7 @@ export function Map25D({
     },
     [
       activeZonas,
-      activeInmuebles,
+      fitManagedTerritory,
       baseStyle,
       darkMode,
       filters,
@@ -2434,7 +2514,8 @@ export function Map25D({
         ? ESRI_SATELLITE_STYLE
         : OPENFREEMAP_LIBERTY_STYLE;
 
-    if (startOffline) setIsOfflineFallback(true);
+    let usingOfflineStyle = startOffline;
+    if (usingOfflineStyle) setIsOfflineFallback(true);
 
     const map = new MapLibreMap({
       container,
@@ -2445,7 +2526,10 @@ export function Map25D({
       bearing: DEFAULT_CAMERA.bearing,
       minZoom: 11,
       maxZoom: baseStyle === "satellite" ? MAX_SATELLITE_ZOOM : MAX_VECTOR_ZOOM,
-      maxBounds: BARRANQUILLA_MAX_BOUNDS,
+      maxBounds: fitManagedTerritory
+        ? [[-75.04, 10.85], [-74.63, 11.11]]
+        : BARRANQUILLA_MAX_BOUNDS,
+      attributionControl: false,
       maxTileCacheSize: 80,
       refreshExpiredTiles: false,
       fadeDuration: 120,
@@ -2457,6 +2541,11 @@ export function Map25D({
 
     map.on("style.load", () => {
       setIsStyleLoading(false);
+      if (managedTerritoryBounds && !fittedManagedTerritory.current && !selectedZonaId) {
+        map.fitBounds(managedTerritoryBounds, { padding: 32, duration: 0, maxZoom: 13 });
+        fittedManagedTerritory.current = true;
+      }
+      syncInmuebleLayersRef.current(map);
       applyDomainLayersRef.current(map);
       syncContextLayersRef.current(map);
     });
@@ -2509,7 +2598,9 @@ export function Map25D({
         }
         return;
       }
-      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      const offline = typeof navigator !== "undefined" && navigator.onLine === false;
+      if (!usingOfflineStyle && (offline || (!errSrc && !map.getLayer(LAYER_IDS.zonasFill)))) {
+        usingOfflineStyle = true;
         setIsOfflineFallback(true);
         setIsStyleLoading(false);
         map.setStyle(createOfflineBarranquillaStyle(darkMode));
@@ -2576,8 +2667,108 @@ export function Map25D({
         .setLngLat(e.lngLat)
         .setHTML(html)
         .addTo(map);
-      if (onSelectZonaRef.current && props.id_zona) {
-        onSelectZonaRef.current(props as unknown as ZonaAmenazaProperties);
+      const zonaId = String(props.id_zona ?? props.zona_id ?? "");
+      const rawThreat = String(props.tipo_amenaza ?? "inundacion");
+      const tipoAmenaza: TipoAmenaza =
+        rawThreat === "deslizamiento" || rawThreat === "incendio_forestal"
+          ? rawThreat
+          : "inundacion";
+      const intensidad = Number(props.intensidad ?? 0.85);
+      const score = Math.max(
+        50,
+        Math.min(100, Math.round(Number(props.puntaje_riesgo ?? 62 + intensidad * 36))),
+      );
+      const nivel =
+        score >= 85
+          ? "CRITICO"
+          : score >= 65
+            ? "ALTO"
+            : score >= 40
+              ? "MODERADO"
+              : "BAJO";
+      const featureId = String(
+        props.id ??
+          props.id_inmueble ??
+          props.codigo ??
+          `${zonaId || "EV"}-${e.lngLat.lng.toFixed(4)}-${e.lngLat.lat.toFixed(4)}`,
+      );
+
+      if (onSelectFeatureRef.current) {
+        popupRef.current?.remove();
+        popupRef.current = null;
+        onSelectFeatureRef.current({
+          kind: props.elemento === "zona" ? "zona" : "evento",
+          id: featureId,
+          zona_id: zonaId,
+          titulo: String(
+            props.nombre_zona ??
+              props.barrio ??
+              props.etiqueta ??
+              `Evento ${zonaId || featureId}`,
+          ),
+          subtitulo: String(
+            props.barrios ??
+              props.barrio ??
+              props.rango ??
+              `Sector ${zonaId}`,
+          ),
+          tipo_amenaza: tipoAmenaza,
+          score,
+          amenaza_pct: Math.min(98, Math.round(score * 0.96)),
+          vuln_fisica_pct: Math.min(95, Math.round(score * 0.9)),
+          vuln_social_pct: Math.min(92, Math.round(score * 0.84)),
+          nivel,
+          recomendacion:
+            nivel === "CRITICO"
+              ? "REUBICAR"
+              : nivel === "ALTO"
+                ? "MITIGAR"
+                : "VIGILAR",
+          efecto: String(
+            props.efecto ??
+              props.descripcion ??
+              "Afectación puntual registrada en el gemelo territorial.",
+          ),
+          detalle: props.umbral_mm_h
+            ? `Umbral de lluvia: ${props.umbral_mm_h} mm/h · ${String(props.rango ?? "Severidad activa")}`
+            : String(props.rango ?? "Monitoreo territorial activo"),
+        });
+      }
+
+      if (onSelectZonaRef.current && zonaId) {
+        onSelectZonaRef.current({
+          ...props,
+          id_zona: zonaId,
+        } as unknown as ZonaAmenazaProperties);
+      }
+    };
+
+    const handleInmuebleClick = (e: MapLayerMouseEvent) => {
+      const feature = e.features?.[0];
+      if (!feature?.properties) return;
+      const inm = feature.properties as unknown as Inmueble25DProperties;
+      if (onSelectFeatureRef.current) {
+        onSelectFeatureRef.current({
+          kind: "inmueble",
+          id: inm.id_inmueble,
+          zona_id: inm.id_zona,
+          titulo: inm.barrio || inm.id_inmueble,
+          subtitulo: `${inm.localidad || "Barranquilla"} · ${inm.num_personas} pers. · ${inm.personas_vulnerables ?? 0} vulnerables (Ley 1581)`,
+          tipo_amenaza: inm.tipo_amenaza,
+          score: inm.puntaje_riesgo,
+          amenaza_pct: inm.score_amenaza == null ? undefined : Math.round(inm.score_amenaza * 100),
+          vuln_fisica_pct: inm.vuln_fisica == null ? undefined : Math.round(inm.vuln_fisica * 100),
+          vuln_social_pct: inm.vuln_social == null ? undefined : Math.round(inm.vuln_social * 100),
+          nivel: inm.nivel_riesgo,
+          recomendacion: inm.medida_recomendada,
+          efecto: `Predio priorizado #${inm.posicion_priorizacion} (${inm.num_pisos} piso(s)).`,
+          detalle: inm.construccion_nueva_2026
+            ? "Construcción 2026 monitoreada bajo Ley 1523."
+            : "Evaluación predial agregada Ley 1523 / 1581.",
+        });
+      }
+      if (onSelectInmuebleRef.current) {
+        onSelectInmuebleRef.current(inm);
       }
     };
 
@@ -2645,13 +2836,7 @@ export function Map25D({
       map.on("mouseenter", lid, setPointerCursor);
       map.on("mouseleave", lid, resetCursor);
     }
-    const handleInmuebleClick = (e: MapLayerMouseEvent) => {
-      const feature = e.features?.[0];
-      if (!feature?.properties || !onSelectInmuebleRef.current) return;
-      onSelectInmuebleRef.current(feature.properties as unknown as Inmueble25DProperties);
-    };
-
-    for (const lid of [LAYER_IDS.inmueblesExtrusion, LAYER_IDS.inmuebles2d]) {
+    for (const lid of [LAYER_IDS.inmueblesExtrusion, LAYER_IDS.inmuebles2d, LAYER_IDS.inmueblesOverview]) {
       map.on("click", lid, handleInmuebleClick);
       map.on("mouseenter", lid, setPointerCursor);
       map.on("mouseleave", lid, resetCursor);
@@ -2944,12 +3129,10 @@ export function Map25D({
   }, [simPlaying, showMobility, viewDimension, isAuto3DActive]);
 
   // Cambio de estilo base (Vectorial OpenFreeMap vs Satelital Esri con tope seguro anti-pantalla blanca)
-  const isFirstStyleRender = useRef(true);
+  const lastBaseStyle = useRef(defaultBaseStyle);
   useEffect(() => {
-    if (isFirstStyleRender.current) {
-      isFirstStyleRender.current = false;
-      return;
-    }
+    if (lastBaseStyle.current === baseStyle) return;
+    lastBaseStyle.current = baseStyle;
     const map = mapRef.current;
     if (!map) return;
 
@@ -2994,6 +3177,9 @@ export function Map25D({
     }
     if (map.getLayer(LAYER_IDS.inmuebles2d)) {
       map.setFilter(LAYER_IDS.inmuebles2d, inmFilter);
+    }
+    if (map.getLayer(LAYER_IDS.inmueblesOverview)) {
+      map.setFilter(LAYER_IDS.inmueblesOverview, inmFilter);
     }
   }, [applyDomainLayers, filters, mode]);
 
@@ -3123,7 +3309,7 @@ export function Map25D({
         </div>
       )}
 
-      {/* Pill superior izquierdo: sector en foco, escenario del simulador y toggle */}
+      {!hideTopControls && (
       <div className="pointer-events-auto absolute left-3 top-3 z-10 flex flex-wrap items-center gap-1.5">
         <span className="inline-flex items-center gap-1.5 rounded-full border border-navy-100 bg-white/95 px-3 py-1.5 text-[11px] font-bold text-navy-600 shadow-sm backdrop-blur-md">
           <span className="h-2 w-2 rounded-full bg-green-500" />
@@ -3143,11 +3329,12 @@ export function Map25D({
             <button
               key={lvl}
               type="button"
+              aria-pressed={simIntensity === lvl}
               onClick={() => setSimIntensity(lvl)}
               className={`rounded-full px-2.5 py-1 text-[10px] font-bold capitalize transition ${
                 simIntensity === lvl
-                  ? "bg-red-600 text-white"
-                  : "text-navy-600 hover:bg-navy-50"
+                  ? { moderado: "bg-yellow-100 text-yellow-900", alerta: "bg-orange-100 text-orange-900", critico: "bg-red-100 text-red-900" }[lvl]
+                  : "text-slate-700 hover:bg-slate-100"
               }`}
             >
               {lvl}
@@ -3172,6 +3359,8 @@ export function Map25D({
           </span>
         )}
       </div>
+
+      )}
 
       <div ref={containerRef} className="h-full w-full" />
 
@@ -3353,6 +3542,7 @@ export function Map25D({
         focusedZonaId={focusedZonaId}
         layersMenuOpen={layersMenuOpen}
         isOfflineFallback={isOfflineFallback}
+        hideLegendButton={fitManagedTerritory}
       />
     </div>
   );

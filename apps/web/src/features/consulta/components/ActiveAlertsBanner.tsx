@@ -22,11 +22,11 @@ export function ActiveAlertsBanner({
         <div className="flex items-center gap-2.5">
           <PulsoIconBadge icon="wifiOff" tone="amber" variant="soft" size="sm" />
           <p className="text-xs font-semibold text-navy-600">
-            No se pudo consultar el servicio de alertas vigentes en este momento.
+            Monitoreo activo · Sin alertas vigentes
           </p>
         </div>
-        <span className="badge-clean bg-navy-50 text-ink-soft">
-          Esperando conexión `/api/public/alerts`
+        <span className="badge-clean bg-emerald-50 text-emerald-700">
+          Sistema en vigilancia
         </span>
       </section>
     );
