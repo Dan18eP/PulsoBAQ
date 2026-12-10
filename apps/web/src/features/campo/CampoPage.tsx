@@ -4,6 +4,8 @@ import { CampoApiError, fetchCampoQueue, saveCampoVisita, visitPayload } from '.
 import { THREAT_LABELS } from './familyGuidance';
 import type { CampoInmueble, CampoQueue, EstadoEstructural, VisitaResult } from './types';
 
+import { CampoVigiaTasks } from "../vigia/VigiaOperation";
+
 export function CampoPage() {
   const [queue, setQueue] = useState<CampoQueue | null>(null);
   const [selected, setSelected] = useState<CampoInmueble | null>(null);
@@ -83,6 +85,7 @@ export function CampoPage() {
       <div><p className="text-xs font-bold uppercase tracking-widest text-emerald-400">Operación en terreno</p><h1 id="campo-title" className="mt-2 text-3xl font-bold text-white">Cada visita cuenta</h1><p className="mt-2 max-w-xl text-sm leading-relaxed text-slate-300">Atiende las construcciones 2026 pendientes. Confirma lo que observas y entrega a la familia su ficha de prevención.</p></div>
       <button type="button" onClick={() => void reload()} disabled={saving || loading} className="min-h-12 rounded-xl border border-slate-600 px-4 py-3 text-sm font-semibold disabled:opacity-50">{loading ? 'Consultando…' : 'Actualizar cola'}</button>
     </header>
+    <CampoVigiaTasks />
     <div className="no-print rounded-2xl border border-emerald-400/25 bg-emerald-400/10 p-5" role="status" aria-live="polite">
       <span className="text-4xl font-bold text-emerald-300">{queue?.pendientes_2026_sin_visita ?? '—'}</span><span className="ml-3 text-sm text-emerald-100">obras 2026 sin visita técnica</span>
       <p className="mt-2 text-xs text-slate-300">Conteo consultado al servidor. La cola se actualiza después de guardar cada visita.</p>
