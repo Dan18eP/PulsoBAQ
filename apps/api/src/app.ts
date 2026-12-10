@@ -1,11 +1,12 @@
 import { existsSync } from "node:fs";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { serveStatic } from "@hono/node-server/serve-static";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import { auth } from "./infrastructure/auth/auth.js";
 import { requireRole, type AppVariables } from "./infrastructure/auth/middleware.js";
-import { env } from "./infrastructure/config/env.js";
+import { env, validateProductionEnv } from "./infrastructure/config/env.js";
 import { checkDatabaseConnection } from "./infrastructure/db/index.js";
 import { createAlertsRoutes } from "./interfaces/routes/alerts.js";
 import { createAssistantRoutes } from "./interfaces/routes/assistant.js";
@@ -14,8 +15,35 @@ import { createGestionInmueblesRoutes } from "./interfaces/routes/gestion-inmueb
 import { createGestionPlanRoutes } from "./interfaces/routes/gestion-plan.js";
 import { createPublicRoutes } from "./interfaces/routes/public.js";
 
-export function createApp() {
+const __dirname = dirname(fileURLToPath(import.meta.url));
+
+export function resolveWebDist(extraCandidates: string[] = []): string | null {
+  const candidates = [
+    ...extraCandidates,
+    resolve(__dirname, "../../web/dist"),
+    resolve(process.cwd(), "apps/web/dist"),
+    resolve(process.cwd(), "../web/dist"),
+  ];
+  for (const dir of candidates) {
+    if (existsSync(resolve(dir, "index.html"))) {
+      return dir;
+    }
+  }
+  return null;
+}
+
+export interface CreateAppOptions {
+  checkDb?: () => Promise<boolean>;
+  validateEnv?: () => { ok: boolean; errors: string[] };
+  webDistDir?: string | null;
+  isProduction?: boolean;
+}
+
+export function createApp(options: CreateAppOptions = {}) {
   const app = new Hono<{ Variables: AppVariables }>();
+  const checkDb = options.checkDb ?? checkDatabaseConnection;
+  const validateEnv = options.validateEnv ?? (() => validateProductionEnv());
+  const isProduction = options.isProduction ?? env.nodeEnv === "production";
 
   app.use(
     "/api/*",
@@ -27,16 +55,39 @@ export function createApp() {
     }),
   );
 
-  app.get("/api/health", async (c) => {
-    const dbConnected = await checkDatabaseConnection();
+  // Liveness: confirma que el proceso HTTP responde sin depender de BD externa
+  app.get("/api/health/live", (c) => {
     return c.json({
       ok: true,
+      status: "live",
       service: "pulsobq-api",
-      db: dbConnected ? "connected" : "disconnected",
       env: env.nodeEnv,
       timestamp: new Date().toISOString(),
     });
   });
+
+  // Readiness: exige dependencias indispensables (PostgreSQL y config obligatoria de producción)
+  const readinessHandler = async (c: Context<{ Variables: AppVariables }>) => {
+    const dbConnected = await checkDb();
+    const envCheck = validateEnv();
+    const ready = dbConnected && envCheck.ok;
+
+    return c.json(
+      {
+        ok: ready,
+        status: ready ? "ready" : "not_ready",
+        service: "pulsobq-api",
+        db: dbConnected ? "connected" : "disconnected",
+        ...(envCheck.ok ? {} : { config_errors: envCheck.errors }),
+        env: env.nodeEnv,
+        timestamp: new Date().toISOString(),
+      },
+      ready ? 200 : 503,
+    );
+  };
+
+  app.get("/api/health/ready", readinessHandler);
+  app.get("/api/health", readinessHandler);
 
   // Endpoints reales de autenticación (better-auth)
   app.on(["POST", "GET"], "/api/auth/*", (c) => auth.handler(c.req.raw));
@@ -62,9 +113,12 @@ export function createApp() {
   app.route("/", createAssistantRoutes());
   app.route("/", createPublicRoutes());
 
-  // En producción (Railway), sirve el frontend compilado desde apps/web/dist
-  const webDist = resolve(process.cwd(), "../web/dist");
-  if (env.nodeEnv === "production" && existsSync(webDist)) {
+  app.all("/api/*", (c) => c.json({ error: "Ruta API no encontrada" }, 404));
+
+  // En producción (Railway/Docker), sirve el frontend compilado desde apps/web/dist
+  const webDist =
+    options.webDistDir !== undefined ? options.webDistDir : resolveWebDist();
+  if (isProduction && webDist && existsSync(resolve(webDist, "index.html"))) {
     app.use("/*", serveStatic({ root: webDist }));
     app.get("*", serveStatic({ path: resolve(webDist, "index.html") }));
   }
