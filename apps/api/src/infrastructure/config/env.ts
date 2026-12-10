@@ -1,10 +1,64 @@
 import "dotenv/config";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { config as loadEnv } from "dotenv";
 
-// Carga .env desde la raíz del monorepo si se ejecuta dentro de apps/api
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = resolve(__dirname, "../../../../");
+
+// Carga .env desde la raíz del monorepo independientemente del directorio de ejecución
+loadEnv({ path: resolve(REPO_ROOT, ".env") });
 loadEnv({ path: resolve(process.cwd(), "../../.env") });
 loadEnv({ path: resolve(process.cwd(), ".env") });
+
+const DEFAULT_DEV_SECRET = "pulsobq-dev-secret-change-in-production-32chars";
+const INSECURE_SECRETS = new Set([
+  DEFAULT_DEV_SECRET,
+  "change-me-local-secret",
+  "secret",
+]);
+
+export function validateProductionEnv(
+  sourceEnv: NodeJS.ProcessEnv = process.env,
+): { ok: boolean; errors: string[] } {
+  const nodeEnv = sourceEnv.NODE_ENV ?? "development";
+  if (nodeEnv !== "production") {
+    return { ok: true, errors: [] };
+  }
+
+  const errors: string[] = [];
+  const dbUrl = sourceEnv.DATABASE_URL?.trim() ?? "";
+  if (!dbUrl || !/^postgres(ql)?:\/\//i.test(dbUrl)) {
+    errors.push("DATABASE_URL ausente o sin esquema postgresql://");
+  }
+
+  const secret = sourceEnv.BETTER_AUTH_SECRET?.trim() ?? "";
+  if (!secret || secret.length < 32 || INSECURE_SECRETS.has(secret)) {
+    errors.push(
+      "BETTER_AUTH_SECRET ausente, inseguro o menor a 32 caracteres",
+    );
+  }
+
+  const authUrl =
+    sourceEnv.BETTER_AUTH_URL?.trim() ||
+    (sourceEnv.RAILWAY_PUBLIC_DOMAIN
+      ? `https://${sourceEnv.RAILWAY_PUBLIC_DOMAIN}`
+      : "");
+  if (!authUrl) {
+    errors.push("BETTER_AUTH_URL o RAILWAY_PUBLIC_DOMAIN requerido");
+  } else {
+    try {
+      const parsed = new URL(authUrl);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+        errors.push("BETTER_AUTH_URL debe usar protocolo http o https");
+      }
+    } catch {
+      errors.push("BETTER_AUTH_URL no es una URL válida");
+    }
+  }
+
+  return { ok: errors.length === 0, errors };
+}
 
 function parseOrigins(raw: string | undefined): string[] {
   const defaults = ["http://localhost:5173", "http://localhost:3001"];
@@ -25,8 +79,7 @@ export const env = {
     process.env.DATABASE_URL ??
     "postgresql://pulso:pulso_dev@localhost:5432/pulso_bq",
   betterAuthSecret:
-    process.env.BETTER_AUTH_SECRET ??
-    "pulsobq-dev-secret-change-in-production-32chars",
+    process.env.BETTER_AUTH_SECRET ?? DEFAULT_DEV_SECRET,
   betterAuthUrl:
     process.env.BETTER_AUTH_URL ??
     (process.env.RAILWAY_PUBLIC_DOMAIN
@@ -47,6 +100,7 @@ export const env = {
     Number(process.env.SMS_GATEWAY_TIMEOUT_MS) > 0
       ? Number(process.env.SMS_GATEWAY_TIMEOUT_MS)
       : 10000,
+  smsGatewayWebhookSecret: process.env.SMS_GATEWAY_WEBHOOK_SECRET ?? "",
   twilioAccountSid: process.env.TWILIO_ACCOUNT_SID ?? "",
   twilioAuthToken: process.env.TWILIO_AUTH_TOKEN ?? "",
   twilioFromNumber: process.env.TWILIO_FROM_NUMBER ?? "",

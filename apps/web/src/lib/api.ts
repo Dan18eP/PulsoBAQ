@@ -6,6 +6,20 @@ export interface HealthResponse {
   timestamp: string;
 }
 
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+  }
+}
+
+export function isAuthError(error: unknown): error is ApiError {
+  return error instanceof ApiError && (error.status === 401 || error.status === 403);
+}
+
 export async function apiFetch<T>(
   path: string,
   init?: RequestInit,
@@ -21,7 +35,8 @@ export async function apiFetch<T>(
 
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    throw new Error(
+    throw new ApiError(
+      res.status,
       (body as { error?: string }).error ?? `Error HTTP ${res.status}`,
     );
   }
