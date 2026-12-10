@@ -159,3 +159,27 @@ test('reportes concurrentes respetan cap y estado persiste con lock de escritor'
     assert.equal(store.state.nodes[0].pending_usdt, .3);
   } finally { await store?.close(); await rm(path, { recursive: true, force: true }); }
 });
+
+
+test('vigía demo exige consenso, espera el cambio de hora y admite replay exacto después del pago', async () => {
+  let now = start + HOUR - 60_000;
+  const ledger = new Ledger({ ...emptyState(), mode: 'vigia-demo' }, { async save() {} }, policy, () => now);
+  await ledger.register({ device_uuid: A, role: 'ciudadano', wallet_address: '0x1111111111111111111111111111111111111111' });
+  await ledger.register({ device_uuid: B, role: 'conductor', wallet_address: '0x2222222222222222222222222222222222222222' });
+  const first = report('corroborated', A, now);
+  await ledger.report(first);
+  await ledger.report({ ...report('alone', A, now), lat: 10.99 });
+  now += 120_000;
+  const g = gateway();
+  await ledger.settle(g.api);
+  assert.equal(g.prepared.length, 0);
+  await ledger.report(report('witness', B, now));
+  now = start + HOUR + 300_000;
+  await ledger.settle(g.api);
+  await ledger.settle(g.api);
+  assert.equal(g.submitted.length, 1);
+  assert.equal(g.submitted[0].amount_units, '150000');
+  assert.equal((await ledger.report(first)).status, 'PAID');
+  await assert.rejects(ledger.report({ ...first, confidence: .91 }), /EVENT_ID_CONFLICT/);
+  assert.equal(ledger.snapshot().nodes[0].pending_usdt, 0);
+});

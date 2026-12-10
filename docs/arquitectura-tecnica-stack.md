@@ -123,3 +123,7 @@ TWILIO_ACCOUNT_SID=
 TWILIO_AUTH_TOKEN=
 TWILIO_FROM_NUMBER=
 ```
+
+## Circuito de vigías urbanos
+
+Consulta el [contrato y criterios de entrega del circuito](./circuito-vigias.md). QVAC Edge y Tether WDK son requisitos de esa entrega.

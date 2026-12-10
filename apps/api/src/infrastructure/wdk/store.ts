@@ -7,7 +7,7 @@ import type { LedgerState } from './types.js';
 export class FileStore implements StateStore {
   private closed = false;
   private constructor(readonly path: string, readonly state: LedgerState) {}
-  static async open(path: string) {
+  static async open(path: string, mode?: LedgerState['mode']) {
     path = resolve(path);
     await mkdir(dirname(path), { recursive: true });
     await mkdir(`${path}.lock`); // EEXIST: otro proceso o recuperación manual pendiente.
@@ -20,6 +20,8 @@ export class FileStore implements StateStore {
       } catch (err) {
         if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
       }
+      if (state.mode !== mode && (state.mode || state.nodes.length || state.events.length || state.batches.length)) throw Error('LEDGER_MODE_MISMATCH');
+      if (mode) state.mode = mode;
       return new FileStore(path, state);
     } catch (err) { await rm(`${path}.lock`, { recursive: true }); throw err; }
   }
