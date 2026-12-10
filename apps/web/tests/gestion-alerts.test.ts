@@ -37,3 +37,20 @@ test("bitácora no atribuye conteos actuales a una campaña histórica", async (
   assert.equal(result.logs[0].hogares_elegibles, undefined);
   assert.equal(result.logs[0].sms_prueba_aceptados, undefined);
 });
+
+test("la consola despacha Telegram sin un ID de chat en el request", async (context) => {
+  const request = { id_zona: "ZI-01", canal: "TELEGRAM", mensaje: "Prueba" } as const;
+  context.mock.method(globalThis, "fetch", async (_path, init) => {
+    assert.deepEqual(JSON.parse(String(init?.body)), request);
+    return Response.json({
+      id_campana: "CMP-2", id_zona: "ZI-01", timestamp: "2026-12-09T12:00:00Z",
+      estado: "ENVIADO_API", hogares_elegibles: 12, hogares_notificados: 0,
+      sms_prueba_aceptados: 0, telegram_prueba_aceptados: 1,
+      destinatario_prueba: "Chat Telegram de prueba",
+    });
+  });
+  const result = await dispatchZoneAlertCampaign(request, undefined);
+  assert.equal(result.telegram_prueba_aceptados, 1);
+  assert.equal(result.sms_prueba_aceptados, 0);
+  assert.equal(result.hogares_notificados, 0);
+});

@@ -1151,6 +1151,7 @@ export async function dispatchZoneAlertCampaign(
       hogares_notificados?: number;
       hogares_excluidos?: number;
       sms_prueba_aceptados?: number;
+      telegram_prueba_aceptados?: number;
       destinatario_prueba: string;
       estado: string;
       provider?: string;
@@ -1175,6 +1176,7 @@ export async function dispatchZoneAlertCampaign(
       hogares_elegibles: apiRes.hogares_elegibles,
       hogares_notificados: apiRes.hogares_notificados,
       sms_prueba_aceptados: apiRes.sms_prueba_aceptados,
+      telegram_prueba_aceptados: apiRes.telegram_prueba_aceptados,
       solo_acepta_notificaciones_true: true,
       destinatario_prueba: apiRes.destinatario_prueba,
       mensaje: req.mensaje,

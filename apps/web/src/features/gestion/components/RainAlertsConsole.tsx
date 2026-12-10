@@ -24,6 +24,7 @@ export function RainAlertsConsole({
     alerts[0]?.id_zona ?? "ZI-01",
   );
   const [customMessage, setCustomMessage] = useState<string>("");
+  const [channel, setChannel] = useState<"SMS" | "TELEGRAM">("SMS");
   const [dispatching, setDispatching] = useState<boolean>(false);
   const [dispatchError, setDispatchError] = useState(false);
   const [auditLogs, setAuditLogs] = useState<NotificationAuditLogEntry[]>([]);
@@ -59,7 +60,7 @@ export function RainAlertsConsole({
       const logEntry = await dispatchZoneAlertCampaign(
         {
           id_zona: selectedZoneId,
-          canal: "SMS",
+          canal: channel,
           mensaje: effectiveMessage,
         },
         selectedZone,
@@ -77,7 +78,7 @@ export function RainAlertsConsole({
 
   return (
     <section
-      aria-label="Consola de alertas de lluvia y SMS de prueba bajo Ley 1581"
+      aria-label="Consola de alertas de lluvia y despacho de prueba bajo Ley 1581"
       className="rounded-2xl border border-slate-800 bg-slate-900/90 p-4 shadow-lg"
     >
       <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-800 pb-3">
@@ -100,7 +101,7 @@ export function RainAlertsConsole({
           </div>
           <h3 className="mt-1.5 text-sm font-bold text-slate-100">
             Superaciones de Umbral por Estación (`2.880` lecturas) y Despacho
-            auditable de SMS de prueba
+            auditable de SMS y Telegram de prueba
           </h3>
         </div>
       </div>
@@ -174,9 +175,17 @@ export function RainAlertsConsole({
             </select>
           </div>
 
-          <p className="text-xs text-slate-400">
-            SMS al destinatario de prueba configurado en el servidor. Telegram está pendiente.
-          </p>
+          <label className="block text-[11px] text-slate-400">
+            Canal de prueba (destino configurado en el servidor)
+            <select
+              value={channel}
+              onChange={(event) => setChannel(event.target.value === "TELEGRAM" ? "TELEGRAM" : "SMS")}
+              className="mt-1 block min-h-[44px] w-full rounded-lg border border-slate-700 bg-slate-950 px-3 text-xs text-slate-100"
+            >
+              <option value="SMS">SMS</option>
+              <option value="TELEGRAM">Telegram</option>
+            </select>
+          </label>
         </div>
 
         <div className="mt-2.5">
@@ -213,7 +222,7 @@ export function RainAlertsConsole({
           >
             {dispatching
               ? "Despachando campaña..."
-              : "Enviar un SMS de prueba"}
+              : channel === "SMS" ? "Enviar un SMS de prueba" : "Enviar un Telegram de prueba"}
           </button>
         </div>
       </div>
@@ -257,9 +266,11 @@ export function RainAlertsConsole({
                       </span>
                     )}
                 </div>
-                {log.sms_prueba_aceptados != null && (
+                {(log.sms_prueba_aceptados != null || log.telegram_prueba_aceptados != null) && (
                   <p className="mt-1 text-slate-400">
-                    SMS de prueba aceptados: {log.sms_prueba_aceptados} ·
+                    {log.canal === "TELEGRAM"
+                      ? `Telegram de prueba aceptados: ${log.telegram_prueba_aceptados ?? 0}`
+                      : `SMS de prueba aceptados: ${log.sms_prueba_aceptados ?? 0}`} ·
                     Hogares notificados: {log.hogares_notificados ?? 0}
                   </p>
                 )}

@@ -155,7 +155,7 @@ export interface RainThresholdEvent {
 
 export interface NotificationDispatchRequest {
   id_zona: string;
-  canal: "SMS";
+  canal: "SMS" | "TELEGRAM";
   mensaje: string;
 }
 
@@ -170,6 +170,7 @@ export interface NotificationAuditLogEntry {
   hogares_elegibles?: number;
   hogares_notificados?: number;
   sms_prueba_aceptados?: number;
+  telegram_prueba_aceptados?: number;
   solo_acepta_notificaciones_true: true;
   destinatario_prueba: string;
   mensaje: string;
