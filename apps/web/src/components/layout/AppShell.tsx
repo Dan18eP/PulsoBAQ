@@ -21,6 +21,7 @@ interface AppShellProps {
 const ROLE_BADGE_LABELS: Record<AppRole, string> = {
   gestor_riesgo: "Gestor del Riesgo",
   funcionario_campo: "Funcionario de Campo",
+  colaborador_vigia: "Colaborador vigía",
 };
 
 const PUBLIC_NAV_ITEMS: Array<{
@@ -103,11 +104,12 @@ export function AppShell({
               </span>
             </button>
 
-            {/* Vistas separadas seleccionables directamente desde el Header */}
-            <nav
-              aria-label="Vistas principales"
-              className="hidden items-center gap-1 lg:flex"
-            >
+            {/* Vistas separadas seleccionables directamente desde el Header (ocultas en /login) */}
+            {pathname !== "/login" && (
+              <nav
+                aria-label="Vistas principales"
+                className="hidden items-center gap-1 xl:flex"
+              >
               {PUBLIC_NAV_ITEMS.map((item) => {
                 const active = item.match.includes(pathname);
                 return (
@@ -145,7 +147,16 @@ export function AppShell({
                 </button>
               )}
 
-              {(userRole === "funcionario_campo" || userRole === "gestor_riesgo") && (
+              <button
+                type="button"
+                onClick={() => onNavigate(userRole === "colaborador_vigia" ? "/vigia" : "/vigia/unete")}
+                className="btn-pulso btn-pulso-tonal"
+                aria-current={pathname.startsWith("/vigia") ? "page" : undefined}
+              >
+                {userRole === "colaborador_vigia" ? "Vigía" : "Únete como vigía"}
+              </button>
+
+              {userRole === "funcionario_campo" && (
                 <button
                   type="button"
                   onClick={() => onNavigate("/campo")}
@@ -160,13 +171,16 @@ export function AppShell({
                 </button>
               )}
             </nav>
+            )}
 
             {/* Auditoría ETL 5/5 + Campana + Control de sesión */}
             <div className="flex shrink-0 items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setEtlModalOpen(true)}
-                title="Ver 5 verificaciones de integridad ETL y Ley 1581"
+              {pathname !== "/login" && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setEtlModalOpen(true)}
+                    title="Ver 5 verificaciones de integridad ETL y Ley 1581"
                 className="hidden min-h-[36px] items-center gap-1.5 rounded-full bg-green-500 px-3 py-1.5 text-[11px] font-bold text-white shadow-xs transition hover:bg-green-600 active:scale-95 sm:inline-flex"
               >
                 <PulsoIcon name="checkCircle" className="h-3.5 w-3.5" />
@@ -205,6 +219,8 @@ export function AppShell({
                   />
                 )}
               </button>
+                </>
+              )}
 
               {isPending ? (
                 <span className="rounded-full bg-navy-50 px-3 py-1.5 text-xs font-medium text-ink-soft">
@@ -229,18 +245,23 @@ export function AppShell({
                     <span>Salir</span>
                   </button>
                 </div>
+              ) : pathname === "/login" ? (
+                <button
+                  type="button"
+                  onClick={() => onNavigate("/")}
+                  className="btn-pulso btn-pulso-outline"
+                >
+                  <PulsoIcon name="layers" className="h-4 w-4" />
+                  <span>Volver al Portal</span>
+                </button>
               ) : (
                 <button
                   type="button"
                   onClick={() => onNavigate("/login")}
-                  className={`btn-pulso ${
-                    pathname === "/login"
-                      ? "btn-pulso-primary"
-                      : "btn-pulso-tonal"
-                  }`}
+                  className="btn-pulso btn-pulso-tonal"
                 >
                   <PulsoIcon name="users" className="h-4 w-4" />
-                  <span>Funcionarios</span>
+                  <span>Iniciar Sesión</span>
                 </button>
               )}
             </div>
@@ -248,6 +269,13 @@ export function AppShell({
         </div>
       </header>
 
+      {userRole !== "colaborador_vigia" && ["/", "/consulta"].includes(pathname) && (
+        <div className="mx-auto w-full max-w-7xl px-4 pt-3 xl:hidden">
+          <button type="button" className="btn-pulso btn-pulso-tonal" onClick={() => onNavigate("/vigia/unete")}>
+            Únete como vigía
+          </button>
+        </div>
+      )}
       <main className="pb-safe-nav flex-1 lg:pb-8">{children}</main>
 
       <InstitutionalFooter />

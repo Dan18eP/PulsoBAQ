@@ -18,6 +18,7 @@ import type {
   NivelRiesgo,
   VisitaResult,
 } from './types';
+import { CampoVigiaTasks } from '../vigia/VigiaOperation';
 
 const RISK_PILL: Record<NivelRiesgo, string> = {
   CRITICO: 'bg-red-100 text-red-700 ring-1 ring-red-200',
@@ -275,6 +276,8 @@ export function CampoPage() {
           </div>
         </div>
       </header>
+
+      <CampoVigiaTasks />
 
       {/* Indicador de pendientes + progreso de jornada */}
       <div

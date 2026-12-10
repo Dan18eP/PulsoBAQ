@@ -41,6 +41,7 @@ export interface Batch {
 }
 export interface StoredEvent extends RiskEvent {
   duplicate_of?: string;
+  input_fingerprint?: string;
   consensus: boolean;
   batch_id?: string;
 }
@@ -49,6 +50,7 @@ export interface LedgerState {
   nodes: VigilanteNode[];
   events: StoredEvent[];
   batches: Batch[];
+  mode?: 'vigia-demo';
 }
 export interface PolicyConfig {
   reward_units: bigint;
