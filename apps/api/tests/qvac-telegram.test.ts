@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createQvacClient } from "../src/infrastructure/ai/qvacClient.js";
+import { createQvacClient, isAllowedQvacEndpoint } from "../src/infrastructure/ai/qvacClient.js";
+import { createQvacLocalBridge } from "../src/infrastructure/ai/qvacLocalBridge.js";
 import { citizenIntent, parseBarrioName, verifyTelegramBot } from "../src/infrastructure/messaging/telegramBot.js";
 import { createCitizenAssistant } from "../src/infrastructure/ai/citizenAssistant.js";
 import { createTelegramNotifier } from "../src/infrastructure/messaging/telegramNotify.js";
 import { resumenPlanZona, type ResumenPlanZonaItem } from "../src/infrastructure/ai/tools.js";
-import { validateGestionBriefFidelity } from "../src/interfaces/routes/assistant.js";
+import { createAssistantRoutes, validateGestionBriefFidelity } from "../src/interfaces/routes/assistant.js";
+import { createCampoRoutes } from "../src/interfaces/routes/campo.js";
 import type { Api } from "grammy";
 
 const config = {
@@ -181,4 +183,96 @@ test("resumenPlanZona entrega indicadores vulnerables completos y validateGestio
     plan,
   );
   assert.equal(goodSummary.valid, true, goodSummary.reason);
+});
+
+test("qvacClient admite localhost/127.0.0.1 y rechaza nubes externas", async () => {
+  assert.equal(isAllowedQvacEndpoint("https://64.226.114.64/v1/chat/completions"), true);
+  assert.equal(isAllowedQvacEndpoint("http://127.0.0.1:3010/v1/chat/completions"), true);
+  assert.equal(isAllowedQvacEndpoint("http://localhost:3010/v1/chat/completions"), true);
+  assert.equal(isAllowedQvacEndpoint("https://api.openai.com/v1/chat/completions"), false);
+
+  const localRes = await createQvacClient(
+    { url: "http://127.0.0.1:3010/v1/chat/completions", token: "", model: "qvac-local" },
+    async (url) => {
+      assert.equal(url, "http://127.0.0.1:3010/v1/chat/completions");
+      return Response.json({ choices: [{ message: { content: "OK local", tool_calls: [] } }] });
+    },
+  ).complete([{ role: "user", content: "Hola" }]);
+  assert.equal(localRes.content, "OK local");
+});
+
+test("POST /api/public/assistant pasa por citizenAssistant y /tts respeta Ley 1581 y fallback", async () => {
+  const bridgeDisabled = createQvacLocalBridge({ enabled: false, url: "http://127.0.0.1:3010" });
+  const app = createAssistantRoutes({
+    citizenAssistant: async (_topic, facts) => ({
+      facts: [...facts].reverse(),
+      source: "qvac",
+    }),
+    localBridge: bridgeDisabled,
+  });
+
+  const guideRes = await app.request("/api/public/assistant", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ tool: "guia_que_hacer", amenaza: "inundacion", fase: "durante" }),
+  });
+  assert.equal(guideRes.status, 200);
+  const guideJson = (await guideRes.json()) as {
+    data: string[];
+    summary_lines: string[];
+    assistant_source: string;
+  };
+  assert.equal(guideJson.assistant_source, "qvac");
+  assert.equal(guideJson.summary_lines.length, guideJson.data.length);
+
+  const openRes = await app.request("/api/public/assistant", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ tool: "buscar_orientacion_abierta", query: "arroyo inundacion" }),
+  });
+  assert.equal(openRes.status, 200);
+  const openJson = (await openRes.json()) as { rag_source: string; assistant_source: string };
+  assert.equal(openJson.rag_source, "lexical");
+  assert.equal(openJson.assistant_source, "qvac");
+
+  const ttsDisabledRes = await app.request("/api/public/assistant/tts", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text: "Evita cruzar arroyos." }),
+  });
+  assert.equal(ttsDisabledRes.status, 503);
+
+  const ttsPiiBlocked = await app.request("/api/public/assistant/tts", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text: "Mi ficha es FICHA-ZD01-DEMO" }),
+  });
+  assert.equal(ttsPiiBlocked.status, 400);
+
+  const fakeWav = Buffer.alloc(60);
+  fakeWav.write("RIFF", 0, "ascii");
+  const bridgeEnabled = createQvacLocalBridge(
+    { enabled: true, url: "http://127.0.0.1:3010" },
+    async () =>
+      new Response(fakeWav, {
+        status: 200,
+        headers: { "Content-Type": "audio/wav" },
+      }),
+  );
+  const appWithTts = createAssistantRoutes({ localBridge: bridgeEnabled });
+  const ttsOkRes = await appWithTts.request("/api/public/assistant/tts", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text: "Evita cruzar arroyos." }),
+  });
+  assert.equal(ttsOkRes.status, 200);
+  assert.equal(ttsOkRes.headers.get("content-type"), "audio/wav");
+
+  const campoApp = createCampoRoutes(undefined, bridgeDisabled);
+  const unauthTranscribe = await campoApp.request("/api/campo/transcribe", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ audio_base64: Buffer.from([1, 2, 3]).toString("base64") }),
+  });
+  assert.equal(unauthTranscribe.status, 401);
 });

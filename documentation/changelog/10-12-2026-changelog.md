@@ -12,3 +12,5 @@
 ## [other] `feat/scripts-verify-all` (HU-17 / HU-16)
 - Añadido [`scripts/verify_all.mjs`](../../scripts/verify_all.mjs) para automatizar las comprobaciones de backend, frontend, ETL/QVAC offline y módulos opcionales (WDK, P2P, Visión y E2E aislado opt-in), diferenciando `PASS`, `FAIL` y `SKIPPED` sin modificar `.env` ni disparar llamadas externas reales.
 - Documentación de cierre registrada en [`documentation/done/other/other-scripts-verify-all-hu17-02.md`](../done/other/other-scripts-verify-all-hu17-02.md).
+
+[Jueves]-[10/12/2026]-[02:36] - [Antigravity] : Integración QVAC público + módulo desacoplado `apps/api/src/infrastructure/qvac-local/` (`@qvac/sdk@0.26.0` para TTS Supertonic es, Whisper Spanish, Embeddings RAG y LLM local fallback optimizado para 20 GB RAM / Vega 7). Verificado con `verify_all.mjs`: 46/46 API, 38/38 Web + build, 3/3 `qvac-local` + `tsc` (`api-typecheck` solo reporta `wdk/` sin `node_modules`).

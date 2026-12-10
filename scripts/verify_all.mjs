@@ -115,6 +115,7 @@ const apiDir = join(REPO_ROOT, 'apps', 'api');
 const webDir = join(REPO_ROOT, 'apps', 'web');
 const wdkDir = join(apiDir, 'src', 'infrastructure', 'wdk');
 const p2pDir = join(apiDir, 'src', 'infrastructure', 'p2p');
+const qvacLocalDir = join(apiDir, 'src', 'infrastructure', 'qvac-local');
 
 const apiTsx = resolveNodeTool(apiDir, 'tsx');
 const apiTsc = resolveNodeTool(apiDir, 'tsc');
@@ -122,6 +123,8 @@ const webTsc = resolveNodeTool(webDir, 'tsc');
 const webVite = resolveNodeTool(webDir, 'vite');
 const wdkTsx = resolveNodeTool(wdkDir, 'tsx');
 const wdkTsc = resolveNodeTool(wdkDir, 'tsc');
+const qvacLocalTsx = resolveNodeTool(qvacLocalDir, 'tsx');
+const qvacLocalTsc = resolveNodeTool(qvacLocalDir, 'tsc');
 const pythonCmd = resolvePython();
 
 // 1. Backend unit tests
@@ -333,6 +336,30 @@ if (!existsSync(join(p2pDir, 'node_modules')) || p2pTests.length === 0) {
     status: p2pRes.ok ? 'PASS' : 'FAIL',
     detail: `${summary} (Holesail público omitido salvo PULSO_TEST_PUBLIC_DHT=1)`,
     output: p2pRes.output,
+  });
+}
+
+// 8b. Optional QVAC Local SDK module tests (@qvac/sdk: TTS, Whisper, RAG, LLM fallback)
+const qvacLocalTests = listFiles(join(qvacLocalDir, 'tests'), '.test.ts');
+if (!existsSync(join(qvacLocalDir, 'node_modules')) || !qvacLocalTsx || qvacLocalTests.length === 0) {
+  record({
+    name: 'optional-qvac-local-tests',
+    required: false,
+    status: 'SKIPPED',
+    detail: 'Dependencias locales de qvac-local no instaladas (módulo opcional separado del núcleo)',
+    output: '',
+  });
+} else {
+  const testRes = runTool(qvacLocalTsx, ['--test', ...qvacLocalTests], REPO_ROOT);
+  const tscRes = qvacLocalTsc
+    ? runTool(qvacLocalTsc, ['--noEmit', '-p', join(qvacLocalDir, 'tsconfig.json')], REPO_ROOT)
+    : { ok: true, output: '' };
+  record({
+    name: 'optional-qvac-local-tests',
+    required: false,
+    status: testRes.ok && tscRes.ok ? 'PASS' : 'FAIL',
+    detail: summarizeNodeTestOutput(testRes.output) ?? `${qvacLocalTests.length} archivo(s)`,
+    output: `${testRes.output}\n${tscRes.output}`.trim(),
   });
 }
 
