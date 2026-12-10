@@ -1,6 +1,27 @@
 import { env } from "../config/env.js";
 
 const QVAC_ENDPOINT = "https://64.226.114.64/v1/chat/completions";
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1"]);
+
+export function isLoopbackQvacUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    return (
+      parsed.protocol === "http:" &&
+      LOOPBACK_HOSTS.has(parsed.hostname) &&
+      parsed.pathname === "/v1/chat/completions" &&
+      !parsed.username &&
+      !parsed.password
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function isAllowedQvacEndpoint(rawUrl: string): boolean {
+  const normalized = rawUrl.trim();
+  return normalized === QVAC_ENDPOINT || isLoopbackQvacUrl(normalized);
+}
 
 export interface QvacToolCall {
   id: string;
@@ -34,14 +55,21 @@ export function createQvacClient(
     async complete(messages: readonly QvacMessage[], tools: readonly QvacTool[] = []) {
       const url = config.url.trim();
       const token = config.token.trim();
-      if (url !== QVAC_ENDPOINT || !token) {
-        throw new Error("Configura el endpoint oficial y el token privado de QVAC.");
+      const isLocal = isLoopbackQvacUrl(url);
+      if (!isAllowedQvacEndpoint(url) || (!isLocal && !token)) {
+        throw new Error("Configura el endpoint oficial o local de QVAC y el token privado cuando aplique.");
+      }
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
       }
       let response: Response;
       try {
         response = await fetchImpl(url, {
           method: "POST",
-          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          headers,
           body: JSON.stringify({
             model: config.model, messages, temperature: 0,
             ...(tools.length ? { tools, tool_choice: "auto" } : {}),

@@ -26,7 +26,7 @@ const THREAT_GUIDES: ThreatGuide[] = [
     during: [
       "Si la lluvia supera el umbral de tu zona, suspende desplazamientos y sube objetos esenciales.",
       "Desconecta el interruptor eléctrico principal si el agua empieza a ingresar a la vivienda.",
-      "Prioriza la evacuación temprana de menores de 5 años, adultos mayores y personas con discapacidad.",
+      "Prioriza la evacuación temprana de personas en condición de vulnerabilidad.",
     ],
     avoid: [
       "Nunca intentes cruzar un arroyo a pie, en moto ni en vehículo.",

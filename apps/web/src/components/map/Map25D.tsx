@@ -615,22 +615,22 @@ export function Map25D({
       };
 
       const simBld = map.getSource(SIM_BUILDINGS_SOURCE_ID) as GeoJSONSource | undefined;
-      if (simBld) simBld.setData(filterByFocus(simScene.affectedBuildings));
+      if (simBld) simBld.setData(filterByFocus(simScene.affectedBuildings) as Parameters<GeoJSONSource["setData"]>[0]);
 
       const simFld = map.getSource(SIM_FLOOD_SOURCE_ID) as GeoJSONSource | undefined;
-      if (simFld) simFld.setData(filterByFocus(simScene.floodPolygons));
+      if (simFld) simFld.setData(filterByFocus(simScene.floodPolygons) as Parameters<GeoJSONSource["setData"]>[0]);
 
       const simRip = map.getSource(SIM_FLOOD_RIPPLES_SOURCE_ID) as GeoJSONSource | undefined;
-      if (simRip) simRip.setData(filterByFocus(simScene.floodRipples));
+      if (simRip) simRip.setData(filterByFocus(simScene.floodRipples) as Parameters<GeoJSONSource["setData"]>[0]);
 
       const simFire = map.getSource(SIM_FIRE_SOURCE_ID) as GeoJSONSource | undefined;
-      if (simFire) simFire.setData(filterByFocus(simScene.fireVolumes));
+      if (simFire) simFire.setData(filterByFocus(simScene.fireVolumes) as Parameters<GeoJSONSource["setData"]>[0]);
 
       const simPits = map.getSource(SIM_SLIDE_PITS_SOURCE_ID) as GeoJSONSource | undefined;
-      if (simPits) simPits.setData(filterByFocus(simScene.landslidePits));
+      if (simPits) simPits.setData(filterByFocus(simScene.landslidePits) as Parameters<GeoJSONSource["setData"]>[0]);
 
       const simCracks = map.getSource(SIM_SLIDE_CRACKS_SOURCE_ID) as GeoJSONSource | undefined;
-      if (simCracks) simCracks.setData(filterByFocus(simScene.landslideCracks));
+      if (simCracks) simCracks.setData(filterByFocus(simScene.landslideCracks) as Parameters<GeoJSONSource["setData"]>[0]);
 
       const simFloodSpots = map.getSource(SIM_FLOOD_HOTSPOTS_SOURCE_ID) as GeoJSONSource | undefined;
       if (simFloodSpots) simFloodSpots.setData(filterByFocus(simScene.floodHotspots));

@@ -1,7 +1,8 @@
-import { Bot, InlineKeyboard } from "grammy";
+import { Bot, InlineKeyboard, InputFile } from "grammy";
 import "../config/env.js";
 import { consultarAlertasZona, consultarRiesgoBarrio, guiaQueHacer } from "../ai/tools.js";
 import { createCitizenAssistant } from "../ai/citizenAssistant.js";
+import { createQvacLocalBridge, type QvacLocalBridge } from "../ai/qvacLocalBridge.js";
 
 const askCitizen = createCitizenAssistant();
 const fichaHelp = "Para ver la situación de tu hogar, abre PulsoBQ → Mi ficha. No compartas el código por Telegram.";
@@ -85,9 +86,49 @@ export async function verifyTelegramBot(
   }
 }
 
-export function createTelegramBot(token: string) {
+export interface TelegramBotDeps {
+  localBridge?: QvacLocalBridge;
+  fetchImpl?: typeof fetch;
+}
+
+export function createTelegramBot(token: string, deps: TelegramBotDeps = {}) {
   const bot = new Bot(token);
+  const localBridge = deps.localBridge ?? createQvacLocalBridge();
+  const fetchImpl = deps.fetchImpl ?? fetch;
   const startedAt = Math.floor(Date.now() / 1000);
+
+  async function resolveCitizenTextReply(
+    text: string,
+    replyToPrompt?: string,
+  ): Promise<{ text: string; forceReply?: boolean }> {
+    const intent = citizenIntent(text);
+    if (intent.kind === "ficha") return { text: fichaHelp };
+    if (replyToPrompt === barrioPrompt) {
+      const barrio = parseBarrioName(text);
+      return barrio
+        ? { text: await barrioReply(barrio) }
+        : { text: barrioPrompt, forceReply: true };
+    }
+    if (replyToPrompt === zonaPrompt && /^Z[IDF]-\d{2}$/i.test(text.trim())) {
+      return { text: await lluviaReply(text.trim()) };
+    }
+    switch (intent.kind) {
+      case "barrio":
+        return intent.barrio
+          ? { text: await barrioReply(intent.barrio) }
+          : { text: barrioPrompt, forceReply: true };
+      case "lluvia":
+        return intent.zona
+          ? { text: await lluviaReply(intent.zona) }
+          : { text: zonaPrompt, forceReply: true };
+      case "guia":
+        return { text: await guiaReply(intent.amenaza) };
+      default:
+        return {
+          text: "Puedo orientarte sobre riesgo por barrio, lluvia histórica o qué hacer ante una amenaza. Escribe /start para ver las opciones.",
+        };
+    }
+  }
   bot.use(async (context, next) => {
     if (context.chat?.type !== "private") return;
     if (context.message && context.message.date < startedAt) return;
@@ -136,25 +177,51 @@ export function createTelegramBot(token: string) {
     await context.reply(await lluviaReply(zona));
   });
   bot.on("message:text", async (context) => {
-    const intent = citizenIntent(context.message.text);
-    if (intent.kind === "ficha") return context.reply(fichaHelp);
     const original = context.message.reply_to_message;
     const prompt = original?.from?.id === context.me.id && "text" in original ? original.text : undefined;
-    if (prompt === barrioPrompt) {
-      const barrio = parseBarrioName(context.message.text);
-      return context.reply(barrio ? await barrioReply(barrio) : barrioPrompt,
-        barrio ? undefined : { reply_markup: { force_reply: true } });
+    const resolved = await resolveCitizenTextReply(context.message.text, prompt);
+    return context.reply(
+      resolved.text,
+      resolved.forceReply ? { reply_markup: { force_reply: true } } : undefined,
+    );
+  });
+  bot.on("message:voice", async (context) => {
+    if (!localBridge.isEnabled()) {
+      return context.reply(
+        "Por ahora atiendo mensajes de texto o botones. Escribe /start para ver las opciones.",
+      );
     }
-    if (prompt === zonaPrompt && /^Z[IDF]-\d{2}$/i.test(context.message.text.trim())) {
-      return context.reply(await lluviaReply(context.message.text.trim()));
+    const voice = context.message.voice;
+    if (!voice || (voice.file_size && voice.file_size > 4 * 1024 * 1024)) {
+      return context.reply("El audio es demasiado largo. Intenta con un mensaje corto o escribe /start.");
     }
-    switch (intent.kind) {
-      case "barrio": return context.reply(intent.barrio
-        ? await barrioReply(intent.barrio) : barrioPrompt, intent.barrio ? undefined : { reply_markup: { force_reply: true } });
-      case "lluvia": return context.reply(intent.zona ? await lluviaReply(intent.zona) : zonaPrompt,
-        intent.zona ? undefined : { reply_markup: { force_reply: true } });
-      case "guia": return context.reply(await guiaReply(intent.amenaza));
-      default: return context.reply("Puedo orientarte sobre riesgo por barrio, lluvia histórica o qué hacer ante una amenaza. Escribe /start para ver las opciones.");
+    try {
+      const file = await context.getFile();
+      if (!file.file_path) throw new Error("missing_path");
+      const fileRes = await fetchImpl(
+        `https://api.telegram.org/file/bot${token}/${file.file_path}`,
+        { redirect: "error", signal: AbortSignal.timeout(15_000) },
+      );
+      if (!fileRes.ok) throw new Error("download_failed");
+      const audioBytes = new Uint8Array(await fileRes.arrayBuffer());
+      const transcript = await localBridge.transcribeAudio(
+        audioBytes,
+        voice.mime_type ?? "audio/ogg",
+      );
+      if (!transcript) {
+        return context.reply("No pude entender el audio. Por favor escribe tu pregunta o usa /start.");
+      }
+      const resolved = await resolveCitizenTextReply(transcript);
+      await context.reply(
+        resolved.text,
+        resolved.forceReply ? { reply_markup: { force_reply: true } } : undefined,
+      );
+      const speechWav = await localBridge.synthesizeSpeech(resolved.text);
+      if (speechWav) {
+        await context.replyWithVoice(new InputFile(speechWav, "respuesta.wav"));
+      }
+    } catch {
+      return context.reply("No pude procesar el audio en este momento. Usa texto o /start.");
     }
   });
   bot.catch(() => console.error("[telegram] No se pudo procesar una consulta."));
