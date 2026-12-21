@@ -1,0 +1,19 @@
+{
+  "titulo": "Amenaza por remoción en masa",
+  "descripcion": "Identifica las áreas en amenaza por remoción en masa en el Distrito de Barranquilla, categorizadas en nivel de riesgo desde bajo hasta muy alto, conforme al instrumento de ordenamiento territorial vigente (Decreto 0212 de 2014).Esta información busca promover una ocupación del suelo más segura y planificada, orientada a la prevención del riesgo, la reducción de desastres y la protección de la vida y el entorno urbano.",
+  "atribucion": "Alcaldía del Distrito Especial, Industrial y Portuario de Barranquilla. Secretaría de planeación.",
+  "licencia": null,
+  "licencia_nota": "Consultar condiciones del portal/capa; no se infiere una licencia por disponibilidad pública.",
+  "total_servidor": 10474,
+  "crs": "EPSG:4326",
+  "transformacion": "ArcGIS outSR=4326; atributos originales y OID conservados.",
+  "geometrias_nulas": 0,
+  "fuente_url": "https://miciudad.barranquilla.gov.co/gis/rest/services/riesgos/amenazas/MapServer/2",
+  "cita_url": "https://miciudad.barranquilla.gov.co/gis/rest/services/riesgos/amenazas/MapServer/2",
+  "descargado_utc": "2026-12-09T20:31:11.263328+00:00",
+  "registros": 10474,
+  "contexto": "datos_abiertos_reales",
+  "separado_del_sample": true,
+  "sha256": "28842c6d77030fd25a9ee96ac253637ce2600f352dbc35e068acfce2747c0a99",
+  "advertencias": []
+}

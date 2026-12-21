@@ -1,0 +1,90 @@
+{
+  "titulo": "PLANES COMUNITARIOS DE GESTIÓN DEL RIESGO BARRANQUILLA",
+  "descripcion": "La Oficina de Gestión del Riesgo del Distrito de Barranquilla en su continuo proceso de fortalecimiento del Sistema Nacional y Local Para la Gestión del Riesgo y de conformidad a lo establecido en la Ley 1523 de 2012, viene ejecutando acciones tendientes a promover la participación activa y permanente de los diferentes sectores de la comunidad con actividades de prevención, sensibilización, organización y atención de las emergencias y desastres, con el objeto de generar la movilización social para reducir el riesgo y con ellos los desastres.\nPor lo anterior y en cumplimiento a la ejecución de los planes, políticas y proyectos trazados se ha estructurado el documento denominado Planes Comunitarios en Gestión del Riesgo, identificados con la sigla P.C.G.R.D. que busca orientar a las comunidades y autoridades locales en las acciones de conocimiento del riesgo, reducción del riesgo y manejo de desastres, para anticiparnos a la ocurrencia de desastres y favorecer a las comunidades expuestas ante amenazas de origen natural, socionatural, humano no intencional, tecnológico, biosanitario.",
+  "atribucion": "Alcaldía Distrital de Barranquilla, Atlántico",
+  "licencia": "CC_40_BY_SA",
+  "fuente_actualizada_epoch": 1640123943,
+  "total_servidor": 21,
+  "columnas": [
+    {
+      "fieldName": "no",
+      "dataTypeName": "number",
+      "name": "No."
+    },
+    {
+      "fieldName": "barrio",
+      "dataTypeName": "text",
+      "name": "BARRIO"
+    },
+    {
+      "fieldName": "localidad",
+      "dataTypeName": "text",
+      "name": "LOCALIDAD"
+    },
+    {
+      "fieldName": "titulo_del_documento",
+      "dataTypeName": "text",
+      "name": "TITULO DEL DOCUMENTO"
+    },
+    {
+      "fieldName": "fecha_de_elaboraci_n",
+      "dataTypeName": "text",
+      "name": "FECHA DE ELABORACIÓN"
+    },
+    {
+      "fieldName": "fenomeno_natural",
+      "dataTypeName": "text",
+      "name": "FENOMENO NATURAL"
+    },
+    {
+      "fieldName": "fenomeno_tecnol_gico",
+      "dataTypeName": "text",
+      "name": "FENOMENO TECNOLÓGICO"
+    },
+    {
+      "fieldName": "fenomeno_humano_no_intencional",
+      "dataTypeName": "text",
+      "name": "FENOMENO HUMANO NO INTENCIONAL"
+    },
+    {
+      "fieldName": "fenomeno_social",
+      "dataTypeName": "text",
+      "name": "FENOMENO SOCIAL"
+    },
+    {
+      "fieldName": "fenomeno_biosanitario",
+      "dataTypeName": "text",
+      "name": "FENOMENO BIOSANITARIO"
+    },
+    {
+      "fieldName": "puntos_de_encuentro",
+      "dataTypeName": "text",
+      "name": "PUNTOS DE ENCUENTRO"
+    },
+    {
+      "fieldName": "rutas_de_evacuaci_n",
+      "dataTypeName": "text",
+      "name": "RUTAS DE EVACUACIÓN"
+    },
+    {
+      "fieldName": "acciones_para_la_reduccion",
+      "dataTypeName": "text",
+      "name": "ACCIONES PARA LA REDUCCION DEL RIESGO"
+    },
+    {
+      "fieldName": "nro_de_personas_en_la",
+      "dataTypeName": "number",
+      "name": "NRO DE PERSONAS EN LA CONSTRUCCIÓN DEL DOCUMENTO"
+    }
+  ],
+  "id_fila_tecnico": "_source_row_id (Socrata :id); id de negocio original conservado",
+  "transformacion": "Tabla JSON UTF-8; campos y texto originales conservados, sin inventar geometrías a partir de rutas.",
+  "fuente_url": "https://www.datos.gov.co/resource/9hmq-wa9y.json",
+  "cita_url": "https://www.datos.gov.co/d/9hmq-wa9y",
+  "descargado_utc": "2026-12-09T20:35:36.355943+00:00",
+  "registros": 21,
+  "contexto": "datos_abiertos_reales",
+  "separado_del_sample": true,
+  "sha256": "109a266a36b2ccc00b005d9501324e87313b0284c49ee865a8d96a168776854e",
+  "advertencias": []
+}

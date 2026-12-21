@@ -1,0 +1,55 @@
+{
+  "fuentes": {
+    "arroyos": {
+      "estado": "ok",
+      "archivo": "arroyos.geojson",
+      "metadatos": "arroyos.metadata.json",
+      "registros": 417,
+      "consulta_utc": "2026-12-09T20:22:18.663565+00:00",
+      "cita_url": "https://miciudad.barranquilla.gov.co/gis/rest/services/ambiente/hidrografia/MapServer/3"
+    },
+    "bomberos": {
+      "estado": "ok",
+      "archivo": "bomberos.geojson",
+      "metadatos": "bomberos.metadata.json",
+      "registros": 5,
+      "consulta_utc": "2026-12-09T20:20:48.701740+00:00",
+      "cita_url": "https://miciudad.barranquilla.gov.co/gis/rest/services/riesgos/atencionemergencias/MapServer/1"
+    },
+    "amenazas_1": {
+      "estado": "ok",
+      "archivo": "amenazas_1.geojson",
+      "metadatos": "amenazas_1.metadata.json",
+      "registros": 2301,
+      "consulta_utc": "2026-12-09T20:20:50.299438+00:00",
+      "cita_url": "https://miciudad.barranquilla.gov.co/gis/rest/services/riesgos/amenazas/MapServer/1"
+    },
+    "amenazas_2": {
+      "estado": "ok",
+      "archivo": "amenazas_2.geojson",
+      "metadatos": "amenazas_2.metadata.json",
+      "registros": 10474,
+      "consulta_utc": "2026-12-09T20:31:11.263328+00:00",
+      "cita_url": "https://miciudad.barranquilla.gov.co/gis/rest/services/riesgos/amenazas/MapServer/2"
+    },
+    "barrios_pot": {
+      "estado": "ok",
+      "archivo": "barrios_pot.geojson",
+      "metadatos": "barrios_pot.metadata.json",
+      "registros": 189,
+      "consulta_utc": "2026-12-09T20:34:42.469808+00:00",
+      "cita_url": "https://www.datos.gov.co/d/qui6-qeux"
+    },
+    "planes_comunitarios": {
+      "estado": "ok",
+      "archivo": "planes_comunitarios.json",
+      "metadatos": "planes_comunitarios.metadata.json",
+      "registros": 21,
+      "consulta_utc": "2026-12-09T20:35:36.355943+00:00",
+      "cita_url": "https://www.datos.gov.co/d/9hmq-wa9y"
+    }
+  },
+  "contexto": "solo_datos_abiertos_reales",
+  "sample_sin_cambios": true,
+  "ultima_ejecucion_utc": "2026-12-09T20:36:38.988598+00:00"
+}

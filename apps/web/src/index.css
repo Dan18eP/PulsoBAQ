@@ -1,0 +1,331 @@
+@import "tailwindcss";
+
+/* ==========================================================================
+   SISTEMA DE DISEÑO — Material Design 3 + Alcaldía de Barranquilla (NexoEdu)
+   Primario: Navy #142334 · Verde: #279B48 · Amarillo: #FFEA00 · Fondo: #F2F5F9
+   ========================================================================== */
+@theme {
+  --color-navy-50: #eef1f5;
+  --color-navy-100: #d3dae4;
+  --color-navy-200: #a7b4c8;
+  --color-navy-300: #6f83a1;
+  --color-navy-400: #3f5876;
+  --color-navy-500: #23384f;
+  --color-navy-600: #142334;
+  --color-navy-700: #101c29;
+
+  --color-green-50: #e9f7ee;
+  --color-green-100: #c6ebd1;
+  --color-green-400: #34b062;
+  --color-green-500: #279b48;
+  --color-green-600: #1f7d3a;
+  --color-green-700: #19632f;
+
+  --color-yellow-50: #fffdea;
+  --color-yellow-100: #fff9c2;
+  --color-yellow-400: #ffea00;
+  --color-yellow-700: #8a7600;
+
+  --color-surface: #f2f5f9;
+  --color-surface-soft: #e9eef5;
+  --color-ink: #142334;
+  --color-ink-soft: #4b5a6e;
+  --color-ink-muted: #64748b;
+
+  --font-display: "Fredoka", "Inter", system-ui, sans-serif;
+  --font-sans: "Inter", system-ui, sans-serif;
+
+  --shadow-card: 0 1px 2px rgb(20 35 52 / 0.08), 0 10px 26px -14px rgb(20 35 52 / 0.22);
+  --shadow-pop: 0 16px 36px -10px rgb(20 35 52 / 0.24);
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root {
+  color-scheme: light;
+  --md-sys-color-primary: #142334;
+  --md-sys-color-on-primary: #ffffff;
+  --md-sys-color-primary-container: #eef1f5;
+  --md-sys-color-on-primary-container: #142334;
+  --md-sys-color-secondary: #279b48;
+  --md-sys-color-on-secondary: #ffffff;
+  --md-sys-color-secondary-container: #e9f7ee;
+  --md-sys-color-on-secondary-container: #19632f;
+  --md-sys-color-surface: #ffffff;
+  --md-sys-color-surface-container-low: #f8f9fa;
+  --md-sys-color-surface-container: #eef1f5;
+  --md-sys-color-on-surface: #142334;
+  --md-sys-color-on-surface-variant: #4b5a6e;
+  --md-sys-color-outline: #a7b4c8;
+  --md-sys-color-outline-variant: #d3dae4;
+  --md-ref-typeface-brand: "Fredoka", "Inter", sans-serif;
+  --md-ref-typeface-plain: "Inter", sans-serif;
+
+  /* Corrección explícita de espaciado para Custom Elements de @material/web */
+  --md-filled-button-leading-space: 22px;
+  --md-filled-button-trailing-space: 22px;
+  --md-filled-tonal-button-leading-space: 20px;
+  --md-filled-tonal-button-trailing-space: 20px;
+  --md-outlined-button-leading-space: 20px;
+  --md-outlined-button-trailing-space: 20px;
+  --md-text-button-leading-space: 14px;
+  --md-text-button-trailing-space: 14px;
+}
+
+@layer base {
+  html {
+    min-width: 360px;
+    scroll-behavior: smooth;
+    background-color: var(--color-surface);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    min-width: 360px;
+    min-height: 100dvh;
+    background-color: #dce6ee;
+    /* Patrón ambiental MIV Alcaldía de Barranquilla: curvas topográficas y follaje geométrico sutil sin saturación */
+    background-image:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220' viewBox='0 0 220 220'%3E%3Cg fill='none' stroke-linecap='round'%3E%3Cpath d='M0 55 C55 25, 110 85, 165 55 S220 35, 220 55' stroke='%23142334' stroke-opacity='0.065' stroke-width='1.1'/%3E%3Cpath d='M0 145 C55 115, 110 175, 165 145 S220 125, 220 145' stroke='%23279B48' stroke-opacity='0.085' stroke-width='1.1'/%3E%3Cpath d='M38 102 Q52 88 66 102 Q52 116 38 102 Z' stroke='%23279B48' stroke-opacity='0.095' stroke-width='1'/%3E%3Cpath d='M154 24 Q166 14 178 24 Q166 34 154 24 Z' stroke='%23279B48' stroke-opacity='0.085' stroke-width='1'/%3E%3C/g%3E%3Ccircle cx='110' cy='110' r='1.5' fill='%23142334' fill-opacity='0.11'/%3E%3Ccircle cx='192' cy='186' r='1.6' fill='%23279B48' fill-opacity='0.12'/%3E%3C/svg%3E"),
+      linear-gradient(155deg, #dce6ee 0%, #e4ede8 52%, #dae4ec 100%);
+    background-size: 220px 220px, 100% 100%;
+    background-attachment: fixed;
+    color: var(--color-ink);
+    overflow-x: hidden;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    letter-spacing: -0.01em;
+  }
+
+  :focus-visible {
+    outline: 2px solid #279b48;
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .card-alcaldia {
+    @apply rounded-2xl border border-navy-100 bg-white p-5;
+    box-shadow: var(--shadow-card);
+    transition: box-shadow 240ms var(--ease-spring), transform 240ms var(--ease-spring), border-color 160ms;
+  }
+
+  .card-alcaldia:hover {
+    box-shadow: var(--shadow-pop);
+  }
+
+  .interactive-card {
+    @apply cursor-pointer;
+  }
+  .interactive-card:hover {
+    transform: translateY(-2px);
+  }
+  .interactive-card:active {
+    transform: scale(0.985);
+  }
+
+  .icon-badge {
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.18), 0 2px 6px -2px rgb(20 35 52 / 0.18);
+    transition: transform 240ms var(--ease-spring);
+  }
+  .group:hover .icon-badge {
+    transform: scale(1.06) rotate(-3deg);
+  }
+
+  .badge-clean {
+    @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold;
+  }
+
+  /* Botones accesibles sin recorte ni desborde de íconos */
+  .btn-pulso {
+    @apply inline-flex min-h-[42px] shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 py-2 text-xs font-semibold transition-all duration-150 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50;
+  }
+
+  .btn-pulso-primary {
+    @apply bg-navy-600 text-white shadow-sm hover:bg-navy-500;
+  }
+
+  .btn-pulso-tonal {
+    @apply bg-green-50 text-green-700 ring-1 ring-green-200 hover:bg-green-100;
+  }
+
+  .btn-pulso-outline {
+    @apply border border-navy-200 bg-white text-navy-600 hover:bg-navy-50;
+  }
+}
+
+@keyframes gentle-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-gentle-enter {
+  animation: gentle-enter 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.stagger > * {
+  animation: gentle-enter 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.stagger > *:nth-child(2) { animation-delay: 40ms; }
+.stagger > *:nth-child(3) { animation-delay: 80ms; }
+.stagger > *:nth-child(4) { animation-delay: 120ms; }
+.stagger > *:nth-child(5) { animation-delay: 160ms; }
+.stagger > *:nth-child(6) { animation-delay: 200ms; }
+.stagger > *:nth-child(n + 7) { animation-delay: 240ms; }
+
+@keyframes bar-grow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+.animate-bar {
+  transform-origin: left;
+  animation: bar-grow 600ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Animación ambiental lenta para halos de fondo (desactivada en reduced-motion) */
+@keyframes ambient-drift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(18px, -14px, 0) scale(1.06);
+  }
+}
+
+.ambient-blob-green {
+  animation: ambient-drift 22s ease-in-out infinite;
+}
+.ambient-blob-sky {
+  animation: ambient-drift 28s ease-in-out infinite reverse;
+}
+.ambient-blob-sun {
+  animation: ambient-drift 26s ease-in-out infinite;
+}
+
+.miv-vertical-caption {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-gentle-enter,
+  .stagger > *,
+  .animate-bar,
+  .ambient-blob-green,
+  .ambient-blob-sky,
+  .ambient-blob-sun {
+    animation: none;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.pb-safe-nav {
+  padding-bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
+}
+
+.bottom-safe-area {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.maplibregl-ctrl-attrib {
+  background-color: rgba(255, 255, 255, 0.92) !important;
+  color: #4b5a6e !important;
+  font-size: 10px !important;
+  border-radius: 8px !important;
+  border: 1px solid #d3dae4 !important;
+}
+
+.maplibregl-ctrl-attrib a {
+  color: #142334 !important;
+}
+
+/* Popups de capas oficiales (arroyos y estaciones de bomberos) */
+.pulsobq-popup .maplibregl-popup-content {
+  padding: 0;
+  border-radius: 14px;
+  border: 1px solid #d3dae4;
+  box-shadow: 0 12px 32px rgba(20, 35, 52, 0.18);
+  overflow: hidden;
+}
+
+.pulsobq-popup .maplibregl-popup-tip {
+  border-top-color: #ffffff;
+  border-bottom-color: #ffffff;
+}
+
+.pulsobq-popup-card {
+  min-width: 220px;
+  max-width: 300px;
+  padding: 12px 14px;
+  background: #ffffff;
+  color: #142334;
+  font-family: inherit;
+}
+
+.pulsobq-popup-kicker {
+  margin: 0 0 2px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #0e7490;
+}
+
+.pulsobq-popup-title {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.pulsobq-popup-grid {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 10px;
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.pulsobq-popup-grid dt {
+  color: #64748b;
+  font-weight: 600;
+}
+
+.pulsobq-popup-grid dd {
+  margin: 0;
+  color: #334155;
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+}
+
+html {
+  scroll-behavior: smooth;
+}

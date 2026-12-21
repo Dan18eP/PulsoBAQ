@@ -1,0 +1,47 @@
+{
+  "titulo": "Barrios de Barranquilla según POT",
+  "descripcion": "Ubicación de Barrios del Distrito de Barranquilla Según el Plan de Ordenamiento Territorial",
+  "atribucion": "Alcaldía Distrital de Barranquilla, Atlántico",
+  "licencia": "CC_40_BY_SA",
+  "fuente_actualizada_epoch": 1640900243,
+  "total_servidor": 189,
+  "columnas": [
+    {
+      "fieldName": "the_geom",
+      "dataTypeName": "multipolygon",
+      "name": "the_geom"
+    },
+    {
+      "fieldName": "id",
+      "dataTypeName": "number",
+      "name": "Id"
+    },
+    {
+      "fieldName": "nombre",
+      "dataTypeName": "text",
+      "name": "NOMBRE"
+    },
+    {
+      "fieldName": "localidad",
+      "dataTypeName": "text",
+      "name": "LOCALIDAD"
+    },
+    {
+      "fieldName": "pieza_urba",
+      "dataTypeName": "text",
+      "name": "PIEZA_URBA"
+    }
+  ],
+  "id_fila_tecnico": "_source_row_id (Socrata :id); id de negocio original conservado",
+  "crs": "EPSG:4326",
+  "transformacion": "the_geom a geometry; resto de atributos conservados.",
+  "geometrias_nulas": 0,
+  "fuente_url": "https://www.datos.gov.co/resource/qui6-qeux.json",
+  "cita_url": "https://www.datos.gov.co/d/qui6-qeux",
+  "descargado_utc": "2026-12-09T20:34:42.469808+00:00",
+  "registros": 189,
+  "contexto": "datos_abiertos_reales",
+  "separado_del_sample": true,
+  "sha256": "c558346dac3c5b5f8a60dde6ee3f4a62ec7bcbcb20753a4aa5076269c02a5efc",
+  "advertencias": []
+}

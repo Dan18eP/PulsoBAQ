@@ -1,0 +1,6 @@
+# Ignorar pesos locales descargados en runtime y caches de entorno
+*.pt
+*.onnx
+.venv/
+__pycache__/
+.pytest_cache/

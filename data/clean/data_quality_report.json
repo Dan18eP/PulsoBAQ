@@ -1,0 +1,627 @@
+{
+  "total_raw_inmuebles": 915,
+  "clean_inmuebles": 910,
+  "duplicados_eliminados": [
+    "INM-00210",
+    "INM-00122",
+    "INM-00739",
+    "INM-00033",
+    "INM-00307"
+  ],
+  "coordenadas_invertidas_corregidas": [
+    "INM-00067",
+    "INM-00142",
+    "INM-00259"
+  ],
+  "barrios_normalizados": 6,
+  "vacios_imputados": {
+    "material": 15,
+    "estado_estructural": 22
+  },
+  "construcciones_2026": 41,
+  "construcciones_2026_sin_visita": 30,
+  "inmuebles_por_amenaza": {
+    "deslizamiento": 340,
+    "incendio_forestal": 90,
+    "inundacion": 480
+  },
+  "cambios": [
+    {
+      "id_inmueble": "INM-00020",
+      "campo": "barrio",
+      "antes": "LA ESPERANZA",
+      "despues": "La Esperanza"
+    },
+    {
+      "id_inmueble": "INM-00045",
+      "campo": "barrio",
+      "antes": "VILLA DEL SOL",
+      "despues": "Villa Del Sol"
+    },
+    {
+      "id_inmueble": "INM-00067",
+      "campo": "coordenadas",
+      "antes": [
+        -74.773531,
+        10.963104
+      ],
+      "despues": [
+        10.963104,
+        -74.773531
+      ]
+    },
+    {
+      "id_inmueble": "INM-00083",
+      "campo": "barrio",
+      "antes": "LA ESPERANZA",
+      "despues": "La Esperanza"
+    },
+    {
+      "id_inmueble": "INM-00142",
+      "campo": "coordenadas",
+      "antes": [
+        -74.779526,
+        10.983567
+      ],
+      "despues": [
+        10.983567,
+        -74.779526
+      ]
+    },
+    {
+      "id_inmueble": "INM-00259",
+      "campo": "coordenadas",
+      "antes": [
+        -74.817184,
+        10.941408
+      ],
+      "despues": [
+        10.941408,
+        -74.817184
+      ]
+    },
+    {
+      "id_inmueble": "INM-00296",
+      "campo": "barrio",
+      "antes": "VILLA PARAÍSO",
+      "despues": "Villa Paraíso"
+    },
+    {
+      "id_inmueble": "INM-00483",
+      "campo": "barrio",
+      "antes": "ALTO BONITO",
+      "despues": "Alto Bonito"
+    },
+    {
+      "id_inmueble": "INM-00590",
+      "campo": "barrio",
+      "antes": "LOMA VERDE",
+      "despues": "Loma Verde"
+    },
+    {
+      "id_inmueble": "INM-00028",
+      "campo": "material_predominante",
+      "antes": null,
+      "despues": "Materiales recuperados",
+      "metodo": "moda",
+      "grupo": {
+        "id_zona": "ZI-01",
+        "tipo_ocupacion": "Informal"
+      },
+      "donantes": 32,
+      "frecuencia": 10,
+      "empate": false
+    },
+    {
+      "id_inmueble": "INM-00043",
+      "campo": "material_predominante",
+      "antes": null,
+      "despues": "Bloque/concreto",
+      "metodo": "moda",
+      "grupo": {
+        "id_zona": "ZI-01",
+        "tipo_ocupacion": "Formal"
+      },
+      "donantes": 60,
+      "frecuencia": 47,
+      "empate": false
+    },
+    {
+      "id_inmueble": "INM-00088",
+      "campo": "material_predominante",
+      "antes": null,
+      "despues": "Bloque/concreto",
+      "metodo": "moda",
+      "grupo": {
+        "id_zona": "ZI-01",
+        "tipo_ocupacion": "Formal"
+      },
+      "donantes": 60,
+      "frecuencia": 47,
+      "empate": false
+    },
+    {
+      "id_inmueble": "INM-00117",
+      "campo": "material_predominante",
+      "antes": null,
+      "despues": "Bloque/concreto",
+      "metodo": "moda",
+      "grupo": {
+        "id_zona": "ZI-02",
+        "tipo_ocupacion": "Informal"
+      },
+      "donantes": 17,
+      "frecuencia": 5,
+      "empate": true
+    },
+    {
+      "id_inmueble": "INM-00130",
+      "campo": "material_predominante",
+      "antes": null,
+      "despues": "Bloque/concreto",
+      "metodo": "moda",
+      "grupo": {
+        "id_zona": "ZI-02",
+        "tipo_ocupacion": "Formal"
+      },
+      "donantes": 35,
+      "frecuencia": 23,
+      "empate": false
+    },
+    {
+      "id_inmueble": "INM-00145",
+      "campo": "material_predominante",
+      "antes": null,
+      "despues": "Bloque/concreto",
+      "metodo": "moda",
+      "grupo": {
+        "id_zona": "ZI-02",
+        "tipo_ocupacion": "Formal"
+      },
+      "donantes": 35,
+      "frecuencia": 23,
+      "empate": false
+    },
+    {
+      "id_inmueble": "INM-00260",
+      "campo": "material_predominante",
+      "antes": null,
+      "despues": "Bloque/concreto",
+      "metodo": "moda",
+      "grupo": {
+        "id_zona": "ZI-04",
+        "tipo_ocupacion": "Informal"
+      },
+      "donantes": 30,
+      "frecuencia": 10,
+      "empate": false
+    },
+    {
+      "id_inmueble": "INM-00414",
+      "campo": "material_predominante",
+      "antes": null,
+      "despues": "Bloque/concreto",
+      "metodo": "moda",
+      "grupo": {
+        "id_zona": "ZI-06",
+        "tipo_ocupacion": "Informal"
+      },
+      "donantes": 11,
+      "frecuencia": 4,
+      "empate": false
+    },
+    {
+      "id_inmueble": "INM-00419",
+      "campo": "material_predominante",
+      "antes": null,
+      "despues": "Bloque/concreto",
+      "metodo": "moda",
+      "grupo": {
+        "id_zona": "ZI-06",
+        "tipo_ocupacion": "Formal"
+      },
+      "donantes": 32,
+      "frecuencia": 23,
+      "empate": false
+    },
+    {
+      "id_inmueble": "INM-00478",
+      "campo": "material_predominante",
+      "antes": null,
+      "despues": "Madera",
+      "metodo": "moda",
+      "grupo": {
+        "id_zona": "ZI-07",
+        "tipo_ocupacion": "Informal"
+      },
+      "donantes": 26,
+      "frecuencia": 7,
+      "empate": false
+    },
+    {
+      "id_inmueble": "INM-00479",
+      "campo": "material_predominante",
+      "antes": null,
+      "despues": "Bloque/concreto",
+      "metodo": "moda",
+      "grupo": {
+        "id_zona": "ZI-07",
+        "tipo_ocupacion": "Formal"
+      },
+      "donantes": 32,
+      "frecuencia": 19,
+      "empate": false
+    },
+    {
+      "id_inmueble": "INM-00501",
+      "campo": "material_predominante",
+      "antes": null,
+      "despues": "Bloque/concreto",
+      "metodo": "moda",
+      "grupo": {
+        "id_zona": "ZD-01",
+        "tipo_ocupacion": "Informal"
+      },
+      "donantes": 35,
+      "frecuencia": 12,
+      "empate": false
+    },
+    {
+      "id_inmueble": "INM-00516",
+      "campo": "material_predominante",
+      "antes": null,
+      "despues": "Bloque/concreto",
+      "metodo": "moda",
+      "grupo": {
+        "id_zona": "ZD-01",
+        "tipo_ocupacion": "Formal"
+      },
+      "donantes": 32,
+      "frecuencia": 23,
+      "empate": false
+    },
+    {
+      "id_inmueble": "INM-00545",
+      "campo": "material_predominante",
+      "antes": null,
+      "despues": "Bloque/concreto",
+      "metodo": "moda",
+      "grupo": {
+        "id_zona": "ZD-01",
+        "tipo_ocupacion": "Informal"
+      },
+      "donantes": 35,
+      "frecuencia": 12,
+      "empate": false
+    },
+    {
+      "id_inmueble": "INM-00772",
+      "campo": "material_predominante",
+      "antes": null,
+      "despues": "Materiales recuperados",
+      "metodo": "moda",
+      "grupo": {
+        "id_zona": "ZD-04",
+        "tipo_ocupacion": "Informal"
+      },
+      "donantes": 40,
+      "frecuencia": 14,
+      "empate": false
+    },
+    {
+      "id_inmueble": "INM-00020",
+      "campo": "estado_estructural",
+      "antes": null,
+      "despues": "Malo",
+      "metodo": "moda",
+      "grupo": {
+        "id_zona": "ZI-01",
+        "tipo_ocupacion": "Informal"
+      },
+      "donantes": 32,
+      "frecuencia": 15,
+      "empate": false
+    },
+    {
+      "id_inmueble": "INM-00150",
+      "campo": "estado_estructural",
+      "antes": null,
+      "despues": "Malo",
+      "metodo": "moda",
+      "grupo": {
+        "id_zona": "ZI-02",
+        "tipo_ocupacion": "Informal"
+      },
+      "donantes": 17,
+      "frecuencia": 11,
+      "empate": false
+    },
+    {
+      "id_inmueble": "INM-00185",
+      "campo": "estado_estructural",
+      "antes": null,
+      "despues": "Regular",
+      "metodo": "moda",
+      "grupo": {
+        "id_zona": "ZI-03",
+        "tipo_ocupacion": "Formal"
+      },
+      "donantes": 32,
+      "frecuencia": 13,
+      "empate": false
+    },
+    {
+      "id_inmueble": "INM-00249",
+      "campo": "estado_estructural",
+      "antes": null,
+      "despues": "Regular",
+      "metodo": "moda",
+      "grupo": {
+        "id_zona": "ZI-04",
+        "tipo_ocupacion": "Informal"
+      },
+      "donantes": 30,
+      "frecuencia": 14,
+      "empate": false
+    },
+    {
+      "id_inmueble": "INM-00318",
+      "campo": "estado_estructural",
+      "antes": null,
+      "despues": "Bueno",
+      "metodo": "moda",
+      "grupo": {
+        "id_zona": "ZI-05",
+        "tipo_ocupacion": "Informal"
+      },
+      "donantes": 25,
+      "frecuencia": 9,
+      "empate": true
+    },
+    {
+      "id_inmueble": "INM-00339",
+      "campo": "estado_estructural",
+      "antes": null,
+      "despues": "Regular",
+      "metodo": "moda",
+      "grupo": {
+        "id_zona": "ZI-05",
+        "tipo_ocupacion": "Formal"
+      },
+      "donantes": 57,
+      "frecuencia": 21,
+      "empate": false
+    },
+    {
+      "id_inmueble": "INM-00353",
+      "campo": "estado_estructural",
+      "antes": null,
+      "despues": "Regular",
+      "metodo": "moda",
+      "grupo": {
+        "id_zona": "ZI-05",
+        "tipo_ocupacion": "Formal"
+      },
+      "donantes": 57,
+      "frecuencia": 21,
+      "empate": false
+    },
+    {
+      "id_inmueble": "INM-00378",
+      "campo": "estado_estructural",
+      "antes": null,
+      "despues": "Bueno",
+      "metodo": "moda",
+      "grupo": {
+        "id_zona": "ZI-06",
+        "tipo_ocupacion": "Formal"
+      },
+      "donantes": 30,
+      "frecuencia": 13,
+      "empate": false
+    },
+    {
+      "id_inmueble": "INM-00380",
+      "campo": "estado_estructural",
+      "antes": null,
+      "despues": "Regular",
+      "metodo": "moda",
+      "grupo": {
+        "id_zona": "ZI-06",
+        "tipo_ocupacion": "Informal"
+      },
+      "donantes": 11,
+      "frecuencia": 7,
+      "empate": false
+    },
+    {
+      "id_inmueble": "INM-00407",
+      "campo": "estado_estructural",
+      "antes": null,
+      "despues": "Bueno",
+      "metodo": "moda",
+      "grupo": {
+        "id_zona": "ZI-06",
+        "tipo_ocupacion": "Formal"
+      },
+      "donantes": 30,
+      "frecuencia": 13,
+      "empate": false
+    },
+    {
+      "id_inmueble": "INM-00417",
+      "campo": "estado_estructural",
+      "antes": null,
+      "despues": "Bueno",
+      "metodo": "moda",
+      "grupo": {
+        "id_zona": "ZI-06",
+        "tipo_ocupacion": "Formal"
+      },
+      "donantes": 30,
+      "frecuencia": 13,
+      "empate": false
+    },
+    {
+      "id_inmueble": "INM-00528",
+      "campo": "estado_estructural",
+      "antes": null,
+      "despues": "Malo",
+      "metodo": "moda",
+      "grupo": {
+        "id_zona": "ZD-01",
+        "tipo_ocupacion": "Formal"
+      },
+      "donantes": 31,
+      "frecuencia": 13,
+      "empate": false
+    },
+    {
+      "id_inmueble": "INM-00533",
+      "campo": "estado_estructural",
+      "antes": null,
+      "despues": "Malo",
+      "metodo": "moda",
+      "grupo": {
+        "id_zona": "ZD-01",
+        "tipo_ocupacion": "Formal"
+      },
+      "donantes": 31,
+      "frecuencia": 13,
+      "empate": false
+    },
+    {
+      "id_inmueble": "INM-00563",
+      "campo": "estado_estructural",
+      "antes": null,
+      "despues": "Regular",
+      "metodo": "moda",
+      "grupo": {
+        "id_zona": "ZD-02",
+        "tipo_ocupacion": "Informal"
+      },
+      "donantes": 40,
+      "frecuencia": 17,
+      "empate": false
+    },
+    {
+      "id_inmueble": "INM-00579",
+      "campo": "estado_estructural",
+      "antes": null,
+      "despues": "Regular",
+      "metodo": "moda",
+      "grupo": {
+        "id_zona": "ZD-02",
+        "tipo_ocupacion": "Informal"
+      },
+      "donantes": 40,
+      "frecuencia": 17,
+      "empate": false
+    },
+    {
+      "id_inmueble": "INM-00607",
+      "campo": "estado_estructural",
+      "antes": null,
+      "despues": "Regular",
+      "metodo": "moda",
+      "grupo": {
+        "id_zona": "ZD-02",
+        "tipo_ocupacion": "Formal"
+      },
+      "donantes": 31,
+      "frecuencia": 12,
+      "empate": false
+    },
+    {
+      "id_inmueble": "INM-00610",
+      "campo": "estado_estructural",
+      "antes": null,
+      "despues": "Regular",
+      "metodo": "moda",
+      "grupo": {
+        "id_zona": "ZD-02",
+        "tipo_ocupacion": "Informal"
+      },
+      "donantes": 40,
+      "frecuencia": 17,
+      "empate": false
+    },
+    {
+      "id_inmueble": "INM-00769",
+      "campo": "estado_estructural",
+      "antes": null,
+      "despues": "Bueno",
+      "metodo": "moda",
+      "grupo": {
+        "id_zona": "ZD-04",
+        "tipo_ocupacion": "Formal"
+      },
+      "donantes": 28,
+      "frecuencia": 11,
+      "empate": false
+    },
+    {
+      "id_inmueble": "INM-00790",
+      "campo": "estado_estructural",
+      "antes": null,
+      "despues": "Bueno",
+      "metodo": "moda",
+      "grupo": {
+        "id_zona": "ZD-05",
+        "tipo_ocupacion": "Formal"
+      },
+      "donantes": 22,
+      "frecuencia": 12,
+      "empate": false
+    },
+    {
+      "id_inmueble": "INM-00804",
+      "campo": "estado_estructural",
+      "antes": null,
+      "despues": "Bueno",
+      "metodo": "moda",
+      "grupo": {
+        "id_zona": "ZD-05",
+        "tipo_ocupacion": "Formal"
+      },
+      "donantes": 22,
+      "frecuencia": 12,
+      "empate": false
+    },
+    {
+      "id_inmueble": "INM-00830",
+      "campo": "estado_estructural",
+      "antes": null,
+      "despues": "Bueno",
+      "metodo": "moda",
+      "grupo": {
+        "id_zona": "ZF-01",
+        "tipo_ocupacion": "Formal"
+      },
+      "donantes": 35,
+      "frecuencia": 14,
+      "empate": true
+    },
+    {
+      "id_inmueble": "INM-00840",
+      "campo": "estado_estructural",
+      "antes": null,
+      "despues": "Regular",
+      "metodo": "moda",
+      "grupo": {
+        "id_zona": "ZF-01",
+        "tipo_ocupacion": "Informal"
+      },
+      "donantes": 13,
+      "frecuencia": 7,
+      "empate": false
+    }
+  ],
+  "politica_imputacion": "Moda observada: zona/ocupacion > zona > ocupacion > global; empate alfabetico Unicode; sin donantes imputados.",
+  "fuente": {
+    "archivo": "sample_datos_reto_prevencion (1).zip",
+    "sha256": "24ac376bc43963d0a1ff56fb429b164669416d798641dcf707e14478d3bd7678",
+    "datos_sinteticos": true
+  },
+  "geometria": "Huella cuadrada aproximada: area_construida_m2 / num_pisos; altura = num_pisos * 3.2 m. No catastral. Uso interno."
+}

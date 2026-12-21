@@ -1,0 +1,299 @@
+{
+  "valido": true,
+  "modelo": "hu05_validado",
+  "advertencia": "Validación matemática y de integridad; no demuestra capacidad predictiva ni calibración con eventos. Los eventos no contienen etiquetas de riesgo por inmueble.",
+  "formula": "min(100,max(0,Math.round(100*A*(0.55*VF+0.45*VS)*E)))",
+  "regla_ranking": "criticos DESC, suma de grupos vulnerables en critico DESC, puntaje medio DESC, eventos DESC, id_zona ASC; ranking de referencia, no valida un plan HU-06 externo",
+  "origen_resultados": "postgresql_contrastado_hu05",
+  "motor_sha256": "7ad136deb628b903fa208c1a2dbed531dd63f9e151ce96e7aaf1ff326a8f2527",
+  "conteos": {
+    "inmuebles": 910,
+    "hogares": 1220,
+    "personas": 4560,
+    "eventos": 140,
+    "zonas": 14
+  },
+  "distribucion": {
+    "BAJO": {
+      "inmuebles": 474,
+      "num_personas": 2109,
+      "menores_5": 356,
+      "adultos_mayores": 177,
+      "personas_discapacidad": 33
+    },
+    "MODERADO": {
+      "inmuebles": 364,
+      "num_personas": 1950,
+      "menores_5": 400,
+      "adultos_mayores": 184,
+      "personas_discapacidad": 40
+    },
+    "ALTO": {
+      "inmuebles": 51,
+      "num_personas": 341,
+      "menores_5": 67,
+      "adultos_mayores": 50,
+      "personas_discapacidad": 8
+    },
+    "CRITICO": {
+      "inmuebles": 21,
+      "num_personas": 160,
+      "menores_5": 42,
+      "adultos_mayores": 20,
+      "personas_discapacidad": 4
+    }
+  },
+  "estadisticas": {
+    "minimo": 6,
+    "maximo": 100,
+    "media": 41.25824175824176,
+    "mediana": 39.0,
+    "desviacion_poblacional": 18.61614309468459
+  },
+  "ranking_zonas": [
+    {
+      "id_zona": "ZD-01",
+      "inmuebles": 70,
+      "criticos": 3,
+      "poblacion_critica": {
+        "num_personas": 27,
+        "menores_5": 9,
+        "adultos_mayores": 3,
+        "personas_discapacidad": 2
+      },
+      "puntaje_medio": 45.5,
+      "eventos_historicos": 10,
+      "orden_intervencion": 1
+    },
+    {
+      "id_zona": "ZI-01",
+      "inmuebles": 95,
+      "criticos": 3,
+      "poblacion_critica": {
+        "num_personas": 24,
+        "menores_5": 7,
+        "adultos_mayores": 3,
+        "personas_discapacidad": 0
+      },
+      "puntaje_medio": 44.77894736842105,
+      "eventos_historicos": 11,
+      "orden_intervencion": 2
+    },
+    {
+      "id_zona": "ZI-02",
+      "inmuebles": 55,
+      "criticos": 3,
+      "poblacion_critica": {
+        "num_personas": 17,
+        "menores_5": 6,
+        "adultos_mayores": 0,
+        "personas_discapacidad": 2
+      },
+      "puntaje_medio": 40.29090909090909,
+      "eventos_historicos": 9,
+      "orden_intervencion": 3
+    },
+    {
+      "id_zona": "ZD-02",
+      "inmuebles": 75,
+      "criticos": 3,
+      "poblacion_critica": {
+        "num_personas": 17,
+        "menores_5": 2,
+        "adultos_mayores": 3,
+        "personas_discapacidad": 0
+      },
+      "puntaje_medio": 38.56,
+      "eventos_historicos": 11,
+      "orden_intervencion": 4
+    },
+    {
+      "id_zona": "ZI-07",
+      "inmuebles": 60,
+      "criticos": 2,
+      "poblacion_critica": {
+        "num_personas": 20,
+        "menores_5": 5,
+        "adultos_mayores": 4,
+        "personas_discapacidad": 0
+      },
+      "puntaje_medio": 48.4,
+      "eventos_historicos": 9,
+      "orden_intervencion": 5
+    },
+    {
+      "id_zona": "ZI-05",
+      "inmuebles": 85,
+      "criticos": 2,
+      "poblacion_critica": {
+        "num_personas": 23,
+        "menores_5": 6,
+        "adultos_mayores": 2,
+        "personas_discapacidad": 0
+      },
+      "puntaje_medio": 41.94117647058823,
+      "eventos_historicos": 15,
+      "orden_intervencion": 6
+    },
+    {
+      "id_zona": "ZD-04",
+      "inmuebles": 70,
+      "criticos": 2,
+      "poblacion_critica": {
+        "num_personas": 15,
+        "menores_5": 3,
+        "adultos_mayores": 2,
+        "personas_discapacidad": 0
+      },
+      "puntaje_medio": 43.94285714285714,
+      "eventos_historicos": 12,
+      "orden_intervencion": 7
+    },
+    {
+      "id_zona": "ZD-05",
+      "inmuebles": 45,
+      "criticos": 2,
+      "poblacion_critica": {
+        "num_personas": 14,
+        "menores_5": 2,
+        "adultos_mayores": 2,
+        "personas_discapacidad": 0
+      },
+      "puntaje_medio": 39.644444444444446,
+      "eventos_historicos": 10,
+      "orden_intervencion": 8
+    },
+    {
+      "id_zona": "ZD-03",
+      "inmuebles": 80,
+      "criticos": 1,
+      "poblacion_critica": {
+        "num_personas": 3,
+        "menores_5": 2,
+        "adultos_mayores": 1,
+        "personas_discapacidad": 0
+      },
+      "puntaje_medio": 41.075,
+      "eventos_historicos": 11,
+      "orden_intervencion": 9
+    },
+    {
+      "id_zona": "ZI-03",
+      "inmuebles": 50,
+      "criticos": 0,
+      "poblacion_critica": {
+        "num_personas": 0,
+        "menores_5": 0,
+        "adultos_mayores": 0,
+        "personas_discapacidad": 0
+      },
+      "puntaje_medio": 42.7,
+      "eventos_historicos": 5,
+      "orden_intervencion": 10
+    },
+    {
+      "id_zona": "ZI-04",
+      "inmuebles": 90,
+      "criticos": 0,
+      "poblacion_critica": {
+        "num_personas": 0,
+        "menores_5": 0,
+        "adultos_mayores": 0,
+        "personas_discapacidad": 0
+      },
+      "puntaje_medio": 41.65555555555556,
+      "eventos_historicos": 11,
+      "orden_intervencion": 11
+    },
+    {
+      "id_zona": "ZI-06",
+      "inmuebles": 45,
+      "criticos": 0,
+      "poblacion_critica": {
+        "num_personas": 0,
+        "menores_5": 0,
+        "adultos_mayores": 0,
+        "personas_discapacidad": 0
+      },
+      "puntaje_medio": 39.31111111111111,
+      "eventos_historicos": 7,
+      "orden_intervencion": 12
+    },
+    {
+      "id_zona": "ZF-01",
+      "inmuebles": 50,
+      "criticos": 0,
+      "poblacion_critica": {
+        "num_personas": 0,
+        "menores_5": 0,
+        "adultos_mayores": 0,
+        "personas_discapacidad": 0
+      },
+      "puntaje_medio": 30.52,
+      "eventos_historicos": 14,
+      "orden_intervencion": 13
+    },
+    {
+      "id_zona": "ZF-02",
+      "inmuebles": 40,
+      "criticos": 0,
+      "poblacion_critica": {
+        "num_personas": 0,
+        "menores_5": 0,
+        "adultos_mayores": 0,
+        "personas_discapacidad": 0
+      },
+      "puntaje_medio": 30.1,
+      "eventos_historicos": 5,
+      "orden_intervencion": 14
+    }
+  ],
+  "fuentes_sha256": {
+    "inmuebles.json": "65a00d4622004ccc80fa0155dff757702dd59ea5ad7d720da156071cdbd2ef37",
+    "hogares.json": "acc593da3bb1554deeecdd323ea7c059d2a9c9b2c5b6831c1e5d29f708a81e67",
+    "eventos_historicos.json": "d15fd119527260524e1c256a57ce85201574569e3b6516b45245334ff4aca30e",
+    "zonas_amenaza.geojson": "67a1606cfbb16359d5205a76caf1a044473b01ce6c3d45a1d4c86b021f2bc74f"
+  },
+  "postgres_verificado": [
+    {
+      "tabla": "costos_referencia",
+      "filas": 8,
+      "huella": "8ceec2590cb226061fc5453ffd9e1dd5"
+    },
+    {
+      "tabla": "data_quality_reports",
+      "filas": 1,
+      "huella": "657aefe2c1dad6f22beb36de5aaebeff"
+    },
+    {
+      "tabla": "estaciones_lluvia",
+      "filas": 4,
+      "huella": "0054ecefc05551c0bad81e5a58f3bca3"
+    },
+    {
+      "tabla": "eventos_historicos",
+      "filas": 140,
+      "huella": "9194240533f810539f4531d5bad8987f"
+    },
+    {
+      "tabla": "hogares",
+      "filas": 1220,
+      "huella": "6f815ab37af5e442877e367b22820925"
+    },
+    {
+      "tabla": "inmuebles",
+      "filas": 910,
+      "huella": "3fc797dd36d34b96a52f54130d2946ea"
+    },
+    {
+      "tabla": "lluvia_horaria",
+      "filas": 2880,
+      "huella": "f1849ad5f67615d42a736f24c2ed24d3"
+    },
+    {
+      "tabla": "zonas_amenaza",
+      "filas": 14,
+      "huella": "a0089db2f0882195dc5d4379d9a7b1b1"
+    }
+  ]
+}

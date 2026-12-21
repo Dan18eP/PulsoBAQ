@@ -1,0 +1,18 @@
+{
+  "titulo": "Estaciones de bomberos",
+  "descripcion": "Consolida información importante sobre las estaciones de bomberos en la ciudad de Barranquilla, permite identificar datos relevantes como dirección, barrio y teléfono. ",
+  "atribucion": "Alcaldía del Distrito Especial, Industrial y Portuario de Barranquilla. Secretaría de Gobierno.",
+  "licencia": null,
+  "licencia_nota": "Consultar condiciones del portal/capa; no se infiere una licencia por disponibilidad pública.",
+  "total_servidor": 5,
+  "crs": "EPSG:4326",
+  "transformacion": "ArcGIS outSR=4326; atributos originales y OID conservados.",
+  "fuente_url": "https://miciudad.barranquilla.gov.co/gis/rest/services/riesgos/atencionemergencias/MapServer/1",
+  "cita_url": "https://miciudad.barranquilla.gov.co/gis/rest/services/riesgos/atencionemergencias/MapServer/1",
+  "descargado_utc": "2026-12-09T20:20:48.701740+00:00",
+  "registros": 5,
+  "contexto": "datos_abiertos_reales",
+  "separado_del_sample": true,
+  "sha256": "29ff070eb70f85d25a74e3a57ab2c9a8e58630050104a03b1fd5372166df872e",
+  "advertencias": []
+}

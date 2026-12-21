@@ -1,0 +1,18 @@
+{
+  "titulo": "Amenaza por inundación",
+  "descripcion": "Delimita las áreas del Distrito de Barranquilla expuestas a amenaza por inundación, clasificadas según niveles de riesgo que van desde bajo hasta muy alto e incorpora la profundidad estimada del evento. Esta información se establece conforme al instrumento de ordenamiento territorial vigente (Decreto 0212 de 2014).",
+  "atribucion": "Alcaldía del Distrito Especial, Industrial y Portuario de Barranquilla. Secretaría de planeación.",
+  "licencia": null,
+  "licencia_nota": "Consultar condiciones del portal/capa; no se infiere una licencia por disponibilidad pública.",
+  "total_servidor": 2301,
+  "crs": "EPSG:4326",
+  "transformacion": "ArcGIS outSR=4326; atributos originales y OID conservados.",
+  "fuente_url": "https://miciudad.barranquilla.gov.co/gis/rest/services/riesgos/amenazas/MapServer/1",
+  "cita_url": "https://miciudad.barranquilla.gov.co/gis/rest/services/riesgos/amenazas/MapServer/1",
+  "descargado_utc": "2026-12-09T20:20:50.299438+00:00",
+  "registros": 2301,
+  "contexto": "datos_abiertos_reales",
+  "separado_del_sample": true,
+  "sha256": "bc90b03aba63396fe7c59edb78709627497df9fadc5f6c640f64b6174ca85e52",
+  "advertencias": []
+}

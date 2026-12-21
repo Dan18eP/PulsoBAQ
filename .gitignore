@@ -1,0 +1,24 @@
+# Dependencias y builds
+node_modules/
+dist/
+build/
+.pnpm-store/
+
+# Entornos y secretos (nunca subir tokens reales)
+.env
+.env.local
+.env.*.local
+
+# Datos temporales y caches Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+*.db
+*.sqlite
+
+# Logs y OS
+*.log
+.DS_Store
+Thumbs.db

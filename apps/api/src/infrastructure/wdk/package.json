@@ -1,0 +1,14 @@
+{
+  "name": "@pulsobq/wdk-ledger",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "tsx --test tests/*.test.ts", "typecheck": "tsc --noEmit -p tsconfig.json", "start": "tsx worker.ts" },
+  "dependencies": {
+    "@tetherto/wdk": "1.0.0-beta.24",
+    "@tetherto/wdk-wallet-evm": "1.0.0-beta.29",
+    "@tetherto/wdk-policies": "1.0.0-beta.3",
+    "ethers": "6.17.0"
+  },
+  "devDependencies": { "tsx": "4.20.6", "typescript": "5.9.3", "@types/node": "22.19.0" }
+}

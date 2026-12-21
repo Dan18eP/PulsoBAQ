@@ -1,0 +1,112 @@
+{
+  "type": "FeatureCollection",
+  "name": "Estaciones de bomberos",
+  "contexto": "datos_abiertos_reales; capa independiente del sample sintético",
+  "features": [
+    {
+      "type": "Feature",
+      "id": 1,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -74.78953460984935,
+          10.994634942704504
+        ]
+      },
+      "properties": {
+        "objectid": 1,
+        "nombre": "Estación Central",
+        "numeropredial": "080010101000002450014000000000",
+        "direccion": "Carrera 55 52 76",
+        "unidades": 51,
+        "telefonos": "Línea 119, 3442345, 3442333, 3444294",
+        "nombre_barrio": "Montecristo",
+        "localidad": "Norte - centro histórico"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 2,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -74.83067240245833,
+          11.033349928067603
+        ]
+      },
+      "properties": {
+        "objectid": 2,
+        "nombre": "Estación Javier Solano Ruíz",
+        "numeropredial": " ",
+        "direccion": "Avenida circunvalar 53 1670",
+        "unidades": 19,
+        "telefonos": "3185361",
+        "nombre_barrio": "Industrial Norte",
+        "localidad": "Riomar"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 3,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -74.77470458758059,
+          10.975000371024718
+        ]
+      },
+      "properties": {
+        "objectid": 3,
+        "nombre": "Estación la 17",
+        "numeropredial": "080010106000000810011000000000",
+        "direccion": "Carrera 38 17",
+        "unidades": 21,
+        "telefonos": "3446052",
+        "nombre_barrio": "Rebolo",
+        "localidad": "Suroccidente"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 4,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -74.82669895698923,
+          10.979142463036313
+        ]
+      },
+      "properties": {
+        "objectid": 4,
+        "nombre": "Estación El Edén",
+        "numeropredial": "080010111000002870043000000000",
+        "direccion": "Calle 83B 27",
+        "unidades": null,
+        "telefonos": "3109995849",
+        "nombre_barrio": "Kalamary",
+        "localidad": "Suroriente"
+      }
+    },
+    {
+      "type": "Feature",
+      "id": 5,
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -74.80089136392859,
+          10.938064685007754
+        ]
+      },
+      "properties": {
+        "objectid": 5,
+        "nombre": "Estación Ciudadela",
+        "numeropredial": "080010109000003980002000000000",
+        "direccion": "Carrera 4 45 16",
+        "unidades": null,
+        "telefonos": "3854912",
+        "nombre_barrio": "Ciudadela 20 de julio",
+        "localidad": "Metropolitana"
+      }
+    }
+  ]
+}

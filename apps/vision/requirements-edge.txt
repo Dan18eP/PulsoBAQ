@@ -1,0 +1,4 @@
+-r requirements.txt
+cryptography>=44
+--find-links https://github.com/tetherto/qvac/releases/expanded_assets/sdk-v0.26.0
+tetherto-qvac-sdk==0.26.0
